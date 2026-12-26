@@ -109,6 +109,13 @@ test("index.html e _headers respeitam CSP estrita e wrangler.jsonc está pronto"
   assert.equal(wrangler.assets?.directory, "./public/");
   assert.equal(wrangler.observability?.enabled, true);
   assert.equal(wrangler.observability?.traces?.enabled, true);
+  assert.ok(
+    Array.isArray(wrangler.routes) &&
+      wrangler.routes.some(
+        (r) => r.pattern === "builder.eltonmarques.com" && r.custom_domain === true,
+      ),
+    "wrangler.jsonc deve configurar custom_domain builder.eltonmarques.com",
+  );
 });
 
 test("versões sincronizadas e integridade de CSP, prefixo de storage e ausência de travessões", async () => {

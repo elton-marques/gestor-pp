@@ -4,6 +4,12 @@
   "assets": {
     "directory": "./public/"
   },
+  "routes": [
+    {
+      "pattern": "builder.eltonmarques.com",
+      "custom_domain": true
+    }
+  ],
   "observability": {
     "enabled": true,
     "traces": {

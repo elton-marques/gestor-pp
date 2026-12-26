@@ -6,7 +6,7 @@ Instruções para agentes de código que trabalharem neste repositório.
 - **Projeto:** Escala Builder, PWA independente, não oficial e offline-first para gestão de escala diária e disponibilidade da equipe de Prevenção de Perdas.
 - **Stack:** HTML, CSS e ES Modules nativos em `public/`, zero dependências externas e sem etapa de build.
 - **Testes:** `npm test` (`node --test`). Todos os testes devem passar antes de commitar ou publicar.
-- **Hospedagem preparada:** Cloudflare Workers Static Assets via `wrangler.jsonc`.
+- **Produção:** `https://builder.eltonmarques.com` (Cloudflare Workers Static Assets via `wrangler.jsonc`).
 
 ## Regras técnicas obrigatórias
 - **CSP estrita:** nunca use `<script>` inline, atributos `style=""` inline nem `innerHTML` com dados dinâmicos. Construa DOM com `document.createElement` e `textContent`. Scripts críticos de inicialização ficam em arquivos externos (ex.: `public/js/tema-init.js`).
