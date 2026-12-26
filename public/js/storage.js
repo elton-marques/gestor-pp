@@ -1,0 +1,1048 @@
+/**
+ * Armazenamento local, CRUD da equipe, exceções/trocas por colaborador,
+ * alocação diária, postos opcionais e backup JSON atômico do Escala Builder.
+ */
+
+import {
+  TIPOS_EXCECAO_VALIDOS,
+  listarDatasNoPeriodo,
+  paraTimestampUTC,
+  resolverDia,
+} from "./motor.js";
+import { TURNOS_VALIDOS } from "./disponibilidade.js";
+
+export const CHAVE_STORAGE = "escala-gestor-pp:dados";
+export const VERSAO_SCHEMA = 1;
+export const MAX_NOME_LENGTH = 80;
+export const MAX_POSTO_LENGTH = 60;
+export const MAX_OBS_LENGTH = 140;
+export const MAX_OBS_GERAL_LENGTH = 280;
+
+const REGEX_ID = /^[a-z0-9][a-z0-9_-]*$/i;
+const REGEX_ID_GRUPO = /^[a-z0-9][a-z0-9_-]*$/;
+
+function ehObjetoSimples(valor) {
+  return valor !== null && typeof valor === "object" && !Array.isArray(valor);
+}
+
+function clonar(objeto) {
+  return JSON.parse(JSON.stringify(objeto));
+}
+
+export function gerarColaboradorId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `colab-${crypto.randomUUID()}`;
+  }
+  return `colab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function gerarTrocaId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `troca-${crypto.randomUUID()}`;
+  }
+  return `troca-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function criarDadosVazios() {
+  return {
+    versaoSchema: VERSAO_SCHEMA,
+    colaboradores: [],
+    excecoes: {},
+    escalaDiaria: {},
+    configuracoes: {
+      postos: [],
+      minimoEquipeDia: null,
+    },
+  };
+}
+
+/**
+ * Valida integralmente a estrutura de dados locais ou backup JSON.
+ * Lança Error descritivo se qualquer regra falhar.
+ */
+export function validarDadosArmazenados(dados, gruposValidosIds = null) {
+  if (!ehObjetoSimples(dados)) {
+    throw new Error("Dados inválidos: esperado objeto JSON.");
+  }
+  if (dados.versaoSchema !== VERSAO_SCHEMA) {
+    throw new Error(`Versão de esquema não suportada: ${String(dados.versaoSchema)}.`);
+  }
+  if (!Array.isArray(dados.colaboradores)) {
+    throw new Error('Campo "colaboradores" deve ser uma lista.');
+  }
+
+  const colabIds = new Set();
+  for (const colab of dados.colaboradores) {
+    if (!ehObjetoSimples(colab)) {
+      throw new Error("Registro de colaborador inválido.");
+    }
+    if (typeof colab.id !== "string" || !REGEX_ID.test(colab.id)) {
+      throw new Error(`Identificador de colaborador inválido: "${String(colab.id)}".`);
+    }
+    if (colabIds.has(colab.id)) {
+      throw new Error(`Identificador de colaborador duplicado: "${colab.id}".`);
+    }
+    colabIds.add(colab.id);
+
+    if (typeof colab.nome !== "string" || colab.nome.trim().length === 0) {
+      throw new Error(`Nome obrigatório para o colaborador "${colab.id}".`);
+    }
+    if (colab.nome.trim().length > MAX_NOME_LENGTH) {
+      throw new Error(`Nome do colaborador "${colab.nome}" excede ${MAX_NOME_LENGTH} caracteres.`);
+    }
+    if (typeof colab.grupoId !== "string" || !REGEX_ID_GRUPO.test(colab.grupoId)) {
+      throw new Error(`Grupo inválido para "${colab.nome}": "${String(colab.grupoId)}".`);
+    }
+    if (Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(colab.grupoId)) {
+      throw new Error(`Grupo "${colab.grupoId}" não pertence aos grupos de Prevenção de Perdas.`);
+    }
+    if (!TURNOS_VALIDOS.includes(colab.turnoPadrao)) {
+      throw new Error(`Turno padrão inválido para "${colab.nome}": "${String(colab.turnoPadrao)}".`);
+    }
+    if (colab.postoPadrao !== undefined && colab.postoPadrao !== null) {
+      if (typeof colab.postoPadrao !== "string") {
+        throw new Error(`Posto padrão inválido para "${colab.nome}".`);
+      }
+      if (colab.postoPadrao.length > MAX_POSTO_LENGTH) {
+        throw new Error(`Posto padrão de "${colab.nome}" excede ${MAX_POSTO_LENGTH} caracteres.`);
+      }
+    }
+    if (typeof colab.ativo !== "boolean") {
+      throw new Error(`Campo "ativo" deve ser booleano para "${colab.nome}".`);
+    }
+  }
+
+  if (!ehObjetoSimples(dados.excecoes)) {
+    throw new Error('Campo "excecoes" inválido.');
+  }
+
+  const trocasGlobais = new Map();
+
+  for (const [colabId, mapaDatas] of Object.entries(dados.excecoes)) {
+    if (!REGEX_ID.test(colabId)) {
+      throw new Error(`Identificador de colaborador inválido nas exceções: "${colabId}".`);
+    }
+    if (!ehObjetoSimples(mapaDatas)) {
+      throw new Error(`Mapa de exceções inválido para "${colabId}".`);
+    }
+
+    for (const [dataISO, registro] of Object.entries(mapaDatas)) {
+      paraTimestampUTC(dataISO);
+
+      if (!ehObjetoSimples(registro)) {
+        throw new Error(`Registro de exceção inválido em ${dataISO}.`);
+      }
+      if (!TIPOS_EXCECAO_VALIDOS.includes(registro.tipo)) {
+        throw new Error(`Tipo de exceção inválido em ${dataISO}: "${String(registro.tipo)}".`);
+      }
+      if (typeof registro.obs !== "string") {
+        throw new Error(`Observação inválida em ${dataISO}: esperado texto.`);
+      }
+      if (registro.obs.length > MAX_OBS_LENGTH) {
+        throw new Error(`Observação em ${dataISO} excede o limite de ${MAX_OBS_LENGTH} caracteres.`);
+      }
+      if (registro.trocaId !== null && registro.trocaId !== undefined) {
+        if (typeof registro.trocaId !== "string" || registro.trocaId.trim().length === 0) {
+          throw new Error(`trocaId inválido em ${dataISO}.`);
+        }
+        if (!trocasGlobais.has(registro.trocaId)) {
+          trocasGlobais.set(registro.trocaId, []);
+        }
+        trocasGlobais.get(registro.trocaId).push({
+          colabId,
+          dataISO,
+          tipo: registro.tipo,
+        });
+      }
+    }
+  }
+
+  for (const [trocaId, registros] of trocasGlobais.entries()) {
+    if (registros.length !== 2) {
+      throw new Error(
+        `Troca "${trocaId}" inconsistente: esperada exatamente uma dupla de registros (encontrado: ${registros.length}).`,
+      );
+    }
+    const [a, b] = registros;
+    if (a.colabId !== b.colabId) {
+      throw new Error(`Troca "${trocaId}" referencia colaboradores diferentes.`);
+    }
+    if (a.dataISO === b.dataISO) {
+      throw new Error(`Troca "${trocaId}" referencia a mesma data.`);
+    }
+    const tipos = new Set([a.tipo, b.tipo]);
+    if (!(tipos.has("trabalho_extra") && tipos.has("folga_extra"))) {
+      throw new Error(
+        `Troca "${trocaId}" deve conter os tipos complementares trabalho_extra e folga_extra.`,
+      );
+    }
+  }
+
+  if (dados.escalaDiaria !== undefined) {
+    if (!ehObjetoSimples(dados.escalaDiaria)) {
+      throw new Error('Campo "escalaDiaria" inválido.');
+    }
+    for (const [dataISO, registroDia] of Object.entries(dados.escalaDiaria)) {
+      paraTimestampUTC(dataISO);
+      if (!ehObjetoSimples(registroDia)) {
+        throw new Error(`Escala diária inválida em ${dataISO}.`);
+      }
+      if (registroDia.alocacoes !== undefined) {
+        if (!ehObjetoSimples(registroDia.alocacoes)) {
+          throw new Error(`Alocações inválidas em ${dataISO}.`);
+        }
+        for (const [colabId, aloc] of Object.entries(registroDia.alocacoes)) {
+          if (!REGEX_ID.test(colabId)) {
+            throw new Error(`Colaborador inválido nas alocações de ${dataISO}: "${colabId}".`);
+          }
+          if (!ehObjetoSimples(aloc)) {
+            throw new Error(`Alocação inválida em ${dataISO} para "${colabId}".`);
+          }
+          if (!TURNOS_VALIDOS.includes(aloc.turno)) {
+            throw new Error(`Turno inválido na alocação de ${dataISO}: "${String(aloc.turno)}".`);
+          }
+          if (aloc.posto !== undefined && aloc.posto !== null) {
+            if (typeof aloc.posto !== "string" || aloc.posto.length > MAX_POSTO_LENGTH) {
+              throw new Error(`Posto inválido na alocação de ${dataISO}.`);
+            }
+          }
+          if (aloc.obs !== undefined && aloc.obs !== null) {
+            if (typeof aloc.obs !== "string" || aloc.obs.length > MAX_OBS_LENGTH) {
+              throw new Error(`Observação inválida na alocação de ${dataISO}.`);
+            }
+          }
+        }
+      }
+      if (registroDia.observacaoGeral !== undefined && registroDia.observacaoGeral !== null) {
+        if (
+          typeof registroDia.observacaoGeral !== "string" ||
+          registroDia.observacaoGeral.length > MAX_OBS_GERAL_LENGTH
+        ) {
+          throw new Error(`Observação geral inválida em ${dataISO}.`);
+        }
+      }
+    }
+  }
+
+  if (dados.configuracoes !== undefined) {
+    if (!ehObjetoSimples(dados.configuracoes)) {
+      throw new Error('Campo "configuracoes" inválido.');
+    }
+    if (dados.configuracoes.postos !== undefined) {
+      if (!Array.isArray(dados.configuracoes.postos)) {
+        throw new Error('Campo "configuracoes.postos" deve ser uma lista.');
+      }
+      for (const posto of dados.configuracoes.postos) {
+        if (
+          typeof posto !== "string" ||
+          posto.trim().length === 0 ||
+          posto.trim().length > MAX_POSTO_LENGTH
+        ) {
+          throw new Error(`Posto inválido nas configurações: "${String(posto)}".`);
+        }
+      }
+    }
+    if (
+      dados.configuracoes.minimoEquipeDia !== undefined &&
+      dados.configuracoes.minimoEquipeDia !== null
+    ) {
+      const min = dados.configuracoes.minimoEquipeDia;
+      if (!Number.isInteger(min) || min < 1 || min > 200) {
+        throw new Error("Mínimo de equipe por dia deve ser um inteiro entre 1 e 200.");
+      }
+    }
+  }
+
+  return true;
+}
+
+function normalizarDados(dados) {
+  const copia = clonar(dados);
+  copia.colaboradores = copia.colaboradores.map((c) => ({
+    id: c.id,
+    nome: c.nome.trim(),
+    grupoId: c.grupoId,
+    turnoPadrao: c.turnoPadrao,
+    postoPadrao: typeof c.postoPadrao === "string" ? c.postoPadrao.trim() : "",
+    ativo: Boolean(c.ativo),
+  }));
+
+  if (!copia.excecoes) copia.excecoes = {};
+  for (const mapa of Object.values(copia.excecoes)) {
+    for (const reg of Object.values(mapa)) {
+      if (reg.trocaId === undefined) reg.trocaId = null;
+    }
+  }
+
+  if (!copia.escalaDiaria) copia.escalaDiaria = {};
+  for (const [dataISO, dia] of Object.entries(copia.escalaDiaria)) {
+    const alocacoesLimpas = {};
+    if (dia.alocacoes) {
+      for (const [cId, aloc] of Object.entries(dia.alocacoes)) {
+        alocacoesLimpas[cId] = {
+          turno: aloc.turno,
+          posto: typeof aloc.posto === "string" ? aloc.posto.trim() : "",
+          obs: typeof aloc.obs === "string" ? aloc.obs.trim() : "",
+        };
+      }
+    }
+    const obsGeral = typeof dia.observacaoGeral === "string" ? dia.observacaoGeral.trim() : "";
+    if (Object.keys(alocacoesLimpas).length === 0 && obsGeral.length === 0) {
+      delete copia.escalaDiaria[dataISO];
+    } else {
+      copia.escalaDiaria[dataISO] = {
+        alocacoes: alocacoesLimpas,
+        observacaoGeral: obsGeral,
+      };
+    }
+  }
+
+  const postosUnicos = [];
+  const vistos = new Set();
+  const postosBrutos = Array.isArray(copia.configuracoes?.postos) ? copia.configuracoes.postos : [];
+  for (const p of postosBrutos) {
+    const limpo = p.trim();
+    const chave = limpo.toLowerCase();
+    if (limpo && !vistos.has(chave)) {
+      vistos.add(chave);
+      postosUnicos.push(limpo);
+    }
+  }
+
+  copia.configuracoes = {
+    postos: postosUnicos,
+    minimoEquipeDia:
+      typeof copia.configuracoes?.minimoEquipeDia === "number"
+        ? copia.configuracoes.minimoEquipeDia
+        : null,
+  };
+
+  return copia;
+}
+
+/**
+ * Carrega dados do armazenamento local.
+ * Se corrompido ou versão desconhecida, retorna bloqueado=true SEM sobrescrever o conteúdo existente.
+ */
+export function carregarDadosLocais(storage, gruposValidosIds = null) {
+  if (!storage || typeof storage.getItem !== "function") {
+    return {
+      ok: false,
+      bloqueado: false,
+      dados: criarDadosVazios(),
+      erro: "Armazenamento local indisponível neste navegador.",
+    };
+  }
+
+  let bruto = null;
+  try {
+    bruto = storage.getItem(CHAVE_STORAGE);
+  } catch {
+    return {
+      ok: false,
+      bloqueado: false,
+      dados: criarDadosVazios(),
+      erro: "Não foi possível ler o armazenamento local.",
+    };
+  }
+
+  if (bruto === null || bruto === "") {
+    return {
+      ok: true,
+      bloqueado: false,
+      dados: criarDadosVazios(),
+      erro: null,
+    };
+  }
+
+  try {
+    const analisado = JSON.parse(bruto);
+    validarDadosArmazenados(analisado, gruposValidosIds);
+    return {
+      ok: true,
+      bloqueado: false,
+      dados: normalizarDados(analisado),
+      erro: null,
+    };
+  } catch (erro) {
+    return {
+      ok: false,
+      bloqueado: true,
+      dados: criarDadosVazios(),
+      erro: `Os dados locais salvos estão corrompidos ou em versão incompatível (${erro instanceof Error ? erro.message : "erro desconhecido"}). Nada foi sobrescrito automaticamente.`,
+    };
+  }
+}
+
+/**
+ * Grava um snapshot validado no armazenamento local de forma atômica.
+ */
+export function salvarDadosLocais(storage, dados, opcoes = {}) {
+  const { bloqueado = false, permitirSobrescreverBloqueado = false, gruposValidosIds = null } =
+    opcoes;
+
+  if (bloqueado && !permitirSobrescreverBloqueado) {
+    throw new Error(
+      "Gravação bloqueada porque existem dados locais corrompidos ou incompatíveis. Use Configurações para apagar os dados ou importar um backup válido.",
+    );
+  }
+
+  validarDadosArmazenados(dados, gruposValidosIds);
+  const normalizado = normalizarDados(dados);
+  const serializado = JSON.stringify(normalizado);
+
+  if (!storage || typeof storage.setItem !== "function") {
+    throw new Error("Armazenamento local indisponível para gravação.");
+  }
+
+  try {
+    storage.setItem(CHAVE_STORAGE, serializado);
+  } catch {
+    throw new Error(
+      "Não foi possível salvar no armazenamento local (espaço cheio ou bloqueado pelo navegador).",
+    );
+  }
+
+  return normalizado;
+}
+
+/**
+ * Remove a chave de dados locais (usado em "Apagar todos os dados locais").
+ */
+export function apagarDadosLocais(storage) {
+  if (storage && typeof storage.removeItem === "function") {
+    try {
+      storage.removeItem(CHAVE_STORAGE);
+    } catch {
+      throw new Error("Não foi possível apagar os dados do armazenamento local.");
+    }
+  }
+  return criarDadosVazios();
+}
+
+/* =========================================================
+   CRUD DE COLABORADORES
+   ========================================================= */
+
+export function adicionarColaborador(
+  storage,
+  dadosAtuais,
+  { nome, grupoId, turnoPadrao = "abertura", postoPadrao = "", gruposValidosIds = null, bloqueado = false },
+) {
+  const nomeLimpo = String(nome || "").trim();
+  if (!nomeLimpo) {
+    throw new Error("Informe o nome do colaborador.");
+  }
+  if (nomeLimpo.length > MAX_NOME_LENGTH) {
+    throw new Error(`O nome deve ter no máximo ${MAX_NOME_LENGTH} caracteres.`);
+  }
+  if (Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(grupoId)) {
+    throw new Error("Selecione um grupo válido de Prevenção de Perdas.");
+  }
+  if (!TURNOS_VALIDOS.includes(turnoPadrao)) {
+    throw new Error("Selecione um turno padrão válido.");
+  }
+  const postoLimpo = String(postoPadrao || "").trim();
+  if (postoLimpo.length > MAX_POSTO_LENGTH) {
+    throw new Error(`O posto padrão deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
+  }
+
+  const proximo = clonar(dadosAtuais);
+  const novo = {
+    id: gerarColaboradorId(),
+    nome: nomeLimpo,
+    grupoId,
+    turnoPadrao,
+    postoPadrao: postoLimpo,
+    ativo: true,
+  };
+  proximo.colaboradores.push(novo);
+  return {
+    dados: salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds }),
+    colaborador: novo,
+  };
+}
+
+export function atualizarColaborador(
+  storage,
+  dadosAtuais,
+  {
+    colaboradorId,
+    nome,
+    grupoId,
+    turnoPadrao,
+    postoPadrao = "",
+    ativo,
+    gruposValidosIds = null,
+    bloqueado = false,
+  },
+) {
+  const proximo = clonar(dadosAtuais);
+  const alvo = proximo.colaboradores.find((c) => c.id === colaboradorId);
+  if (!alvo) {
+    throw new Error("Colaborador não encontrado.");
+  }
+
+  if (nome !== undefined) {
+    const nomeLimpo = String(nome).trim();
+    if (!nomeLimpo) throw new Error("Informe o nome do colaborador.");
+    if (nomeLimpo.length > MAX_NOME_LENGTH) {
+      throw new Error(`O nome deve ter no máximo ${MAX_NOME_LENGTH} caracteres.`);
+    }
+    alvo.nome = nomeLimpo;
+  }
+  if (grupoId !== undefined) {
+    if (Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(grupoId)) {
+      throw new Error("Selecione um grupo válido de Prevenção de Perdas.");
+    }
+    alvo.grupoId = grupoId;
+  }
+  if (turnoPadrao !== undefined) {
+    if (!TURNOS_VALIDOS.includes(turnoPadrao)) {
+      throw new Error("Selecione um turno padrão válido.");
+    }
+    alvo.turnoPadrao = turnoPadrao;
+  }
+  if (postoPadrao !== undefined) {
+    const postoLimpo = String(postoPadrao || "").trim();
+    if (postoLimpo.length > MAX_POSTO_LENGTH) {
+      throw new Error(`O posto padrão deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
+    }
+    alvo.postoPadrao = postoLimpo;
+  }
+  if (ativo !== undefined) {
+    alvo.ativo = Boolean(ativo);
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds });
+}
+
+export function alternarAtivoColaborador(
+  storage,
+  dadosAtuais,
+  { colaboradorId, ativo, gruposValidosIds = null, bloqueado = false },
+) {
+  return atualizarColaborador(storage, dadosAtuais, {
+    colaboradorId,
+    ativo: Boolean(ativo),
+    gruposValidosIds,
+    bloqueado,
+  });
+}
+
+/* =========================================================
+   EXCEÇÕES, PERÍODOS E TROCA DE FOLGA POR COLABORADOR
+   ========================================================= */
+
+export function encontrarParceiroTroca(excecoesColab, dataISO, trocaId) {
+  if (!trocaId || !excecoesColab) return null;
+  for (const [outraData, reg] of Object.entries(excecoesColab)) {
+    if (outraData !== dataISO && reg && reg.trocaId === trocaId) {
+      return { data: outraData, excecao: reg };
+    }
+  }
+  return null;
+}
+
+export function detectarConflitosPeriodo(dados, colaboradorId, inicioISO, fimISO = inicioISO) {
+  const datas = listarDatasNoPeriodo(inicioISO, fimISO);
+  const excecoesColab = (dados.excecoes && dados.excecoes[colaboradorId]) || {};
+  const conflitos = [];
+
+  for (const data of datas) {
+    if (Object.prototype.hasOwnProperty.call(excecoesColab, data)) {
+      const excecao = excecoesColab[data];
+      const parceiro = excecao.trocaId
+        ? encontrarParceiroTroca(excecoesColab, data, excecao.trocaId)
+        : null;
+      conflitos.push({
+        data,
+        excecao: { ...excecao },
+        parceiroTrocaData: parceiro ? parceiro.data : null,
+      });
+    }
+  }
+
+  return { datas, conflitos };
+}
+
+export function salvarExcecaoPeriodo(
+  storage,
+  dadosAtuais,
+  {
+    colaboradorId,
+    inicioISO,
+    fimISO = inicioISO,
+    tipo,
+    obs = "",
+    confirmarSubstituicao = false,
+    bloqueado = false,
+  },
+) {
+  if (!dadosAtuais.colaboradores.some((c) => c.id === colaboradorId)) {
+    throw new Error("Colaborador não encontrado.");
+  }
+  if (!TIPOS_EXCECAO_VALIDOS.includes(tipo)) {
+    throw new Error(`Tipo de exceção inválido: "${String(tipo)}".`);
+  }
+  const obsLimpa = String(obs).trim();
+  if (obsLimpa.length > MAX_OBS_LENGTH) {
+    throw new Error(`Observação deve ter no máximo ${MAX_OBS_LENGTH} caracteres.`);
+  }
+
+  const { datas, conflitos } = detectarConflitosPeriodo(
+    dadosAtuais,
+    colaboradorId,
+    inicioISO,
+    fimISO,
+  );
+  if (conflitos.length > 0 && !confirmarSubstituicao) {
+    throw new Error(
+      "Existem conflitos com exceções já cadastradas. Confirme a substituição antes de salvar.",
+    );
+  }
+
+  const proximo = clonar(dadosAtuais);
+  if (!proximo.excecoes[colaboradorId]) {
+    proximo.excecoes[colaboradorId] = {};
+  }
+
+  for (const conflito of conflitos) {
+    if (conflito.parceiroTrocaData) {
+      delete proximo.excecoes[colaboradorId][conflito.parceiroTrocaData];
+    }
+  }
+
+  for (const data of datas) {
+    proximo.excecoes[colaboradorId][data] = {
+      tipo,
+      obs: obsLimpa,
+      trocaId: null,
+    };
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function criarTrocaFolga(
+  storage,
+  dadosAtuais,
+  { colaboradorId, grupo, feriados = {}, dataFolga, dataTrabalho, obs = "", bloqueado = false },
+) {
+  paraTimestampUTC(dataFolga);
+  paraTimestampUTC(dataTrabalho);
+
+  if (!dadosAtuais.colaboradores.some((c) => c.id === colaboradorId)) {
+    throw new Error("Colaborador não encontrado.");
+  }
+  if (!grupo) {
+    throw new Error("Grupo do colaborador não encontrado.");
+  }
+  if (dataFolga === dataTrabalho) {
+    throw new Error("As duas datas da troca precisam ser diferentes.");
+  }
+
+  const obsLimpa = String(obs).trim();
+  if (obsLimpa.length > MAX_OBS_LENGTH) {
+    throw new Error(`Observação deve ter no máximo ${MAX_OBS_LENGTH} caracteres.`);
+  }
+
+  const excecoesColab = (dadosAtuais.excecoes && dadosAtuais.excecoes[colaboradorId]) || {};
+  if (Object.prototype.hasOwnProperty.call(excecoesColab, dataFolga)) {
+    throw new Error(
+      `A data ${dataFolga} já possui uma exceção cadastrada. Remova ou resolva o conflito antes de trocar.`,
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(excecoesColab, dataTrabalho)) {
+    throw new Error(
+      `A data ${dataTrabalho} já possui uma exceção cadastrada. Remova ou resolva o conflito antes de trocar.`,
+    );
+  }
+
+  const infoFolga = resolverDia(dataFolga, grupo, feriados, excecoesColab);
+  if (infoFolga.situacao !== "folga") {
+    throw new Error("A primeira data deve ser um dia de folga para o colaborador.");
+  }
+
+  const infoTrabalho = resolverDia(dataTrabalho, grupo, feriados, excecoesColab);
+  if (infoTrabalho.situacao !== "trabalho") {
+    throw new Error("A segunda data deve ser um dia de trabalho para o colaborador.");
+  }
+
+  const trocaId = gerarTrocaId();
+  const proximo = clonar(dadosAtuais);
+  if (!proximo.excecoes[colaboradorId]) {
+    proximo.excecoes[colaboradorId] = {};
+  }
+
+  proximo.excecoes[colaboradorId][dataFolga] = {
+    tipo: "trabalho_extra",
+    obs: obsLimpa,
+    trocaId,
+  };
+  proximo.excecoes[colaboradorId][dataTrabalho] = {
+    tipo: "folga_extra",
+    obs: obsLimpa,
+    trocaId,
+  };
+
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function editarTrocaFolga(
+  storage,
+  dadosAtuais,
+  {
+    colaboradorId,
+    grupo,
+    feriados = {},
+    trocaId,
+    novaDataFolga,
+    novaDataTrabalho,
+    obs = "",
+    bloqueado = false,
+  },
+) {
+  paraTimestampUTC(novaDataFolga);
+  paraTimestampUTC(novaDataTrabalho);
+
+  if (!trocaId) {
+    throw new Error("trocaId obrigatório para editar troca.");
+  }
+  if (novaDataFolga === novaDataTrabalho) {
+    throw new Error("As duas datas da troca precisam ser diferentes.");
+  }
+
+  const obsLimpa = String(obs).trim();
+  if (obsLimpa.length > MAX_OBS_LENGTH) {
+    throw new Error(`Observação deve ter no máximo ${MAX_OBS_LENGTH} caracteres.`);
+  }
+
+  const proximo = clonar(dadosAtuais);
+  const excecoesColab = proximo.excecoes[colaboradorId] || {};
+  const datasAntigas = Object.entries(excecoesColab)
+    .filter(([, reg]) => reg && reg.trocaId === trocaId)
+    .map(([data]) => data);
+
+  if (datasAntigas.length !== 2) {
+    throw new Error("Troca original não encontrada ou inconsistente.");
+  }
+
+  for (const d of datasAntigas) {
+    delete excecoesColab[d];
+  }
+
+  if (Object.prototype.hasOwnProperty.call(excecoesColab, novaDataFolga)) {
+    throw new Error(`A data ${novaDataFolga} já possui outra exceção cadastrada.`);
+  }
+  if (Object.prototype.hasOwnProperty.call(excecoesColab, novaDataTrabalho)) {
+    throw new Error(`A data ${novaDataTrabalho} já possui outra exceção cadastrada.`);
+  }
+
+  const infoFolga = resolverDia(novaDataFolga, grupo, feriados, excecoesColab);
+  if (infoFolga.situacao !== "folga") {
+    throw new Error("A primeira data deve ser um dia de folga para o colaborador.");
+  }
+
+  const infoTrabalho = resolverDia(novaDataTrabalho, grupo, feriados, excecoesColab);
+  if (infoTrabalho.situacao !== "trabalho") {
+    throw new Error("A segunda data deve ser um dia de trabalho para o colaborador.");
+  }
+
+  excecoesColab[novaDataFolga] = {
+    tipo: "trabalho_extra",
+    obs: obsLimpa,
+    trocaId,
+  };
+  excecoesColab[novaDataTrabalho] = {
+    tipo: "folga_extra",
+    obs: obsLimpa,
+    trocaId,
+  };
+  proximo.excecoes[colaboradorId] = excecoesColab;
+
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function removerExcecao(
+  storage,
+  dadosAtuais,
+  { colaboradorId, dataISO, bloqueado = false },
+) {
+  paraTimestampUTC(dataISO);
+  const proximo = clonar(dadosAtuais);
+  const excecoesColab = proximo.excecoes[colaboradorId];
+  if (!excecoesColab || !Object.prototype.hasOwnProperty.call(excecoesColab, dataISO)) {
+    return dadosAtuais;
+  }
+
+  const alvo = excecoesColab[dataISO];
+  delete excecoesColab[dataISO];
+
+  if (alvo.trocaId) {
+    for (const [outraData, reg] of Object.entries(excecoesColab)) {
+      if (reg && reg.trocaId === alvo.trocaId) {
+        delete excecoesColab[outraData];
+      }
+    }
+  }
+
+  if (Object.keys(excecoesColab).length === 0) {
+    delete proximo.excecoes[colaboradorId];
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function removerPeriodoExcecoes(
+  storage,
+  dadosAtuais,
+  { colaboradorId, datas = [], bloqueado = false },
+) {
+  const proximo = clonar(dadosAtuais);
+  const excecoesColab = proximo.excecoes[colaboradorId];
+  if (!excecoesColab || !Array.isArray(datas) || datas.length === 0) {
+    return dadosAtuais;
+  }
+
+  for (const dataISO of datas) {
+    paraTimestampUTC(dataISO);
+    const alvo = excecoesColab[dataISO];
+    if (!alvo) continue;
+    delete excecoesColab[dataISO];
+    if (alvo.trocaId) {
+      for (const [outraData, reg] of Object.entries(excecoesColab)) {
+        if (reg && reg.trocaId === alvo.trocaId) {
+          delete excecoesColab[outraData];
+        }
+      }
+    }
+  }
+
+  if (Object.keys(excecoesColab).length === 0) {
+    delete proximo.excecoes[colaboradorId];
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+/* =========================================================
+   ESCALA DIÁRIA (AJUSTES PONTUAIS DE TURNO, POSTO E OBS)
+   ========================================================= */
+
+export function salvarAlocacaoDia(
+  storage,
+  dadosAtuais,
+  { dataISO, colaboradorId, turno, posto = "", obs = "", bloqueado = false },
+) {
+  paraTimestampUTC(dataISO);
+  if (!TURNOS_VALIDOS.includes(turno)) {
+    throw new Error("Turno inválido para alocação.");
+  }
+  const postoLimpo = String(posto || "").trim();
+  if (postoLimpo.length > MAX_POSTO_LENGTH) {
+    throw new Error(`Posto deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
+  }
+  const obsLimpa = String(obs || "").trim();
+  if (obsLimpa.length > MAX_OBS_LENGTH) {
+    throw new Error(`Observação deve ter no máximo ${MAX_OBS_LENGTH} caracteres.`);
+  }
+
+  const colab = dadosAtuais.colaboradores.find((c) => c.id === colaboradorId);
+  if (!colab) {
+    throw new Error("Colaborador não encontrado.");
+  }
+
+  const proximo = clonar(dadosAtuais);
+  if (!proximo.escalaDiaria[dataISO]) {
+    proximo.escalaDiaria[dataISO] = { alocacoes: {}, observacaoGeral: "" };
+  }
+
+  const igualAoPadrao =
+    turno === colab.turnoPadrao &&
+    postoLimpo === (colab.postoPadrao || "") &&
+    obsLimpa.length === 0;
+
+  if (igualAoPadrao) {
+    delete proximo.escalaDiaria[dataISO].alocacoes[colaboradorId];
+  } else {
+    proximo.escalaDiaria[dataISO].alocacoes[colaboradorId] = {
+      turno,
+      posto: postoLimpo,
+      obs: obsLimpa,
+    };
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function limparAlocacaoDia(
+  storage,
+  dadosAtuais,
+  { dataISO, colaboradorId, bloqueado = false },
+) {
+  paraTimestampUTC(dataISO);
+  const proximo = clonar(dadosAtuais);
+  if (proximo.escalaDiaria[dataISO]?.alocacoes) {
+    delete proximo.escalaDiaria[dataISO].alocacoes[colaboradorId];
+  }
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function salvarObservacaoDia(
+  storage,
+  dadosAtuais,
+  { dataISO, observacaoGeral = "", bloqueado = false },
+) {
+  paraTimestampUTC(dataISO);
+  const obsLimpa = String(observacaoGeral || "").trim();
+  if (obsLimpa.length > MAX_OBS_GERAL_LENGTH) {
+    throw new Error(`Observação geral deve ter no máximo ${MAX_OBS_GERAL_LENGTH} caracteres.`);
+  }
+
+  const proximo = clonar(dadosAtuais);
+  if (!proximo.escalaDiaria[dataISO]) {
+    proximo.escalaDiaria[dataISO] = { alocacoes: {}, observacaoGeral: "" };
+  }
+  proximo.escalaDiaria[dataISO].observacaoGeral = obsLimpa;
+
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function limparAjustesDia(storage, dadosAtuais, { dataISO, bloqueado = false }) {
+  paraTimestampUTC(dataISO);
+  const proximo = clonar(dadosAtuais);
+  delete proximo.escalaDiaria[dataISO];
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+/* =========================================================
+   CONFIGURAÇÕES (POSTOS OPCIONAIS E MÍNIMO DIÁRIO)
+   ========================================================= */
+
+export function adicionarPosto(storage, dadosAtuais, { nomePosto, bloqueado = false }) {
+  const limpo = String(nomePosto || "").trim();
+  if (!limpo) {
+    throw new Error("Informe o nome do posto ou setor.");
+  }
+  if (limpo.length > MAX_POSTO_LENGTH) {
+    throw new Error(`O nome do posto deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
+  }
+
+  const proximo = clonar(dadosAtuais);
+  const jaExiste = proximo.configuracoes.postos.some(
+    (p) => p.toLowerCase() === limpo.toLowerCase(),
+  );
+  if (jaExiste) {
+    throw new Error(`O posto "${limpo}" já está cadastrado.`);
+  }
+
+  proximo.configuracoes.postos.push(limpo);
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function removerPosto(storage, dadosAtuais, { nomePosto, bloqueado = false }) {
+  const alvo = String(nomePosto || "").trim().toLowerCase();
+  const proximo = clonar(dadosAtuais);
+  proximo.configuracoes.postos = proximo.configuracoes.postos.filter(
+    (p) => p.toLowerCase() !== alvo,
+  );
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function definirMinimoEquipeDia(storage, dadosAtuais, { minimo = null, bloqueado = false }) {
+  let valor = null;
+  if (minimo !== null && minimo !== "" && minimo !== undefined) {
+    const num = Number(minimo);
+    if (!Number.isInteger(num) || num < 1 || num > 200) {
+      throw new Error("Informe um número inteiro entre 1 e 200 ou deixe em branco para desativar.");
+    }
+    valor = num;
+  }
+
+  const proximo = clonar(dadosAtuais);
+  proximo.configuracoes.minimoEquipeDia = valor;
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+/* =========================================================
+   BACKUP JSON ATÔMICO COM PRÉVIA
+   ========================================================= */
+
+export function exportarBackupJSON(dados) {
+  validarDadosArmazenados(dados);
+  return JSON.stringify(normalizarDados(dados), null, 2);
+}
+
+export function analisarBackupJSON(textoJSON, gruposValidosIds = null) {
+  let analisado;
+  try {
+    analisado = JSON.parse(textoJSON);
+  } catch {
+    return { ok: false, erro: "Arquivo inválido: não é um JSON válido." };
+  }
+
+  try {
+    validarDadosArmazenados(analisado, gruposValidosIds);
+  } catch (erro) {
+    return {
+      ok: false,
+      erro: erro instanceof Error ? erro.message : "Backup inválido.",
+    };
+  }
+
+  const normalizado = normalizarDados(analisado);
+  const totalColaboradores = normalizado.colaboradores.length;
+  const colaboradoresAtivos = normalizado.colaboradores.filter((c) => c.ativo).length;
+  const colaboradoresInativos = totalColaboradores - colaboradoresAtivos;
+
+  let totalExcecoes = 0;
+  for (const mapa of Object.values(normalizado.excecoes)) {
+    totalExcecoes += Object.keys(mapa).length;
+  }
+
+  const totalDiasEscala = Object.keys(normalizado.escalaDiaria).length;
+  const totalPostos = normalizado.configuracoes.postos.length;
+
+  return {
+    ok: true,
+    dados: normalizado,
+    previa: {
+      totalColaboradores,
+      colaboradoresAtivos,
+      colaboradoresInativos,
+      totalExcecoes,
+      totalDiasEscala,
+      totalPostos,
+      minimoEquipeDia: normalizado.configuracoes.minimoEquipeDia,
+    },
+  };
+}
+
+export function importarBackupAtomico(storage, textoJSON, gruposValidosIds = null) {
+  const analise = analisarBackupJSON(textoJSON, gruposValidosIds);
+  if (!analise.ok) {
+    throw new Error(analise.erro);
+  }
+  return salvarDadosLocais(storage, analise.dados, {
+    bloqueado: false,
+    permitirSobrescreverBloqueado: true,
+    gruposValidosIds,
+  });
+}
+
+export async function solicitarPersistenciaArmazenamento() {
+  if (
+    typeof navigator === "undefined" ||
+    !navigator.storage ||
+    typeof navigator.storage.persist !== "function"
+  ) {
+    return { suportado: false, persistido: false };
+  }
+  try {
+    const persistido = await navigator.storage.persist();
+    return { suportado: true, persistido: Boolean(persistido) };
+  } catch {
+    return { suportado: true, persistido: false };
+  }
+}

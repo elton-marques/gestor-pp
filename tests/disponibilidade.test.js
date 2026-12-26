@@ -1,0 +1,233 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  calcularDisponibilidadeDia,
+  calcularResumoSemana,
+  filtrarDisponibilidadeDia,
+  gerarTextoWhatsApp,
+  obterTextoHorarioTurno,
+} from "../public/js/disponibilidade.js";
+import {
+  agruparExcecoesPorPeriodo,
+  listarExcecoesOrdenadas,
+} from "../public/js/views/equipe.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = path.resolve(__dirname, "..", "public", "data");
+
+async function carregarBase() {
+  const gruposConfig = JSON.parse(await readFile(path.join(dataDir, "grupos.json"), "utf8"));
+  const feriados = JSON.parse(await readFile(path.join(dataDir, "feriados.json"), "utf8"));
+  return { gruposConfig, feriados };
+}
+
+test("separa Disponíveis, Ausentes (com motivos) e filtra por turno e categoria", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+
+  // 2026-12-28 é segunda-feira (Semana 3 desde 2026-12-14):
+  // D1 semana 3 folga [3, 7] -> segunda trabalha
+  // D2 semana 3 folga [6, 7] -> segunda trabalha
+  // D3 semana 3 folga [1, 5] -> segunda folga da escala
+  // D4 semana 3 folga [2, 4] -> segunda trabalha
+  // HP1 semana 3 folga [1, 6] -> segunda folga da escala
+  // HP2 semana 3 folga [3, 4] -> segunda trabalha
+  const colaboradores = [
+    { id: "c1", nome: "Colaborador 1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Portaria", ativo: true },
+    { id: "c2", nome: "Colaborador 2", grupoId: "d2", turnoPadrao: "intermedio", postoPadrao: "", ativo: true },
+    { id: "c3", nome: "Colaborador 3", grupoId: "d3", turnoPadrao: "fechamento", postoPadrao: "", ativo: true },
+    { id: "c4", nome: "Colaborador 4", grupoId: "d4", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c5", nome: "Colaboradora 5", grupoId: "hp1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c6", nome: "Colaboradora 6", grupoId: "hp2", turnoPadrao: "fechamento", postoPadrao: "CFTV", ativo: true },
+    { id: "c7", nome: "Colaborador Inativo", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "", ativo: false },
+  ];
+
+  const excecoes = {
+    c2: { "2026-12-28": { tipo: "folga_banco_horas", obs: "Compensação", trocaId: null } },
+    c4: {
+      "2026-12-28": { tipo: "folga_extra", obs: "Troca combinada", trocaId: "troca-1" },
+      "2026-12-29": { tipo: "trabalho_extra", obs: "Troca combinada", trocaId: "troca-1" },
+    },
+  };
+
+  // Ajuste manual pontual: c1 vai para fechamento neste dia sem mudar turnoPadrao
+  const escalaDiaria = {
+    "2026-12-28": {
+      alocacoes: {
+        c1: { turno: "fechamento", posto: "Doca", obs: "Cobertura" },
+      },
+      observacaoGeral: "Atenção ao recebimento",
+    },
+  };
+
+  const dia = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    excecoes,
+    escalaDiaria,
+    gruposConfig,
+    feriados,
+  });
+
+  // Inativos não entram
+  assert.equal(dia.resumo.totalAtivos, 6);
+  // Disponíveis: c1 (D1, ajustado para fechamento) e c6 (HP2, fechamento)
+  assert.equal(dia.resumo.totalDisponiveis, 2);
+  assert.equal(dia.resumo.porTurno.fechamento, 2);
+  assert.equal(dia.resumo.porCategoria.Masculino, 1);
+  assert.equal(dia.resumo.porCategoria.Feminino, 1);
+
+  const c1Item = dia.disponiveis.find((x) => x.colaborador.id === "c1");
+  assert.equal(c1Item.turnoEfetivo, "fechamento");
+  assert.equal(c1Item.postoEfetivo, "Doca");
+  assert.equal(c1Item.alocadoManual, true);
+  assert.equal(colaboradores[0].turnoPadrao, "abertura"); // turno padrão intacto
+
+  // Indisponíveis: c2 (Folga de banco de horas), c3 (Folga da escala), c4 (Troca de folga), c5 (Folga da escala)
+  assert.equal(dia.resumo.totalIndisponiveis, 4);
+  const motivosPorId = Object.fromEntries(
+    dia.indisponiveis.map((x) => [x.colaborador.id, x.motivoAusencia]),
+  );
+  assert.equal(motivosPorId.c2, "Folga de banco de horas");
+  assert.equal(motivosPorId.c3, "Folga da escala");
+  assert.equal(motivosPorId.c4, "Troca de folga");
+  assert.equal(motivosPorId.c5, "Folga da escala");
+
+  // Filtros
+  const soFem = filtrarDisponibilidadeDia(dia, { turno: "todos", categoria: "Feminino" });
+  assert.equal(soFem.disponiveisFiltrados.length, 1);
+  assert.equal(soFem.disponiveisFiltrados[0].colaborador.id, "c6");
+  assert.equal(soFem.indisponiveisFiltrados.length, 1);
+  assert.equal(soFem.indisponiveisFiltrados[0].colaborador.id, "c5");
+
+  const soAbertura = filtrarDisponibilidadeDia(dia, { turno: "abertura", categoria: "todas" });
+  assert.equal(soAbertura.disponiveisFiltrados.length, 0);
+});
+
+test("regra crítica: após 2027-01-03 grupos parciais D2, D3, HP2 e I1 entram em semConfirmacao", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+
+  const colaboradores = [
+    { id: "c1", nome: "Pessoa D1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c2", nome: "Pessoa D2", grupoId: "d2", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c3", nome: "Pessoa D3", grupoId: "d3", turnoPadrao: "intermedio", postoPadrao: "", ativo: true },
+    { id: "c4", nome: "Pessoa D4", grupoId: "d4", turnoPadrao: "fechamento", postoPadrao: "", ativo: true },
+    { id: "c5", nome: "Pessoa HP1", grupoId: "hp1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c6", nome: "Pessoa HP2", grupoId: "hp2", turnoPadrao: "intermedio", postoPadrao: "", ativo: true },
+    { id: "c7", nome: "Pessoa I1", grupoId: "i1", turnoPadrao: "fechamento", postoPadrao: "", ativo: true },
+  ];
+
+  // 2027-01-04 (segunda-feira, fora da vigência de D2, D3, HP2 e I1)
+  const dia = calcularDisponibilidadeDia("2027-01-04", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+  });
+
+  const idsSemConf = dia.semConfirmacao.map((x) => x.colaborador.id).sort();
+  assert.deepEqual(idsSemConf, ["c2", "c3", "c6", "c7"]);
+  assert.equal(dia.resumo.totalSemConfirmacao, 4);
+
+  // Os 3 grupos completos (D1, D4, HP1) permanecem resolvidos normalmente
+  assert.equal(dia.resumo.totalDisponiveis + dia.resumo.totalIndisponiveis, 3);
+});
+
+test("Natal 2026-12-25 marca Feriado (loja fechada) como indisponível", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  const colaboradores = [
+    { id: "c1", nome: "Pessoa D1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+  ];
+
+  const dia = calcularDisponibilidadeDia("2026-12-25", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+  });
+
+  assert.equal(dia.resumo.totalDisponiveis, 0);
+  assert.equal(dia.resumo.totalIndisponiveis, 1);
+  assert.equal(dia.indisponiveis[0].motivoAusencia, "Feriado (loja fechada)");
+});
+
+test("resumo semanal (segunda a domingo) sinaliza equipe reduzida conforme mínimo configurado", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  const colaboradores = [
+    { id: "c1", nome: "Pessoa 1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c2", nome: "Pessoa 2", grupoId: "d4", turnoPadrao: "fechamento", postoPadrao: "", ativo: true },
+  ];
+
+  const semana = calcularResumoSemana("2026-12-30", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+    minimoEquipeDia: 2,
+  });
+
+  assert.equal(semana.inicioSemanaISO, "2026-12-28");
+  assert.equal(semana.fimSemanaISO, "2027-01-03");
+  assert.equal(semana.dias.length, 7);
+
+  // Quarta 2026-12-30: D1 folga [3, 7] -> apenas 1 disponível (< 2 => equipeReduzida)
+  const quarta = semana.dias.find((d) => d.data === "2026-12-30");
+  assert.equal(quarta.resumo.totalDisponiveis, 1);
+  assert.equal(quarta.equipeReduzida, true);
+
+  // Segunda 2026-12-28: D1 trabalha e D4 trabalha -> 2 disponíveis
+  const segunda = semana.dias.find((d) => d.data === "2026-12-28");
+  assert.equal(segunda.resumo.totalDisponiveis, 2);
+  assert.equal(segunda.equipeReduzida, false);
+});
+
+test("gerarTextoWhatsApp formata por turno com horários de referência, ausências e sem travessões", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  const colaboradores = [
+    { id: "c1", nome: "Pessoa Um", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Portaria", ativo: true },
+    { id: "c2", nome: "Pessoa Dois", grupoId: "d4", turnoPadrao: "fechamento", postoPadrao: "Salão", ativo: true },
+    { id: "c3", nome: "Pessoa Três", grupoId: "hp1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+  ];
+  const excecoes = {
+    c3: { "2026-12-27": { tipo: "ferias", obs: "", trocaId: null } },
+  };
+
+  // 2026-12-27 é domingo (Semana 2: D1 folga [2,3] -> trabalha; D4 folga [1,7] -> folga)
+  const diaDomingo = calcularDisponibilidadeDia("2026-12-27", {
+    colaboradores,
+    excecoes,
+    gruposConfig,
+    feriados,
+  });
+
+  const texto = gerarTextoWhatsApp(diaDomingo);
+  assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
+  assert.match(texto, /\*Abertura \(08:45 às 18:19\)\*/);
+  assert.match(texto, /Pessoa Um \(Portaria \| D1\)/);
+  assert.match(texto, /\*Ausentes \/ Folgas \(2\):\*/);
+  assert.match(texto, /Pessoa Dois \(D4\): Folga da escala/);
+  assert.match(texto, /Pessoa Três \(HP1\): Férias/);
+
+  assert.equal(obterTextoHorarioTurno("abertura", false), "07:45 às 17:39");
+  assert.equal(obterTextoHorarioTurno("abertura", true), "08:45 às 18:19");
+  assert.equal(obterTextoHorarioTurno("fechamento", true), "dom/fer a confirmar");
+});
+
+test("agruparExcecoesPorPeriodo agrupa dias consecutivos e preserva trocas individuais", () => {
+  const mapa = {
+    "2027-01-05": { tipo: "ferias", obs: "1ª parcela", trocaId: null },
+    "2027-01-06": { tipo: "ferias", obs: "1ª parcela", trocaId: null },
+    "2027-01-07": { tipo: "ferias", obs: "1ª parcela", trocaId: null },
+    "2027-01-10": { tipo: "trabalho_extra", obs: "", trocaId: "troca-abc" },
+    "2027-01-11": { tipo: "folga_extra", obs: "", trocaId: "troca-abc" },
+  };
+
+  const ordenadas = listarExcecoesOrdenadas(mapa);
+  const agrupadas = agruparExcecoesPorPeriodo(ordenadas);
+
+  assert.equal(agrupadas.length, 3);
+  assert.equal(agrupadas[0].dataInicio, "2027-01-05");
+  assert.equal(agrupadas[0].dataFim, "2027-01-07");
+  assert.equal(agrupadas[0].datas.length, 3);
+  assert.equal(agrupadas[1].trocaId, "troca-abc");
+  assert.equal(agrupadas[2].trocaId, "troca-abc");
+});

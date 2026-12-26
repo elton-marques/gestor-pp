@@ -1,0 +1,266 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  CHAVE_STORAGE,
+  VERSAO_SCHEMA,
+  adicionarColaborador,
+  adicionarPosto,
+  alternarAtivoColaborador,
+  analisarBackupJSON,
+  apagarDadosLocais,
+  atualizarColaborador,
+  carregarDadosLocais,
+  criarDadosVazios,
+  criarTrocaFolga,
+  definirMinimoEquipeDia,
+  editarTrocaFolga,
+  exportarBackupJSON,
+  importarBackupAtomico,
+  limparAjustesDia,
+  removerExcecao,
+  removerPeriodoExcecoes,
+  removerPosto,
+  salvarAlocacaoDia,
+  salvarExcecaoPeriodo,
+  salvarObservacaoDia,
+} from "../public/js/storage.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const dataDir = path.resolve(__dirname, "..", "public", "data");
+
+function criarStorageMemoria() {
+  const mapa = new Map();
+  return {
+    getItem(k) {
+      return mapa.has(k) ? mapa.get(k) : null;
+    },
+    setItem(k, v) {
+      mapa.set(k, String(v));
+    },
+    removeItem(k) {
+      mapa.delete(k);
+    },
+  };
+}
+
+test("storage usa prefixo escala-gestor-pp e CRUD de colaboradores preserva histórico ao desativar", async () => {
+  assert.equal(CHAVE_STORAGE, "escala-gestor-pp:dados");
+  assert.equal(VERSAO_SCHEMA, 1);
+
+  const gruposConfig = JSON.parse(await readFile(path.join(dataDir, "grupos.json"), "utf8"));
+  const gruposIds = gruposConfig.grupos.map((g) => g.id);
+  const storage = criarStorageMemoria();
+
+  let dados = criarDadosVazios();
+  const criado = adicionarColaborador(storage, dados, {
+    nome: "Colaborador A",
+    grupoId: "d1",
+    turnoPadrao: "abertura",
+    postoPadrao: "Portaria",
+    gruposValidosIds: gruposIds,
+  });
+  dados = criado.dados;
+  const colabId = criado.colaborador.id;
+
+  assert.equal(dados.colaboradores.length, 1);
+  assert.equal(dados.colaboradores[0].ativo, true);
+
+  dados = salvarExcecaoPeriodo(storage, dados, {
+    colaboradorId: colabId,
+    inicioISO: "2026-12-28",
+    fimISO: "2026-12-29",
+    tipo: "folga_banco_horas",
+    obs: "Banco",
+  });
+
+  dados = atualizarColaborador(storage, dados, {
+    colaboradorId: colabId,
+    turnoPadrao: "fechamento",
+    postoPadrao: "CFTV",
+    gruposValidosIds: gruposIds,
+  });
+  assert.equal(dados.colaboradores[0].turnoPadrao, "fechamento");
+  assert.equal(dados.colaboradores[0].postoPadrao, "CFTV");
+
+  // Desativar não apaga exceções anteriores
+  dados = alternarAtivoColaborador(storage, dados, {
+    colaboradorId: colabId,
+    ativo: false,
+    gruposValidosIds: gruposIds,
+  });
+  assert.equal(dados.colaboradores[0].ativo, false);
+  assert.equal(Object.keys(dados.excecoes[colabId]).length, 2);
+
+  // Recarregando do storage mantém tudo íntegro
+  const recarregado = carregarDadosLocais(storage, gruposIds);
+  assert.equal(recarregado.ok, true);
+  assert.equal(recarregado.bloqueado, false);
+  assert.equal(recarregado.dados.colaboradores[0].ativo, false);
+});
+
+test("troca de folga atômica por colaborador cria, edita e remove ambos os dias juntos", async () => {
+  const gruposConfig = JSON.parse(await readFile(path.join(dataDir, "grupos.json"), "utf8"));
+  const feriados = JSON.parse(await readFile(path.join(dataDir, "feriados.json"), "utf8"));
+  const d1 = gruposConfig.grupos.find((g) => g.id === "d1");
+  const storage = criarStorageMemoria();
+
+  const { dados: d0, colaborador } = adicionarColaborador(storage, criarDadosVazios(), {
+    nome: "Colaborador B",
+    grupoId: "d1",
+    turnoPadrao: "abertura",
+  });
+
+  // D1 semana 3 (2026-12-28 a 2027-01-03): folgas [3, 7] -> 2026-12-30 (qua) folga, 2026-12-31 (qui) trabalha
+  let dados = criarTrocaFolga(storage, d0, {
+    colaboradorId: colaborador.id,
+    grupo: d1,
+    feriados,
+    dataFolga: "2026-12-30",
+    dataTrabalho: "2026-12-31",
+    obs: "Ajuste semana",
+  });
+
+  const regFolga = dados.excecoes[colaborador.id]["2026-12-30"];
+  const regTrab = dados.excecoes[colaborador.id]["2026-12-31"];
+  assert.equal(regFolga.tipo, "trabalho_extra");
+  assert.equal(regTrab.tipo, "folga_extra");
+  assert.ok(regFolga.trocaId);
+  assert.equal(regFolga.trocaId, regTrab.trocaId);
+
+  // Editar troca atomicamente mantendo o trocaId
+  const trocaId = regFolga.trocaId;
+  dados = editarTrocaFolga(storage, dados, {
+    colaboradorId: colaborador.id,
+    grupo: d1,
+    feriados,
+    trocaId,
+    novaDataFolga: "2027-01-03", // domingo folga
+    novaDataTrabalho: "2027-01-02", // sábado trabalha
+    obs: "Ajuste atualizado",
+  });
+  assert.equal(dados.excecoes[colaborador.id]["2026-12-30"], undefined);
+  assert.equal(dados.excecoes[colaborador.id]["2027-01-03"].trocaId, trocaId);
+  assert.equal(dados.excecoes[colaborador.id]["2027-01-02"].trocaId, trocaId);
+
+  // Remover um lado remove o outro atomicamente
+  dados = removerExcecao(storage, dados, {
+    colaboradorId: colaborador.id,
+    dataISO: "2027-01-03",
+  });
+  assert.equal(dados.excecoes[colaborador.id], undefined);
+});
+
+test("alocação diária, postos, mínimo semanal e remoção de período funcionam corretamente", () => {
+  const storage = criarStorageMemoria();
+  let { dados, colaborador } = adicionarColaborador(storage, criarDadosVazios(), {
+    nome: "Colaborador C",
+    grupoId: "d4",
+    turnoPadrao: "abertura",
+    postoPadrao: "Portaria",
+  });
+
+  dados = adicionarPosto(storage, dados, { nomePosto: "Portaria" });
+  dados = adicionarPosto(storage, dados, { nomePosto: "CFTV" });
+  assert.deepEqual(dados.configuracoes.postos, ["Portaria", "CFTV"]);
+
+  dados = removerPosto(storage, dados, { nomePosto: "CFTV" });
+  assert.deepEqual(dados.configuracoes.postos, ["Portaria"]);
+
+  dados = definirMinimoEquipeDia(storage, dados, { minimo: 4 });
+  assert.equal(dados.configuracoes.minimoEquipeDia, 4);
+
+  dados = salvarAlocacaoDia(storage, dados, {
+    dataISO: "2026-12-28",
+    colaboradorId: colaborador.id,
+    turno: "fechamento",
+    posto: "Salão",
+    obs: "Cobertura",
+  });
+  assert.equal(dados.escalaDiaria["2026-12-28"].alocacoes[colaborador.id].turno, "fechamento");
+
+  dados = salvarObservacaoDia(storage, dados, {
+    dataISO: "2026-12-28",
+    observacaoGeral: "Movimento intenso à tarde",
+  });
+  assert.equal(dados.escalaDiaria["2026-12-28"].observacaoGeral, "Movimento intenso à tarde");
+
+  // Voltar ao padrão limpa o override
+  dados = salvarAlocacaoDia(storage, dados, {
+    dataISO: "2026-12-28",
+    colaboradorId: colaborador.id,
+    turno: "abertura",
+    posto: "Portaria",
+    obs: "",
+  });
+  assert.equal(dados.escalaDiaria["2026-12-28"].alocacoes[colaborador.id], undefined);
+
+  dados = limparAjustesDia(storage, dados, { dataISO: "2026-12-28" });
+  assert.equal(dados.escalaDiaria["2026-12-28"], undefined);
+
+  // Período de férias + remoção em lote
+  dados = salvarExcecaoPeriodo(storage, dados, {
+    colaboradorId: colaborador.id,
+    inicioISO: "2027-01-05",
+    fimISO: "2027-01-07",
+    tipo: "ferias",
+  });
+  assert.equal(Object.keys(dados.excecoes[colaborador.id]).length, 3);
+  dados = removerPeriodoExcecoes(storage, dados, {
+    colaboradorId: colaborador.id,
+    datas: ["2027-01-05", "2027-01-06", "2027-01-07"],
+  });
+  assert.equal(dados.excecoes[colaborador.id], undefined);
+});
+
+test("backup JSON atômico fornece prévia, rejeita arquivo inválido e desbloqueia storage corrompido", async () => {
+  const gruposConfig = JSON.parse(await readFile(path.join(dataDir, "grupos.json"), "utf8"));
+  const gruposIds = gruposConfig.grupos.map((g) => g.id);
+  const storage = criarStorageMemoria();
+
+  let { dados, colaborador } = adicionarColaborador(storage, criarDadosVazios(), {
+    nome: "Colaborador D",
+    grupoId: "hp1",
+    turnoPadrao: "intermedio",
+  });
+  dados = adicionarPosto(storage, dados, { nomePosto: "Recebimento" });
+  dados = salvarExcecaoPeriodo(storage, dados, {
+    colaboradorId: colaborador.id,
+    inicioISO: "2026-12-30",
+    fimISO: "2026-12-30",
+    tipo: "folga_extra",
+  });
+
+  const jsonValido = exportarBackupJSON(dados);
+  const previa = analisarBackupJSON(jsonValido, gruposIds);
+  assert.equal(previa.ok, true);
+  assert.equal(previa.previa.colaboradoresAtivos, 1);
+  assert.equal(previa.previa.totalExcecoes, 1);
+  assert.equal(previa.previa.totalPostos, 1);
+
+  // Rejeita grupo fora de PP (ex.: n1 do Escala FC)
+  const invalidoGrupo = JSON.parse(jsonValido);
+  invalidoGrupo.colaboradores[0].grupoId = "n1";
+  const analiseInvalida = analisarBackupJSON(JSON.stringify(invalidoGrupo), gruposIds);
+  assert.equal(analiseInvalida.ok, false);
+
+  // Corrompe storage e garante que carregarDadosLocais bloqueia sem sobrescrever
+  storage.setItem(CHAVE_STORAGE, "{corrompido");
+  const bloqueado = carregarDadosLocais(storage, gruposIds);
+  assert.equal(bloqueado.ok, false);
+  assert.equal(bloqueado.bloqueado, true);
+  assert.equal(storage.getItem(CHAVE_STORAGE), "{corrompido");
+
+  // Importação atômica restaura normalmente
+  const restaurado = importarBackupAtomico(storage, jsonValido, gruposIds);
+  assert.equal(restaurado.colaboradores.length, 1);
+  assert.equal(restaurado.configuracoes.postos[0], "Recebimento");
+
+  // Apagar limpa tudo
+  const limpo = apagarDadosLocais(storage);
+  assert.equal(limpo.colaboradores.length, 0);
+  assert.equal(storage.getItem(CHAVE_STORAGE), null);
+});

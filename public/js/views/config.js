@@ -1,0 +1,647 @@
+/**
+ * Tela de Configurações: aviso não oficial, aparência, postos opcionais,
+ * alerta de mínimo diário, referência dos 7 grupos de PP, backup JSON,
+ * exclusão local, instalação PWA e privacidade (LGPD).
+ */
+
+import {
+  MAX_POSTO_LENGTH,
+  analisarBackupJSON,
+  exportarBackupJSON,
+} from "../storage.js";
+import {
+  NOMES_DIAS_SEMANA_CURTOS,
+  criarEl,
+  formatarDataBR,
+} from "../ui.js";
+
+export const HISTORICO_VERSOES = Object.freeze([
+  {
+    versao: "1.0.0",
+    data: "26/12/2026",
+    itens: [
+      "Lançamento inicial do Escala Builder para gestão diária da equipe de Prevenção de Perdas.",
+      "Separação automática entre Disponíveis, Indisponíveis / Ausentes e Escala não confirmada (respeitando o limite até 03/01/2027 para D2, D3, HP2 e I1).",
+      "Aba Dia com filtros por turno e categoria, ajustes pontuais de turno/posto/observação e texto formatado para WhatsApp.",
+      "Aba Semana (segunda a domingo) com quantitativo por turno, destaque de domingos/feriados e alerta configurável de equipe reduzida.",
+      "Aba Equipe com cadastro local, desativação preservando histórico e exceções, períodos consecutivos e troca de folga atômica por colaborador.",
+      "Tema escuro, claro e automático, postos opcionais e backup JSON atômico com prévia.",
+    ],
+  },
+]);
+
+function criarIconeTemaAnimado() {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("class", "tema-icone-svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "20");
+  svg.setAttribute("height", "20");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.9");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+
+  const grupoSol = document.createElementNS(svgNS, "g");
+  grupoSol.setAttribute("class", "tema-icone-sol");
+  const solCentro = document.createElementNS(svgNS, "circle");
+  solCentro.setAttribute("cx", "12");
+  solCentro.setAttribute("cy", "12");
+  solCentro.setAttribute("r", "4");
+  const solRaios = document.createElementNS(svgNS, "path");
+  solRaios.setAttribute(
+    "d",
+    "M12 2.5v2.2M12 19.3v2.2M4.93 4.93l1.56 1.56M17.51 17.51l1.56 1.56M2.5 12h2.2M19.3 12h2.2M4.93 19.07l1.56-1.56M17.51 6.49l1.56-1.56",
+  );
+  grupoSol.append(solCentro, solRaios);
+
+  const lua = document.createElementNS(svgNS, "path");
+  lua.setAttribute("class", "tema-icone-lua");
+  lua.setAttribute("d", "M20.2 14.2A8.5 8.5 0 0 1 9.8 3.8a8.5 8.5 0 1 0 10.4 10.4Z");
+
+  svg.append(grupoSol, lua);
+  return criarEl(
+    "span",
+    { className: "tema-icone-indicador", attrs: { "aria-hidden": "true" } },
+    [svg],
+  );
+}
+
+function descreverCicloGrupo(grupo) {
+  if (!grupo || !Array.isArray(grupo.escalas) || grupo.escalas.length === 0) return null;
+  const escala = grupo.escalas[grupo.escalas.length - 1];
+  return {
+    totalSemanas: escala.semanas.length,
+    vigenteAte: escala.vigenteAte || null,
+    semanas: escala.semanas.map((diasFolga, idx) => ({
+      numero: idx + 1,
+      folgas:
+        diasFolga.length > 0
+          ? diasFolga.map((d) => NOMES_DIAS_SEMANA_CURTOS[d - 1]).join(", ")
+          : "Sem folga",
+    })),
+  };
+}
+
+export function renderConfig(container, contexto) {
+  const {
+    gruposConfig,
+    dadosLocais,
+    dadosBloqueados,
+    dataHojeISO,
+    versaoApp,
+    estadoConfig,
+    temaAtual = "escuro",
+    podeInstalarPWA = false,
+    appInstalado = false,
+    emModoStandalone = false,
+    onAtualizarEstadoConfig,
+    onAlterarTema,
+    onAdicionarPosto,
+    onRemoverPosto,
+    onDefinirMinimoEquipe,
+    onImportarBackup,
+    onApagarDados,
+    onInstalarPWA = null,
+  } = contexto;
+
+  container.replaceChildren();
+
+  if (estadoConfig.mensagem) {
+    container.append(
+      criarEl(
+        "div",
+        {
+          className:
+            estadoConfig.tipoMensagem === "erro"
+              ? "feedback-inline erro"
+              : estadoConfig.tipoMensagem === "aviso"
+                ? "feedback-inline aviso"
+                : "feedback-inline sucesso",
+          attrs: { role: "status", "aria-live": "polite" },
+        },
+        [criarEl("span", { text: estadoConfig.mensagem })],
+      ),
+    );
+  }
+
+  // 1. Aviso de ferramenta independente e não oficial
+  const cardAvisoNaoOficial = criarEl(
+    "section",
+    {
+      className: "card card-aviso-nao-oficial",
+      attrs: { "aria-label": "Aviso de aplicativo independente" },
+    },
+    [
+      criarEl("p", {
+        className: "aviso-nao-oficial-titulo",
+        text: "Ferramenta independente e não oficial",
+      }),
+      criarEl("p", {
+        className: "aviso-nao-oficial-texto",
+        text: "O Escala Builder não tem vínculo oficial com a empresa. Use como apoio para organização diária da equipe de Prevenção de Perdas e confirme sempre na escala oficial em caso de dúvida.",
+      }),
+    ],
+  );
+
+  // 2. Aparência (Escuro / Claro / Automático)
+  const opcoesTema = [
+    { valor: "escuro", rotulo: "Escuro" },
+    { valor: "claro", rotulo: "Claro" },
+    { valor: "sistema", rotulo: "Automático" },
+  ];
+
+  const botoesTema = [];
+  const alternadorTema = criarEl(
+    "div",
+    {
+      className: "cal-alternador alternador-tres",
+      attrs: { role: "group", "aria-label": "Tema da interface" },
+    },
+    opcoesTema.map((op) => {
+      const btn = criarEl("button", {
+        className: "cal-alternador-btn",
+        text: op.rotulo,
+        attrs: {
+          type: "button",
+          "aria-pressed": temaAtual === op.valor ? "true" : "false",
+        },
+      });
+      btn.addEventListener("click", () => {
+        for (const b of botoesTema) {
+          b.el.setAttribute("aria-pressed", b.valor === op.valor ? "true" : "false");
+        }
+        if (typeof onAlterarTema === "function") {
+          onAlterarTema(op.valor);
+        }
+      });
+      botoesTema.push({ valor: op.valor, el: btn });
+      return btn;
+    }),
+  );
+
+  const cardAparencia = criarEl("section", { className: "card" }, [
+    criarEl("div", { className: "aparencia-topo" }, [
+      criarEl("h2", { className: "titulo-secao", text: "Aparência" }),
+      criarIconeTemaAnimado(),
+    ]),
+    criarEl("p", {
+      className: "texto-suave",
+      text: "Escolha o tema escuro (padrão), claro ou automático conforme o sistema do aparelho.",
+    }),
+    criarEl("div", { className: "acoes-linha" }, [alternadorTema]),
+  ]);
+
+  // 3. Postos opcionais e alerta da semana
+  const postos = dadosLocais.configuracoes?.postos || [];
+  const minimoAtual = dadosLocais.configuracoes?.minimoEquipeDia ?? null;
+
+  const inputNovoPosto = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "cfg-novo-posto",
+      type: "text",
+      maxlength: String(MAX_POSTO_LENGTH),
+      placeholder: "Ex.: Portaria, CFTV, Salão, Doca",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+
+  const formPosto = criarEl("form", { className: "linha-form-inline" }, [
+    inputNovoPosto,
+    criarEl("button", {
+      className: "btn btn-secundario",
+      text: "Adicionar",
+      attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
+    }),
+  ]);
+  formPosto.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    if (dadosBloqueados) return;
+    const valor = inputNovoPosto.value.trim();
+    if (!valor) return;
+    onAdicionarPosto(valor);
+  });
+
+  const listaPostosEl =
+    postos.length > 0
+      ? criarEl(
+          "div",
+          { className: "lista-postos-tags" },
+          postos.map((posto) => {
+            const btnRem = criarEl("button", {
+              className: "posto-tag-remover",
+              text: "×",
+              attrs: {
+                type: "button",
+                "aria-label": `Remover posto ${posto}`,
+                disabled: dadosBloqueados ? "" : undefined,
+              },
+            });
+            btnRem.addEventListener("click", () => {
+              onRemoverPosto(posto);
+            });
+            return criarEl("span", { className: "posto-tag" }, [
+              criarEl("span", { text: posto }),
+              btnRem,
+            ]);
+          }),
+        )
+      : criarEl("p", {
+          className: "campo-ajuda",
+          text: "Nenhum posto cadastrado. Você pode adicionar sugestões aqui ou digitar livremente na alocação do dia.",
+        });
+
+  const inputMinimo = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "cfg-minimo-equipe",
+      type: "number",
+      min: "1",
+      max: "200",
+      step: "1",
+      value: minimoAtual !== null ? String(minimoAtual) : "",
+      placeholder: "Desativado (deixe em branco)",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+
+  const formMinimo = criarEl("form", { className: "linha-form-inline" }, [
+    inputMinimo,
+    criarEl("button", {
+      className: "btn btn-secundario",
+      text: "Salvar",
+      attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
+    }),
+  ]);
+  formMinimo.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    if (dadosBloqueados) return;
+    const bruto = inputMinimo.value.trim();
+    onDefinirMinimoEquipe(bruto === "" ? null : Number(bruto));
+  });
+
+  const cardOperacao = criarEl("section", { className: "card" }, [
+    criarEl("h2", { className: "titulo-secao", text: "Postos e alerta da semana" }),
+    criarEl("div", { className: "campo-grupo" }, [
+      criarEl("label", {
+        className: "campo-rotulo",
+        text: "Postos / setores sugeridos (opcional)",
+        attrs: { for: "cfg-novo-posto" },
+      }),
+      formPosto,
+      listaPostosEl,
+    ]),
+    criarEl("div", { className: "campo-grupo bloco-espacado" }, [
+      criarEl("label", {
+        className: "campo-rotulo",
+        text: "Alerta de equipe reduzida na aba Semana (mínimo de disponíveis no dia)",
+        attrs: { for: "cfg-minimo-equipe" },
+      }),
+      formMinimo,
+      criarEl("p", {
+        className: "campo-ajuda",
+        text: "Quando preenchido, dias abertos com menos pessoas disponíveis que esse número ganham destaque na visão semanal.",
+      }),
+    ]),
+  ]);
+
+  // 4. Referência dos 7 grupos de Prevenção de Perdas
+  const grupos = Array.isArray(gruposConfig?.grupos) ? gruposConfig.grupos : [];
+  const listaGruposRef = criarEl(
+    "div",
+    { className: "lista-grupos-ref" },
+    grupos.map((g) => {
+      const ciclo = descreverCicloGrupo(g);
+      return criarEl("div", { className: "grupo-ref-item" }, [
+        criarEl("div", { className: "grupo-ref-topo" }, [
+          criarEl("div", { className: "alocacao-identidade" }, [
+            criarEl("strong", { text: g.nome }),
+            criarEl("span", { className: "pill-categoria", text: g.categoria || "" }),
+          ]),
+          criarEl("span", {
+            className: ciclo?.vigenteAte ? "pill-parcial" : "pill-completo",
+            text: ciclo?.vigenteAte
+              ? `Parcial até ${formatarDataBR(ciclo.vigenteAte)}`
+              : "Ciclo de 4 semanas",
+          }),
+        ]),
+        ciclo
+          ? criarEl(
+              "ul",
+              { className: "lista-ciclo" },
+              ciclo.semanas.map((s) =>
+                criarEl("li", { className: "ciclo-item" }, [
+                  criarEl("span", { className: "ciclo-semana", text: `Semana ${s.numero}` }),
+                  criarEl("span", { className: "ciclo-folgas", text: s.folgas }),
+                ]),
+              ),
+            )
+          : null,
+      ]);
+    }),
+  );
+
+  const cardGruposRef = criarEl("section", { className: "card" }, [
+    criarEl("h2", { className: "titulo-secao", text: "Grupos de Prevenção de Perdas" }),
+    criarEl("p", {
+      className: "texto-suave",
+      text: "Completos (4 semanas): D1, D4 e HP1. Parciais (até 03/01/2027): D2, D3, HP2 e I1. Nenhuma semana não confirmada é projetada.",
+    }),
+    criarEl("details", { className: "acordeao-legal" }, [
+      criarEl("summary", { className: "acordeao-titulo", text: "Ver ciclos dos 7 grupos" }),
+      listaGruposRef,
+    ]),
+  ]);
+
+  // 5. Backup JSON (Exportar e Importar com prévia atômica)
+  const btnExportar = criarEl("button", {
+    className: "btn btn-secundario",
+    text: "Exportar backup (.json)",
+    attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+  });
+  btnExportar.addEventListener("click", () => {
+    try {
+      const conteudo = exportarBackupJSON(dadosLocais);
+      const blob = new Blob([conteudo], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `escala-builder-backup-${dataHojeISO}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      onAtualizarEstadoConfig({
+        mensagem: "Backup JSON exportado com sucesso.",
+        tipoMensagem: "sucesso",
+      });
+    } catch (erro) {
+      onAtualizarEstadoConfig({
+        mensagem: erro instanceof Error ? erro.message : "Não foi possível exportar o backup.",
+        tipoMensagem: "erro",
+      });
+    }
+  });
+
+  const inputArquivo = criarEl("input", {
+    className: "sr-only",
+    attrs: { id: "cfg-importar-arquivo", type: "file", accept: "application/json,.json" },
+  });
+  inputArquivo.addEventListener("change", async () => {
+    const arquivo = inputArquivo.files && inputArquivo.files[0];
+    if (!arquivo) return;
+    try {
+      const texto = await arquivo.text();
+      inputArquivo.value = "";
+      const gruposIds = grupos.map((g) => g.id);
+      const analise = analisarBackupJSON(texto, gruposIds);
+      if (!analise.ok) {
+        onAtualizarEstadoConfig({
+          backupPendente: null,
+          mensagem: `Backup rejeitado: ${analise.erro}`,
+          tipoMensagem: "erro",
+        });
+        return;
+      }
+      onAtualizarEstadoConfig({
+        backupPendente: {
+          textoJSON: texto,
+          nomeArquivo: arquivo.name,
+          previa: analise.previa,
+        },
+        mensagem: null,
+      });
+    } catch {
+      inputArquivo.value = "";
+      onAtualizarEstadoConfig({
+        backupPendente: null,
+        mensagem: "Não foi possível ler o arquivo selecionado.",
+        tipoMensagem: "erro",
+      });
+    }
+  });
+
+  const labelImportar = criarEl(
+    "label",
+    { className: "btn btn-secundario", attrs: { for: "cfg-importar-arquivo", tabindex: "0" } },
+    [criarEl("span", { text: "Importar backup (.json)" })],
+  );
+  labelImportar.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter" || evento.key === " ") {
+      evento.preventDefault();
+      inputArquivo.click();
+    }
+  });
+
+  const filhosBackup = [
+    criarEl("h2", { className: "titulo-secao", text: "Backup JSON" }),
+    criarEl("p", {
+      className: "texto-suave",
+      text: "Exporte sua equipe, exceções, postos e escalas diárias em um arquivo local ou restaure um backup salvo anteriormente.",
+    }),
+    criarEl("div", { className: "acoes-linha" }, [btnExportar, labelImportar, inputArquivo]),
+  ];
+
+  if (estadoConfig.backupPendente) {
+    const { nomeArquivo, previa, textoJSON } = estadoConfig.backupPendente;
+    const btnConfirmarImport = criarEl("button", {
+      className: "btn btn-primario",
+      text: "Confirmar importação",
+      attrs: { type: "button" },
+    });
+    btnConfirmarImport.addEventListener("click", () => {
+      onImportarBackup(textoJSON);
+    });
+
+    const btnCancelarImport = criarEl("button", {
+      className: "btn btn-secundario",
+      text: "Cancelar",
+      attrs: { type: "button" },
+    });
+    btnCancelarImport.addEventListener("click", () => {
+      onAtualizarEstadoConfig({ backupPendente: null });
+    });
+
+    const resumoPrevia =
+      `Prévia de "${nomeArquivo}": ${previa.colaboradoresAtivos} colaborador(es) ativo(s)` +
+      (previa.colaboradoresInativos > 0 ? ` e ${previa.colaboradoresInativos} inativo(s)` : "") +
+      `, ${previa.totalExcecoes} exceção(ões), ${previa.totalDiasEscala} dia(s) com ajustes e ${previa.totalPostos} posto(s). Importar substituirá os dados locais atuais.`;
+
+    filhosBackup.push(
+      criarEl(
+        "div",
+        { className: "caixa-confirmacao", attrs: { role: "region", "aria-label": "Prévia do backup" } },
+        [
+          criarEl("p", { className: "caixa-confirmacao-texto", text: resumoPrevia }),
+          criarEl("div", { className: "acoes-linha" }, [btnCancelarImport, btnConfirmarImport]),
+        ],
+      ),
+    );
+  }
+
+  const cardBackup = criarEl("section", { className: "card" }, filhosBackup);
+
+  // 6. Instalar aplicativo
+  const filhosInstalar = [
+    criarEl("h2", { className: "titulo-secao", text: "Instalar aplicativo" }),
+  ];
+  if (emModoStandalone) {
+    filhosInstalar.push(
+      criarEl("p", {
+        className: "texto-suave",
+        text: "O Escala Builder já está instalado neste aparelho e pronto para uso offline.",
+      }),
+    );
+  } else if (podeInstalarPWA && typeof onInstalarPWA === "function") {
+    const btnInstalar = criarEl("button", {
+      className: "btn btn-primario",
+      text: "Instalar app",
+      attrs: { type: "button" },
+    });
+    btnInstalar.addEventListener("click", onInstalarPWA);
+    filhosInstalar.push(
+      criarEl("p", {
+        className: "texto-suave",
+        text: "Instale na tela inicial do aparelho para abrir rápido mesmo sem internet.",
+      }),
+      criarEl("div", { className: "acoes-linha" }, [btnInstalar]),
+    );
+  } else if (appInstalado) {
+    filhosInstalar.push(
+      criarEl("p", {
+        className: "texto-suave",
+        text: "O Escala Builder já está instalado neste aparelho. Abra direto pela tela inicial.",
+      }),
+    );
+  } else {
+    filhosInstalar.push(
+      criarEl("p", {
+        className: "texto-suave",
+        text: 'Android (Chrome): toque no menu do navegador e escolha "Instalar app" ou "Adicionar à tela inicial".',
+      }),
+      criarEl("p", {
+        className: "texto-suave",
+        text: 'iPhone (Safari): toque em Compartilhar e depois em "Adicionar à Tela de Início".',
+      }),
+    );
+  }
+  const cardInstalar = criarEl("section", { className: "card" }, filhosInstalar);
+
+  // 7. Apagar todos os dados locais
+  const filhosApagar = [
+    criarEl("h2", { className: "titulo-secao", text: "Apagar todos os dados locais" }),
+    criarEl("p", {
+      className: "texto-suave",
+      text: "Remove permanentemente a equipe cadastrada, exceções, trocas, postos e escalas diárias salvas neste navegador.",
+    }),
+  ];
+
+  if (estadoConfig.confirmandoLimpeza) {
+    const btnConfirmarLimpeza = criarEl("button", {
+      className: "btn btn-perigo",
+      text: "Sim, apagar tudo",
+      attrs: { type: "button" },
+    });
+    btnConfirmarLimpeza.addEventListener("click", () => {
+      onApagarDados();
+    });
+
+    const btnCancelarLimpeza = criarEl("button", {
+      className: "btn btn-secundario",
+      text: "Cancelar",
+      attrs: { type: "button" },
+    });
+    btnCancelarLimpeza.addEventListener("click", () => {
+      onAtualizarEstadoConfig({ confirmandoLimpeza: false });
+    });
+
+    filhosApagar.push(
+      criarEl("div", { className: "caixa-confirmacao", attrs: { role: "alert" } }, [
+        criarEl("p", {
+          className: "caixa-confirmacao-texto",
+          text: "Esta ação não pode ser desfeita. Faça um backup JSON antes se quiser preservar o cadastro da equipe e o histórico.",
+        }),
+        criarEl("div", { className: "acoes-linha" }, [btnCancelarLimpeza, btnConfirmarLimpeza]),
+      ]),
+    );
+  } else {
+    const btnPedirLimpeza = criarEl("button", {
+      className: "btn btn-perigo",
+      text: "Apagar dados locais",
+      attrs: { type: "button" },
+    });
+    btnPedirLimpeza.addEventListener("click", () => {
+      onAtualizarEstadoConfig({ confirmandoLimpeza: true, mensagem: null });
+    });
+    filhosApagar.push(criarEl("div", { className: "acoes-linha" }, [btnPedirLimpeza]));
+  }
+
+  const cardApagar = criarEl("section", { className: "card" }, filhosApagar);
+
+  // 8. Sobre, privacidade (LGPD) e histórico de versões
+  const detalhesPrivacidade = criarEl("details", { className: "acordeao-legal" }, [
+    criarEl("summary", { className: "acordeao-titulo", text: "Privacidade e LGPD" }),
+    criarEl("ul", { className: "lista-legal" }, [
+      criarEl("li", {
+        text: "Todos os dados cadastrados (nomes da equipe, exceções, trocas, postos e escalas diárias) ficam armazenados exclusivamente no localStorage deste aparelho, sem envio para servidores, sem contas e sem analytics.",
+      }),
+      criarEl("li", {
+        text: "Nenhum nome real de colaborador faz parte do código ou dos arquivos estáticos do aplicativo.",
+      }),
+      criarEl("li", {
+        text: "Boas práticas de LGPD: evite registrar CID, diagnósticos médicos, CPF ou documentos sensíveis nos campos de observação, e proteja o aparelho com bloqueio de tela.",
+      }),
+      criarEl("li", {
+        text: "Você pode exportar seus dados em JSON ou excluir tudo permanentemente a qualquer momento nesta tela.",
+      }),
+    ]),
+  ]);
+
+  const detalhesNovidades = criarEl("details", { className: "acordeao-legal" }, [
+    criarEl("summary", { className: "acordeao-titulo", text: "Histórico de versões" }),
+    criarEl(
+      "div",
+      { className: "lista-changelog" },
+      HISTORICO_VERSOES.map((entrada) =>
+        criarEl("div", { className: "changelog-item" }, [
+          criarEl("div", { className: "changelog-cabecalho" }, [
+            criarEl("span", { className: "changelog-versao", text: `v${entrada.versao}` }),
+            criarEl("span", { className: "changelog-data", text: entrada.data }),
+          ]),
+          criarEl(
+            "ul",
+            { className: "lista-legal" },
+            entrada.itens.map((txt) => criarEl("li", { text: txt })),
+          ),
+        ]),
+      ),
+    ),
+  ]);
+
+  const cardSobre = criarEl("section", { className: "card" }, [
+    criarEl("h2", { className: "titulo-secao", text: "Sobre e privacidade" }),
+    criarEl("p", {
+      className: "texto-suave",
+      text: "Consulte os cuidados de privacidade (LGPD) e o histórico de versões do Escala Builder.",
+    }),
+    detalhesPrivacidade,
+    detalhesNovidades,
+    criarEl("div", { className: "bloco-creditos" }, [
+      criarEl("p", { className: "campo-ajuda", text: `Escala Builder · Versão ${versaoApp}` }),
+    ]),
+  ]);
+
+  container.append(
+    cardAvisoNaoOficial,
+    cardAparencia,
+    cardOperacao,
+    cardGruposRef,
+    cardBackup,
+    cardInstalar,
+    cardApagar,
+    cardSobre,
+  );
+}
