@@ -1,6 +1,7 @@
 /**
- * Tela principal (Dia): disponibilidade diária, alocação rápida por turno/posto
- * e geração de texto limpo para WhatsApp.
+ * Tela principal (Dia): visualização limpa de quem está disponível e quem está
+ * ausente/folga na data, com filtros por turno, categoria e cargo, ajuste pontual
+ * sob demanda e cópia formatada para WhatsApp.
  */
 
 import { somarDias } from "../motor.js";
@@ -13,12 +14,16 @@ import {
 } from "../disponibilidade.js";
 import { MAX_OBS_GERAL_LENGTH, MAX_OBS_LENGTH, MAX_POSTO_LENGTH } from "../storage.js";
 import {
+  CARGOS_PP,
   ROTULOS_TURNO,
   copiarTextoParaAreaTransferencia,
   criarEl,
   formatarDataAmigavel,
   formatarDataBR,
+  obterRotuloCargo,
 } from "../ui.js";
+
+const CARGOS_LIDERANCA = new Set(["encarregado", "supervisor", "gerente"]);
 
 function classeMotivoAusencia(motivoCodigo) {
   switch (motivoCodigo) {
@@ -36,6 +41,44 @@ function classeMotivoAusencia(motivoCodigo) {
     default:
       return "badge-motivo motivo-folga";
   }
+}
+
+function criarPillsIdentidade(colab, item, { incluirPosto = false } = {}) {
+  const pills = [];
+  if (colab.matricula) {
+    pills.push(criarEl("span", { className: "pill-matricula", text: `Mat. ${colab.matricula}` }));
+  }
+  const cargoCurto = obterRotuloCargo(colab.cargo, { curto: true });
+  if (cargoCurto) {
+    const ehLider = CARGOS_LIDERANCA.has(colab.cargo);
+    pills.push(
+      criarEl("span", {
+        className: ehLider ? "pill-cargo pill-cargo-lider" : "pill-cargo",
+        text: cargoCurto,
+      }),
+    );
+  }
+  if (item.grupo) {
+    pills.push(criarEl("span", { className: "pill-grupo", text: item.grupo.nome }));
+  }
+  if (item.categoria) {
+    pills.push(
+      criarEl("span", {
+        className: "pill-categoria",
+        text: item.categoria === "Masculino" ? "Masc" : "Fem",
+      }),
+    );
+  }
+  if (incluirPosto && item.postoEfetivo) {
+    pills.push(criarEl("span", { className: "pill-posto", text: item.postoEfetivo }));
+  }
+  if (item.tagDisponivel) {
+    pills.push(criarEl("span", { className: "pill-extra", text: item.tagDisponivel }));
+  }
+  if (item.alocadoManual) {
+    pills.push(criarEl("span", { className: "pill-ajustado", text: "Ajustado" }));
+  }
+  return pills;
 }
 
 function criarDatalistPostos(id, postos = []) {
@@ -76,9 +119,14 @@ export function renderDia(container, contexto) {
     feriados,
   });
 
+  const filtroTurnoAtivo = estadoDia.filtroTurno || "todos";
+  const filtroCatAtiva = estadoDia.filtroCategoria || "todas";
+  const filtroCargoAtivo = estadoDia.filtroCargo || "todos";
+
   const filtrado = filtrarDisponibilidadeDia(resultado, {
-    turno: estadoDia.filtroTurno || "todos",
-    categoria: estadoDia.filtroCategoria || "todas",
+    turno: filtroTurnoAtivo,
+    categoria: filtroCatAtiva,
+    cargo: filtroCargoAtivo,
   });
 
   const datalistId = "postos-sugestoes-dia";
@@ -123,6 +171,7 @@ export function renderDia(container, contexto) {
   btnAnterior.addEventListener("click", () => {
     onAtualizarEstadoDia({
       dataSelecionada: somarDias(dataISO, -1),
+      editandoAlocacaoColabId: null,
       mensagem: null,
     });
   });
@@ -135,6 +184,7 @@ export function renderDia(container, contexto) {
   btnProximo.addEventListener("click", () => {
     onAtualizarEstadoDia({
       dataSelecionada: somarDias(dataISO, 1),
+      editandoAlocacaoColabId: null,
       mensagem: null,
     });
   });
@@ -152,6 +202,7 @@ export function renderDia(container, contexto) {
     if (inputData.value) {
       onAtualizarEstadoDia({
         dataSelecionada: inputData.value,
+        editandoAlocacaoColabId: null,
         mensagem: null,
       });
     }
@@ -169,6 +220,7 @@ export function renderDia(container, contexto) {
     btnHoje.addEventListener("click", () => {
       onAtualizarEstadoDia({
         dataSelecionada: dataHojeISO,
+        editandoAlocacaoColabId: null,
         mensagem: null,
       });
     });
@@ -191,27 +243,24 @@ export function renderDia(container, contexto) {
     );
   }
 
-  const cardData = criarEl("section", { className: "card card-nav-data" }, [
-    criarEl("div", { className: "nav-data-topo" }, [
-      btnAnterior,
-      criarEl("div", { className: "nav-data-centro" }, [
-        criarEl("h2", {
-          className: "nav-data-titulo",
-          text: formatarDataAmigavel(dataISO, anoAtual),
-        }),
-        criarEl("div", { className: "nav-data-controles" }, [
-          inputData,
-          btnHoje,
+  container.append(
+    criarEl("section", { className: "card card-nav-data" }, [
+      criarEl("div", { className: "nav-data-topo" }, [
+        btnAnterior,
+        criarEl("div", { className: "nav-data-centro" }, [
+          criarEl("h2", {
+            className: "nav-data-titulo",
+            text: formatarDataAmigavel(dataISO, anoAtual),
+          }),
+          criarEl("div", { className: "nav-data-controles" }, [inputData, btnHoje]),
         ]),
+        btnProximo,
       ]),
-      btnProximo,
+      tagsContextoDia.length > 0
+        ? criarEl("div", { className: "tags-linha" }, tagsContextoDia)
+        : null,
     ]),
-    tagsContextoDia.length > 0
-      ? criarEl("div", { className: "tags-linha" }, tagsContextoDia)
-      : null,
-  ]);
-
-  container.append(cardData);
+  );
 
   // 2. Resumo numérico
   const kpis = [
@@ -221,7 +270,7 @@ export function renderDia(container, contexto) {
     ]),
     criarEl("div", { className: "kpi-card kpi-ausente" }, [
       criarEl("span", { className: "kpi-numero", text: String(resultado.resumo.totalIndisponiveis) }),
-      criarEl("span", { className: "kpi-rotulo", text: "Ausentes / Folga" }),
+      criarEl("span", { className: "kpi-rotulo", text: "Folga / Ausentes" }),
     ]),
   ];
 
@@ -248,7 +297,6 @@ export function renderDia(container, contexto) {
     ),
   );
 
-  // Estado vazio se não há equipe cadastrada
   if (resultado.resumo.totalAtivos === 0) {
     const btnIrEquipe = criarEl("button", {
       className: "btn btn-primario",
@@ -264,7 +312,7 @@ export function renderDia(container, contexto) {
         criarEl("h2", { className: "titulo-secao", text: "Nenhum colaborador cadastrado" }),
         criarEl("p", {
           className: "texto-suave",
-          text: "Cadastre sua equipe de Prevenção de Perdas na aba Equipe para visualizar quem está disponível em cada dia e montar a escala.",
+          text: "Cadastre sua equipe de Prevenção de Perdas na aba Equipe para consultar rapidamente quem está disponível e quem está de folga em cada dia.",
         }),
         criarEl("div", { className: "acoes-linha" }, [btnIrEquipe]),
       ]),
@@ -272,7 +320,7 @@ export function renderDia(container, contexto) {
     return;
   }
 
-  // 3. Filtros compactos (Turno e Categoria)
+  // 3. Filtros compactos (Turno, Categoria e Cargo)
   const opcoesTurno = [
     { id: "todos", rotulo: `Todos (${resultado.resumo.totalDisponiveis})` },
     { id: "abertura", rotulo: `Abertura (${resultado.resumo.porTurno.abertura})` },
@@ -285,9 +333,6 @@ export function renderDia(container, contexto) {
     { id: "Masculino", rotulo: `Masculino (${resultado.resumo.porCategoria.Masculino})` },
     { id: "Feminino", rotulo: `Feminino (${resultado.resumo.porCategoria.Feminino})` },
   ];
-
-  const filtroTurnoAtivo = estadoDia.filtroTurno || "todos";
-  const filtroCatAtiva = estadoDia.filtroCategoria || "todas";
 
   const linhaFiltrosTurno = criarEl(
     "div",
@@ -323,14 +368,38 @@ export function renderDia(container, contexto) {
     }),
   );
 
+  const selectCargo = criarEl(
+    "select",
+    {
+      className: "campo-select campo-compacto",
+      attrs: { id: "dia-filtro-cargo", "aria-label": "Filtrar por cargo" },
+    },
+    [
+      criarEl("option", {
+        text: "Todos os cargos",
+        attrs: { value: "todos", selected: filtroCargoAtivo === "todos" ? "" : undefined },
+      }),
+      ...CARGOS_PP.map((c) =>
+        criarEl("option", {
+          text: c.nome,
+          attrs: { value: c.id, selected: filtroCargoAtivo === c.id ? "" : undefined },
+        }),
+      ),
+    ],
+  );
+  selectCargo.addEventListener("change", () => {
+    onAtualizarEstadoDia({ filtroCargo: selectCargo.value });
+  });
+
   container.append(
     criarEl("section", { className: "card card-filtros" }, [
       linhaFiltrosTurno,
       linhaFiltrosCat,
+      criarEl("div", { className: "filtro-cargo-linha" }, [selectCargo]),
     ]),
   );
 
-  // 4. Disponíveis agrupados por turno com controle rápido de alocação
+  // 4. Disponíveis (visual limpo focado em consulta rápida, com "Ajustar" sob demanda)
   const filhosDisponiveis = [
     criarEl("div", { className: "secao-cabecalho" }, [
       criarEl("h2", {
@@ -339,7 +408,7 @@ export function renderDia(container, contexto) {
       }),
       criarEl("span", {
         className: "texto-micro",
-        text: "Ajustes mudam apenas este dia",
+        text: 'Toque em "Ajustar" para mudar turno ou posto só hoje',
       }),
     ]),
   ];
@@ -379,138 +448,114 @@ export function renderDia(container, contexto) {
 
       for (const item of itensTurno) {
         const colab = item.colaborador;
-        const obsAberta =
-          Boolean(item.obsDia) || estadoDia.obsAbertaColabId === colab.id;
+        const editorAberto = estadoDia.editandoAlocacaoColabId === colab.id;
 
-        const tagsTopo = [];
-        if (item.grupo) {
-          tagsTopo.push(
-            criarEl("span", { className: "pill-grupo", text: item.grupo.nome }),
-          );
-        }
-        if (item.categoria) {
-          tagsTopo.push(
-            criarEl("span", {
-              className: "pill-categoria",
-              text: item.categoria === "Masculino" ? "Masc" : "Fem",
-            }),
-          );
-        }
-        if (item.tagDisponivel) {
-          tagsTopo.push(
-            criarEl("span", {
-              className: "pill-extra",
-              text: item.tagDisponivel,
-            }),
-          );
-        }
-        if (item.alocadoManual) {
-          tagsTopo.push(
-            criarEl("span", {
-              className: "pill-ajustado",
-              text: "Ajustado",
-            }),
-          );
-        }
+        const btnAjustar = criarEl("button", {
+          className: "btn-link-micro",
+          text: editorAberto ? "Fechar" : "Ajustar",
+          attrs: {
+            type: "button",
+            "aria-expanded": editorAberto ? "true" : "false",
+            disabled: dadosBloqueados ? "" : undefined,
+          },
+        });
+        btnAjustar.addEventListener("click", () => {
+          onAtualizarEstadoDia({
+            editandoAlocacaoColabId: editorAberto ? null : colab.id,
+          });
+        });
 
-        const selectTurno = criarEl(
-          "select",
-          {
-            className: "campo-select campo-compacto",
-            attrs: {
-              "aria-label": `Turno de ${colab.nome}`,
-              disabled: dadosBloqueados ? "" : undefined,
+        let painelEditor = null;
+        if (editorAberto && !dadosBloqueados) {
+          const selectTurno = criarEl(
+            "select",
+            {
+              className: "campo-select campo-compacto",
+              attrs: { "aria-label": `Turno de ${colab.nome}` },
             },
-          },
-          TURNOS_VALIDOS.map((tId) =>
-            criarEl("option", {
-              text: ROTULOS_TURNO[tId],
-              attrs: { value: tId, selected: item.turnoEfetivo === tId ? "" : undefined },
-            }),
-          ),
-        );
+            TURNOS_VALIDOS.map((tId) =>
+              criarEl("option", {
+                text: ROTULOS_TURNO[tId],
+                attrs: { value: tId, selected: item.turnoEfetivo === tId ? "" : undefined },
+              }),
+            ),
+          );
 
-        const inputPosto = criarEl("input", {
-          className: "campo-input campo-compacto",
-          attrs: {
-            type: "text",
-            value: item.postoEfetivo || "",
-            list: datalistId,
-            maxlength: String(MAX_POSTO_LENGTH),
-            placeholder: "Posto (opcional)",
-            "aria-label": `Posto de ${colab.nome}`,
-            disabled: dadosBloqueados ? "" : undefined,
-          },
-        });
-
-        const inputObs = criarEl("input", {
-          className: "campo-input campo-compacto",
-          attrs: {
-            type: "text",
-            value: item.obsDia || "",
-            maxlength: String(MAX_OBS_LENGTH),
-            placeholder: "Observação pontual (ex.: cobertura)",
-            "aria-label": `Observação de ${colab.nome} neste dia`,
-            disabled: dadosBloqueados ? "" : undefined,
-          },
-        });
-
-        const salvarLinha = () => {
-          onSalvarAlocacao({
-            dataISO,
-            colaboradorId: colab.id,
-            turno: selectTurno.value,
-            posto: inputPosto.value,
-            obs: inputObs.value,
+          const inputPosto = criarEl("input", {
+            className: "campo-input campo-compacto",
+            attrs: {
+              type: "text",
+              value: item.postoEfetivo || "",
+              list: datalistId,
+              maxlength: String(MAX_POSTO_LENGTH),
+              placeholder: "Posto hoje (opcional)",
+              "aria-label": `Posto de ${colab.nome} neste dia`,
+            },
           });
-        };
 
-        selectTurno.addEventListener("change", salvarLinha);
-        inputPosto.addEventListener("change", salvarLinha);
-        inputObs.addEventListener("change", salvarLinha);
+          const inputObs = criarEl("input", {
+            className: "campo-input campo-compacto",
+            attrs: {
+              type: "text",
+              value: item.obsDia || "",
+              maxlength: String(MAX_OBS_LENGTH),
+              placeholder: "Observação pontual (ex.: cobertura)",
+              "aria-label": `Observação de ${colab.nome} neste dia`,
+            },
+          });
 
-        const botoesLinha = [];
-        if (!obsAberta) {
-          const btnObs = criarEl("button", {
-            className: "btn-link-micro",
-            text: "+ Obs",
-            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-          });
-          btnObs.addEventListener("click", () => {
-            onAtualizarEstadoDia({ obsAbertaColabId: colab.id });
-          });
-          botoesLinha.push(btnObs);
-        }
+          const salvarLinha = () => {
+            onSalvarAlocacao({
+              dataISO,
+              colaboradorId: colab.id,
+              turno: selectTurno.value,
+              posto: inputPosto.value,
+              obs: inputObs.value,
+            });
+          };
 
-        if (item.alocadoManual) {
-          const btnRestaurar = criarEl("button", {
-            className: "btn-link-micro",
-            text: "Restaurar padrão",
-            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-          });
-          btnRestaurar.addEventListener("click", () => {
-            onLimparAlocacao({ dataISO, colaboradorId: colab.id });
-          });
-          botoesLinha.push(btnRestaurar);
+          selectTurno.addEventListener("change", salvarLinha);
+          inputPosto.addEventListener("change", salvarLinha);
+          inputObs.addEventListener("change", salvarLinha);
+
+          const acoesEditor = [];
+          if (item.alocadoManual) {
+            const btnRestaurar = criarEl("button", {
+              className: "btn-link-micro",
+              text: "Restaurar padrão",
+              attrs: { type: "button" },
+            });
+            btnRestaurar.addEventListener("click", () => {
+              onLimparAlocacao({ dataISO, colaboradorId: colab.id });
+            });
+            acoesEditor.push(btnRestaurar);
+          }
+
+          painelEditor = criarEl("div", { className: "alocacao-editor" }, [
+            criarEl("div", { className: "alocacao-campos" }, [selectTurno, inputPosto]),
+            criarEl("div", { className: "alocacao-obs-linha" }, [inputObs]),
+            acoesEditor.length > 0
+              ? criarEl("div", { className: "alocacao-acoes-micro" }, acoesEditor)
+              : null,
+          ]);
         }
 
         const linhaItem = criarEl("div", { className: "alocacao-item" }, [
           criarEl("div", { className: "alocacao-topo" }, [
-            criarEl("div", { className: "alocacao-identidade" }, [
+            criarEl("div", { className: "alocacao-resumo-pessoa" }, [
               criarEl("strong", { className: "alocacao-nome", text: colab.nome }),
-              ...tagsTopo,
+              criarEl(
+                "div",
+                { className: "alocacao-identidade" },
+                criarPillsIdentidade(colab, item, { incluirPosto: true }),
+              ),
+              item.obsDia
+                ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
+                : null,
             ]),
-            botoesLinha.length > 0
-              ? criarEl("div", { className: "alocacao-acoes-micro" }, botoesLinha)
-              : null,
+            btnAjustar,
           ]),
-          criarEl("div", { className: "alocacao-campos" }, [
-            selectTurno,
-            inputPosto,
-          ]),
-          obsAberta
-            ? criarEl("div", { className: "alocacao-obs-linha" }, [inputObs])
-            : null,
+          painelEditor,
         ]);
 
         lista.append(linhaItem);
@@ -523,7 +568,103 @@ export function renderDia(container, contexto) {
 
   container.append(criarEl("section", { className: "card" }, filhosDisponiveis));
 
-  // 5. Observação geral do dia e Copiar escala para WhatsApp
+  // 5. Indisponíveis / Ausentes (logo abaixo de Disponíveis para consulta rápida lado a lado com o Excel)
+  const filhosAusentes = [
+    criarEl("h2", {
+      className: "titulo-secao",
+      text: `Folga / Ausentes (${filtrado.indisponiveisFiltrados.length})`,
+    }),
+  ];
+
+  if (filtrado.indisponiveisFiltrados.length === 0) {
+    filhosAusentes.push(
+      criarEl("p", {
+        className: "texto-suave",
+        text: "Nenhuma folga ou ausência registrada para esta data.",
+      }),
+    );
+  } else {
+    const listaAusentes = criarEl(
+      "ul",
+      { className: "lista-ausentes" },
+      filtrado.indisponiveisFiltrados.map((item) => {
+        const colab = item.colaborador;
+        const obsExcecao = item.infoDia?.excecao?.obs || "";
+        return criarEl("li", { className: "ausente-item" }, [
+          criarEl("div", { className: "ausente-esquerda" }, [
+            criarEl("strong", { className: "alocacao-nome", text: colab.nome }),
+            criarEl(
+              "div",
+              { className: "alocacao-identidade" },
+              criarPillsIdentidade(colab, item, { incluirPosto: false }),
+            ),
+            obsExcecao
+              ? criarEl("span", { className: "ausente-obs", text: obsExcecao })
+              : null,
+          ]),
+          criarEl("span", {
+            className: classeMotivoAusencia(item.motivoCodigo),
+            text: item.motivoAusencia,
+          }),
+        ]);
+      }),
+    );
+    filhosAusentes.push(listaAusentes);
+  }
+
+  container.append(criarEl("section", { className: "card" }, filhosAusentes));
+
+  // 6. Escala não confirmada para esta data (regra crítica de integridade)
+  if (filtrado.semConfirmacaoFiltrados.length > 0) {
+    const listaSemConf = criarEl(
+      "ul",
+      { className: "lista-ausentes" },
+      filtrado.semConfirmacaoFiltrados.map((item) => {
+        const colab = item.colaborador;
+        return criarEl("li", { className: "ausente-item" }, [
+          criarEl("div", { className: "ausente-esquerda" }, [
+            criarEl("strong", { className: "alocacao-nome", text: colab.nome }),
+            criarEl(
+              "div",
+              { className: "alocacao-identidade" },
+              criarPillsIdentidade(colab, item, { incluirPosto: false }),
+            ),
+            criarEl("span", {
+              className: "ausente-obs",
+              text: item.motivoAusencia,
+            }),
+          ]),
+          criarEl("span", {
+            className: "badge-motivo motivo-sem-confirmacao",
+            text: "Confirmar escala",
+          }),
+        ]);
+      }),
+    );
+
+    container.append(
+      criarEl(
+        "section",
+        {
+          className: "card card-alerta",
+          attrs: { role: "region", "aria-label": "Escala não confirmada" },
+        },
+        [
+          criarEl("h2", {
+            className: "titulo-secao",
+            text: `Escala não confirmada para esta data (${filtrado.semConfirmacaoFiltrados.length})`,
+          }),
+          criarEl("p", {
+            className: "texto-suave",
+            text: "Estes colaboradores pertencem a grupos com escala parcial (sem 4ª semana confirmada). Confirme na escala oficial antes de contar com a disponibilidade.",
+          }),
+          listaSemConf,
+        ],
+      ),
+    );
+  }
+
+  // 7. Observação geral do dia e Copiar escala para WhatsApp
   const textoWhatsApp = gerarTextoWhatsApp(resultado);
 
   const textareaObsGeral = criarEl("textarea", {
@@ -550,9 +691,11 @@ export function renderDia(container, contexto) {
     attrs: { type: "button" },
   });
   btnCopiar.addEventListener("click", async () => {
-    // Salva observação geral caso tenha sido editada sem blur antes de clicar
     let resultadoAtual = resultado;
-    if (!dadosBloqueados && textareaObsGeral.value.trim() !== (resultado.observacaoGeral || "").trim()) {
+    if (
+      !dadosBloqueados &&
+      textareaObsGeral.value.trim() !== (resultado.observacaoGeral || "").trim()
+    ) {
       onSalvarObservacaoDia({
         dataISO,
         observacaoGeral: textareaObsGeral.value,
@@ -583,7 +726,7 @@ export function renderDia(container, contexto) {
   if (resultado.temAjusteManual && !dadosBloqueados) {
     const btnLimparDia = criarEl("button", {
       className: "btn btn-secundario",
-      text: "Restaurar dia inteiro",
+      text: "Restaurar ajustes do dia",
       attrs: { type: "button" },
     });
     btnLimparDia.addEventListener("click", () => {
@@ -602,7 +745,7 @@ export function renderDia(container, contexto) {
 
   container.append(
     criarEl("section", { className: "card" }, [
-      criarEl("h2", { className: "titulo-secao", text: "Escala e envio" }),
+      criarEl("h2", { className: "titulo-secao", text: "Copiar e compartilhar" }),
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", {
           className: "campo-rotulo",
@@ -615,97 +758,4 @@ export function renderDia(container, contexto) {
       previaWhatsApp,
     ]),
   );
-
-  // 6. Indisponíveis / Ausentes
-  const filhosAusentes = [
-    criarEl("h2", {
-      className: "titulo-secao",
-      text: `Indisponíveis / Ausentes (${filtrado.indisponiveisFiltrados.length})`,
-    }),
-  ];
-
-  if (filtrado.indisponiveisFiltrados.length === 0) {
-    filhosAusentes.push(
-      criarEl("p", {
-        className: "texto-suave",
-        text: "Nenhuma ausência ou folga registrada para esta data.",
-      }),
-    );
-  } else {
-    const listaAusentes = criarEl(
-      "ul",
-      { className: "lista-ausentes" },
-      filtrado.indisponiveisFiltrados.map((item) => {
-        const obsExcecao = item.infoDia?.excecao?.obs || "";
-        return criarEl("li", { className: "ausente-item" }, [
-          criarEl("div", { className: "ausente-esquerda" }, [
-            criarEl("div", { className: "alocacao-identidade" }, [
-              criarEl("strong", { className: "alocacao-nome", text: item.colaborador.nome }),
-              item.grupo
-                ? criarEl("span", { className: "pill-grupo", text: item.grupo.nome })
-                : null,
-              item.categoria
-                ? criarEl("span", {
-                    className: "pill-categoria",
-                    text: item.categoria === "Masculino" ? "Masc" : "Fem",
-                  })
-                : null,
-            ]),
-            obsExcecao
-              ? criarEl("span", { className: "ausente-obs", text: obsExcecao })
-              : null,
-          ]),
-          criarEl("span", {
-            className: classeMotivoAusencia(item.motivoCodigo),
-            text: item.motivoAusencia,
-          }),
-        ]);
-      }),
-    );
-    filhosAusentes.push(listaAusentes);
-  }
-
-  container.append(criarEl("section", { className: "card" }, filhosAusentes));
-
-  // 7. Escala não confirmada para esta data (regra crítica de integridade)
-  if (filtrado.semConfirmacaoFiltrados.length > 0) {
-    const listaSemConf = criarEl(
-      "ul",
-      { className: "lista-ausentes" },
-      filtrado.semConfirmacaoFiltrados.map((item) =>
-        criarEl("li", { className: "ausente-item" }, [
-          criarEl("div", { className: "ausente-esquerda" }, [
-            criarEl("div", { className: "alocacao-identidade" }, [
-              criarEl("strong", { className: "alocacao-nome", text: item.colaborador.nome }),
-              item.grupo
-                ? criarEl("span", { className: "pill-grupo", text: item.grupo.nome })
-                : null,
-            ]),
-            criarEl("span", {
-              className: "ausente-obs",
-              text: item.motivoAusencia,
-            }),
-          ]),
-          criarEl("span", {
-            className: "badge-motivo motivo-sem-confirmacao",
-            text: "Confirmar escala",
-          }),
-        ]),
-      ),
-    );
-
-    container.append(
-      criarEl("section", { className: "card card-alerta", attrs: { role: "region", "aria-label": "Escala não confirmada" } }, [
-        criarEl("h2", {
-          className: "titulo-secao",
-          text: `Escala não confirmada para esta data (${filtrado.semConfirmacaoFiltrados.length})`,
-        }),
-        criarEl("p", {
-          className: "texto-suave",
-          text: "Estes colaboradores pertencem a grupos com escala parcial (sem 4ª semana confirmada). Confirme na escala oficial antes de contar com a disponibilidade.",
-        }),
-        listaSemConf,
-      ]),
-    );
-  }
 }

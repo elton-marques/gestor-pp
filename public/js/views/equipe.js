@@ -6,6 +6,7 @@
 import { somarDias } from "../motor.js";
 import { TURNOS_VALIDOS } from "../disponibilidade.js";
 import {
+  MAX_MATRICULA_LENGTH,
   MAX_NOME_LENGTH,
   MAX_OBS_LENGTH,
   MAX_POSTO_LENGTH,
@@ -13,11 +14,15 @@ import {
   encontrarParceiroTroca,
 } from "../storage.js";
 import {
+  CARGOS_PP,
   ROTULOS_EXCECAO,
   ROTULOS_TURNO,
   criarEl,
   formatarDataBR,
+  obterRotuloCargo,
 } from "../ui.js";
+
+const CARGOS_LIDERANCA = new Set(["encarregado", "supervisor", "gerente"]);
 
 const OPCOES_TIPO_EXCECAO = Object.freeze([
   { valor: "folga_banco_horas", rotulo: "Folga de banco de horas" },
@@ -755,6 +760,8 @@ export function renderEquipe(container, contexto) {
         formularioAberto: true,
         editandoId: null,
         formNome: "",
+        formMatricula: "",
+        formCargo: "auxiliar_1",
         formGrupoId: grupos[0] ? grupos[0].id : "d1",
         formTurnoPadrao: "abertura",
         formPostoPadrao: "",
@@ -793,6 +800,42 @@ export function renderEquipe(container, contexto) {
         disabled: dadosBloqueados ? "" : undefined,
       },
     });
+
+    const inputMatricula = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "eq-form-matricula",
+        type: "text",
+        inputmode: "numeric",
+        value: estadoEquipe.formMatricula || "",
+        maxlength: String(MAX_MATRICULA_LENGTH),
+        placeholder: "Ex.: 12345 (opcional)",
+        disabled: dadosBloqueados ? "" : undefined,
+      },
+    });
+
+    const selectCargo = criarEl(
+      "select",
+      {
+        className: "campo-select",
+        attrs: { id: "eq-form-cargo", disabled: dadosBloqueados ? "" : undefined },
+      },
+      [
+        criarEl("option", {
+          text: "Não informado",
+          attrs: { value: "", selected: !(estadoEquipe.formCargo || "") ? "" : undefined },
+        }),
+        ...CARGOS_PP.map((c) =>
+          criarEl("option", {
+            text: c.nome,
+            attrs: {
+              value: c.id,
+              selected: (estadoEquipe.formCargo || "") === c.id ? "" : undefined,
+            },
+          }),
+        ),
+      ],
+    );
 
     const gruposMasc = grupos.filter((g) => g.categoria === "Masculino");
     const gruposFem = grupos.filter((g) => g.categoria === "Feminino");
@@ -846,7 +889,7 @@ export function renderEquipe(container, contexto) {
         value: estadoEquipe.formPostoPadrao || "",
         list: datalistId,
         maxlength: String(MAX_POSTO_LENGTH),
-        placeholder: "Ex.: Portaria, CFTV, Salão (opcional)",
+        placeholder: "Opcional (pode variar no dia a dia)",
         disabled: dadosBloqueados ? "" : undefined,
       },
     });
@@ -869,9 +912,23 @@ export function renderEquipe(container, contexto) {
         className: "titulo-subsecao",
         text: editando ? "Editar colaborador" : "Novo colaborador",
       }),
+      criarEl("div", { className: "grade-duas-colunas" }, [
+        criarEl("div", { className: "campo-grupo" }, [
+          criarEl("label", { className: "campo-rotulo", text: "Nome", attrs: { for: "eq-form-nome" } }),
+          inputNome,
+        ]),
+        criarEl("div", { className: "campo-grupo" }, [
+          criarEl("label", {
+            className: "campo-rotulo",
+            text: "Matrícula (opcional)",
+            attrs: { for: "eq-form-matricula" },
+          }),
+          inputMatricula,
+        ]),
+      ]),
       criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Nome", attrs: { for: "eq-form-nome" } }),
-        inputNome,
+        criarEl("label", { className: "campo-rotulo", text: "Cargo", attrs: { for: "eq-form-cargo" } }),
+        selectCargo,
       ]),
       criarEl("div", { className: "grade-duas-colunas" }, [
         criarEl("div", { className: "campo-grupo" }, [
@@ -884,8 +941,16 @@ export function renderEquipe(container, contexto) {
         ]),
       ]),
       criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Posto padrão (opcional)", attrs: { for: "eq-form-posto" } }),
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Posto mensal (opcional)",
+          attrs: { for: "eq-form-posto" },
+        }),
         inputPosto,
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Opcional. Se ainda estiver definindo os postos na planilha, pode deixar em branco.",
+        }),
       ]),
       criarEl("p", {
         className: "campo-ajuda",
@@ -906,6 +971,8 @@ export function renderEquipe(container, contexto) {
       if (dadosBloqueados) return;
       const payload = {
         nome: inputNome.value,
+        matricula: inputMatricula.value,
+        cargo: selectCargo.value,
         grupoId: selectGrupo.value,
         turnoPadrao: selectTurno.value,
         postoPadrao: inputPosto.value,
@@ -927,8 +994,8 @@ export function renderEquipe(container, contexto) {
       id: "eq-busca-nome",
       type: "search",
       value: estadoEquipe.busca || "",
-      placeholder: "Buscar colaborador por nome",
-      "aria-label": "Buscar colaborador por nome",
+      placeholder: "Buscar por nome ou matrícula",
+      "aria-label": "Buscar colaborador por nome ou matrícula",
     },
   });
 
@@ -978,7 +1045,12 @@ export function renderEquipe(container, contexto) {
     const filtrados = dadosLocais.colaboradores
       .filter((c) => (estadoEquipe.mostrarInativos ? true : c.ativo !== false))
       .filter((c) => (grupoFiltroAtivo === "todos" ? true : c.grupoId === grupoFiltroAtivo))
-      .filter((c) => (!termo ? true : c.nome.toLowerCase().includes(termo)))
+      .filter((c) => {
+        if (!termo) return true;
+        const nomeMatch = c.nome.toLowerCase().includes(termo);
+        const matMatch = (c.matricula || "").toLowerCase().includes(termo);
+        return nomeMatch || matMatch;
+      })
       .sort((a, b) => {
         if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;
         return a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" });
@@ -1006,6 +1078,19 @@ export function renderEquipe(container, contexto) {
       const totalExcFuturas = Object.keys(mapaExc).filter((d) => d >= dataHojeISO).length;
 
       const tags = [];
+      if (colab.matricula) {
+        tags.push(criarEl("span", { className: "pill-matricula", text: `Mat. ${colab.matricula}` }));
+      }
+      const cargoCurto = obterRotuloCargo(colab.cargo, { curto: true });
+      if (cargoCurto) {
+        const ehLider = CARGOS_LIDERANCA.has(colab.cargo);
+        tags.push(
+          criarEl("span", {
+            className: ehLider ? "pill-cargo pill-cargo-lider" : "pill-cargo",
+            text: cargoCurto,
+          }),
+        );
+      }
       if (grupo) {
         tags.push(criarEl("span", { className: "pill-grupo", text: grupo.nome }));
         if (grupo.categoria) {
@@ -1030,7 +1115,7 @@ export function renderEquipe(container, contexto) {
       }
 
       const detalhes = [ROTULOS_TURNO[colab.turnoPadrao] || colab.turnoPadrao];
-      if (colab.postoPadrao) detalhes.push(colab.postoPadrao);
+      if (colab.postoPadrao) detalhes.push(`Posto mensal: ${colab.postoPadrao}`);
       if (totalExcFuturas > 0) {
         detalhes.push(`${totalExcFuturas} exceção(ões) ativa(s)`);
       }
@@ -1070,6 +1155,8 @@ export function renderEquipe(container, contexto) {
           formularioAberto: true,
           editandoId: colab.id,
           formNome: colab.nome,
+          formMatricula: colab.matricula || "",
+          formCargo: colab.cargo || "",
           formGrupoId: colab.grupoId,
           formTurnoPadrao: colab.turnoPadrao,
           formPostoPadrao: colab.postoPadrao || "",

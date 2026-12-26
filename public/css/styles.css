@@ -837,10 +837,29 @@ textarea {
 .alocacao-topo,
 .colab-topo {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+}
+
+.alocacao-resumo-pessoa {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.alocacao-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.filtro-cargo-linha {
+  display: flex;
 }
 
 .alocacao-identidade {
@@ -875,6 +894,9 @@ textarea {
 
 .pill-grupo,
 .pill-categoria,
+.pill-matricula,
+.pill-cargo,
+.pill-posto,
 .pill-extra,
 .pill-ajustado,
 .pill-parcial,
@@ -887,6 +909,32 @@ textarea {
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.01em;
+}
+
+.pill-matricula {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  color: var(--texto-secundario);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.pill-cargo {
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  color: var(--texto-secundario);
+}
+
+.pill-cargo-lider {
+  background: var(--acento-fundo);
+  border-color: var(--acento-borda);
+  color: var(--acento-texto);
+}
+
+.pill-posto {
+  background: var(--verde-fundo);
+  border: 1px solid var(--verde-borda);
+  color: var(--verde-texto);
 }
 
 .pill-grupo {

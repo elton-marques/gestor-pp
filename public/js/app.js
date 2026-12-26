@@ -35,7 +35,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.0.0";
+const VERSAO_APP = "1.1.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -58,7 +58,8 @@ const estado = {
     dataSelecionada: hojeInicial,
     filtroTurno: "todos",
     filtroCategoria: "todas",
-    obsAbertaColabId: null,
+    filtroCargo: "todos",
+    editandoAlocacaoColabId: null,
     mensagem: null,
     tipoMensagem: "sucesso",
   },
@@ -72,6 +73,8 @@ const estado = {
     formularioAberto: false,
     editandoId: null,
     formNome: "",
+    formMatricula: "",
+    formCargo: "auxiliar_1",
     formGrupoId: "d1",
     formTurnoPadrao: "abertura",
     formPostoPadrao: "",
@@ -428,7 +431,7 @@ function renderizarAbas(apenasAba = null) {
           });
           estado.telaDia = {
             ...estado.telaDia,
-            obsAbertaColabId: null,
+            editandoAlocacaoColabId: null,
             mensagem: "Alocação restaurada para o padrão do colaborador.",
             tipoMensagem: "sucesso",
           };
@@ -466,7 +469,7 @@ function renderizarAbas(apenasAba = null) {
           });
           estado.telaDia = {
             ...estado.telaDia,
-            obsAbertaColabId: null,
+            editandoAlocacaoColabId: null,
             mensagem: "Todos os ajustes pontuais deste dia foram restaurados.",
             tipoMensagem: "sucesso",
           };
@@ -508,7 +511,7 @@ function renderizarAbas(apenasAba = null) {
         estado.telaDia = {
           ...estado.telaDia,
           dataSelecionada: dataISO,
-          obsAbertaColabId: null,
+          editandoAlocacaoColabId: null,
           mensagem: null,
         };
         renderizarAbas("dia");
@@ -556,6 +559,8 @@ function renderizarAbas(apenasAba = null) {
             formularioAberto: false,
             editandoId: null,
             formNome: "",
+            formMatricula: "",
+            formCargo: "auxiliar_1",
             formPostoPadrao: "",
             mensagem: `${colaborador.nome} adicionado(a) à equipe.`,
             tipoMensagem: "sucesso",

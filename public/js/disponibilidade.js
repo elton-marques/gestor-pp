@@ -15,6 +15,7 @@ import {
   ROTULOS_TURNO,
   capitalizarPrimeira,
   formatarDataBR,
+  obterRotuloCargo,
 } from "./ui.js";
 
 export const TURNOS_VALIDOS = Object.freeze(["abertura", "intermedio", "fechamento"]);
@@ -352,25 +353,31 @@ export function calcularDisponibilidadeDia(
 }
 
 /**
- * Aplica filtros de turno e categoria sobre o resultado diário.
- * O filtro de turno atua sobre os disponíveis; o filtro de categoria atua em todas as listas.
+ * Aplica filtros de turno, categoria e cargo sobre o resultado diário.
+ * O filtro de turno atua sobre os disponíveis; categoria e cargo atuam em todas as listas.
  */
 export function filtrarDisponibilidadeDia(
   resultadoDia,
-  { turno = "todos", categoria = "todas" } = {},
+  { turno = "todos", categoria = "todas", cargo = "todos" } = {},
 ) {
   const passaCategoria = (item) =>
     categoria === "todas" || item.categoria === categoria;
+  const passaCargo = (item) =>
+    cargo === "todos" || (item.colaborador.cargo || "") === cargo;
   const passaTurno = (item) =>
     turno === "todos" || item.turnoEfetivo === turno;
 
   return {
     ...resultadoDia,
     disponiveisFiltrados: resultadoDia.disponiveis.filter(
-      (item) => passaCategoria(item) && passaTurno(item),
+      (item) => passaCategoria(item) && passaCargo(item) && passaTurno(item),
     ),
-    indisponiveisFiltrados: resultadoDia.indisponiveis.filter(passaCategoria),
-    semConfirmacaoFiltrados: resultadoDia.semConfirmacao.filter(passaCategoria),
+    indisponiveisFiltrados: resultadoDia.indisponiveis.filter(
+      (item) => passaCategoria(item) && passaCargo(item),
+    ),
+    semConfirmacaoFiltrados: resultadoDia.semConfirmacao.filter(
+      (item) => passaCategoria(item) && passaCargo(item),
+    ),
   };
 }
 
@@ -488,12 +495,20 @@ export function gerarTextoWhatsApp(resultadoDia) {
 
       for (const item of listaTurno) {
         const detalhes = [];
+        const cargoCurto = obterRotuloCargo(item.colaborador.cargo, { curto: true });
+        if (cargoCurto) {
+          detalhes.push(cargoCurto);
+        }
         if (item.postoEfetivo && item.postoEfetivo.trim()) {
           detalhes.push(item.postoEfetivo.trim());
         }
         if (item.grupo && item.grupo.nome) {
           detalhes.push(item.grupo.nome);
         }
+        const matTxt =
+          item.colaborador.matricula && item.colaborador.matricula.trim()
+            ? ` [${item.colaborador.matricula.trim()}]`
+            : "";
         const blocoDetalhes = detalhes.length > 0 ? ` (${detalhes.join(" | ")})` : "";
         const extras = [];
         if (item.tagDisponivel) {
@@ -503,7 +518,7 @@ export function gerarTextoWhatsApp(resultadoDia) {
           extras.push(item.obsDia.trim());
         }
         const sufixoExtra = extras.length > 0 ? ` [${extras.join(" | ")}]` : "";
-        linhas.push(`• ${item.colaborador.nome}${blocoDetalhes}${sufixoExtra}`);
+        linhas.push(`• ${item.colaborador.nome}${matTxt}${blocoDetalhes}${sufixoExtra}`);
       }
 
       linhas.push("");

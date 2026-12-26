@@ -58,6 +58,8 @@ test("storage usa prefixo escala-gestor-pp e CRUD de colaboradores preserva hist
   let dados = criarDadosVazios();
   const criado = adicionarColaborador(storage, dados, {
     nome: "Colaborador A",
+    matricula: "10203",
+    cargo: "auxiliar_2",
     grupoId: "d1",
     turnoPadrao: "abertura",
     postoPadrao: "Portaria",
@@ -68,6 +70,8 @@ test("storage usa prefixo escala-gestor-pp e CRUD de colaboradores preserva hist
 
   assert.equal(dados.colaboradores.length, 1);
   assert.equal(dados.colaboradores[0].ativo, true);
+  assert.equal(dados.colaboradores[0].matricula, "10203");
+  assert.equal(dados.colaboradores[0].cargo, "auxiliar_2");
 
   dados = salvarExcecaoPeriodo(storage, dados, {
     colaboradorId: colabId,
@@ -79,12 +83,40 @@ test("storage usa prefixo escala-gestor-pp e CRUD de colaboradores preserva hist
 
   dados = atualizarColaborador(storage, dados, {
     colaboradorId: colabId,
+    matricula: "99887",
+    cargo: "encarregado",
     turnoPadrao: "fechamento",
     postoPadrao: "CFTV",
     gruposValidosIds: gruposIds,
   });
+  assert.equal(dados.colaboradores[0].matricula, "99887");
+  assert.equal(dados.colaboradores[0].cargo, "encarregado");
   assert.equal(dados.colaboradores[0].turnoPadrao, "fechamento");
   assert.equal(dados.colaboradores[0].postoPadrao, "CFTV");
+
+  // Cargo inválido é rejeitado
+  assert.throws(() =>
+    adicionarColaborador(storage, dados, {
+      nome: "Colaborador Inválido",
+      cargo: "cargo_inexistente",
+      grupoId: "d1",
+      turnoPadrao: "abertura",
+      gruposValidosIds: gruposIds,
+    }),
+  );
+
+  // Compatibilidade retroativa: registro antigo sem matricula e cargo carrega normalmente
+  const legado = JSON.parse(storage.getItem(CHAVE_STORAGE));
+  delete legado.colaboradores[0].matricula;
+  delete legado.colaboradores[0].cargo;
+  storage.setItem(CHAVE_STORAGE, JSON.stringify(legado));
+  const carregadoLegado = carregarDadosLocais(storage, gruposIds);
+  assert.equal(carregadoLegado.ok, true);
+  assert.equal(carregadoLegado.dados.colaboradores[0].matricula, "");
+  assert.equal(carregadoLegado.dados.colaboradores[0].cargo, "");
+
+  // Restaura dados completos para seguir o teste
+  storage.setItem(CHAVE_STORAGE, JSON.stringify(dados));
 
   // Desativar não apaga exceções anteriores
   dados = alternarAtivoColaborador(storage, dados, {

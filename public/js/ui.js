@@ -77,6 +77,22 @@ export const ROTULOS_TURNO = Object.freeze({
   fechamento: "Fechamento",
 });
 
+export const CARGOS_PP = Object.freeze([
+  { id: "auxiliar_1", nome: "Auxiliar de Prevenção de Perdas Nível 1", curto: "Auxiliar N1" },
+  { id: "auxiliar_2", nome: "Auxiliar de Prevenção de Perdas Nível 2", curto: "Auxiliar N2" },
+  { id: "encarregado", nome: "Encarregado de Prevenção de Perdas", curto: "Encarregado" },
+  { id: "supervisor", nome: "Supervisor de Prevenção de Perdas", curto: "Supervisor" },
+  { id: "gerente", nome: "Gerente de Prevenção de Perdas", curto: "Gerente" },
+]);
+
+export const CARGOS_VALIDOS = Object.freeze(CARGOS_PP.map((c) => c.id));
+
+export function obterRotuloCargo(cargoId, { curto = false } = {}) {
+  const encontrado = CARGOS_PP.find((c) => c.id === cargoId);
+  if (!encontrado) return "";
+  return curto ? encontrado.curto : encontrado.nome;
+}
+
 export function criarEl(tag, opcoes = {}, filhos = []) {
   const el = document.createElement(tag);
   if (opcoes.className) el.className = opcoes.className;

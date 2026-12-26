@@ -17,6 +17,15 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.1.0",
+    data: "26/12/2026",
+    itens: [
+      "Adicionados campos de matrícula (opcional) e cargo de Prevenção de Perdas (Auxiliar Nível 1, Auxiliar Nível 2, Encarregado, Supervisor e Gerente), com busca por matrícula e filtro por cargo.",
+      "Tela Dia mais limpa e direta para consultar quem está disponível e quem está de folga, com controles de ajuste pontual recolhidos no botão Ajustar.",
+      "Campo de posto renomeado para Posto mensal (opcional) e lista de postos recolhida em Configurações para uso futuro.",
+    ],
+  },
+  {
     versao: "1.0.0",
     data: "26/12/2026",
     itens: [
@@ -284,17 +293,8 @@ export function renderConfig(container, contexto) {
   });
 
   const cardOperacao = criarEl("section", { className: "card" }, [
-    criarEl("h2", { className: "titulo-secao", text: "Postos e alerta da semana" }),
+    criarEl("h2", { className: "titulo-secao", text: "Alerta da semana e postos" }),
     criarEl("div", { className: "campo-grupo" }, [
-      criarEl("label", {
-        className: "campo-rotulo",
-        text: "Postos / setores sugeridos (opcional)",
-        attrs: { for: "cfg-novo-posto" },
-      }),
-      formPosto,
-      listaPostosEl,
-    ]),
-    criarEl("div", { className: "campo-grupo bloco-espacado" }, [
       criarEl("label", {
         className: "campo-rotulo",
         text: "Alerta de equipe reduzida na aba Semana (mínimo de disponíveis no dia)",
@@ -305,6 +305,20 @@ export function renderConfig(container, contexto) {
         className: "campo-ajuda",
         text: "Quando preenchido, dias abertos com menos pessoas disponíveis que esse número ganham destaque na visão semanal.",
       }),
+    ]),
+    criarEl("details", { className: "acordeao-legal" }, [
+      criarEl("summary", {
+        className: "acordeao-titulo",
+        text: `Postos sugeridos (opcional${postos.length > 0 ? ` · ${postos.length}` : ""})`,
+      }),
+      criarEl("p", {
+        className: "campo-ajuda bloco-espacado",
+        text: "Opcional. Cadastre sugestões apenas se quiser usá-las no posto mensal ou nos ajustes do dia.",
+      }),
+      criarEl("div", { className: "campo-grupo bloco-espacado" }, [
+        formPosto,
+        listaPostosEl,
+      ]),
     ]),
   ]);
 
@@ -586,7 +600,7 @@ export function renderConfig(container, contexto) {
     criarEl("summary", { className: "acordeao-titulo", text: "Privacidade e LGPD" }),
     criarEl("ul", { className: "lista-legal" }, [
       criarEl("li", {
-        text: "Todos os dados cadastrados (nomes da equipe, exceções, trocas, postos e escalas diárias) ficam armazenados exclusivamente no localStorage deste aparelho, sem envio para servidores, sem contas e sem analytics.",
+        text: "Todos os dados cadastrados (nomes, matrículas, cargos, exceções, trocas, postos e escalas diárias) ficam armazenados exclusivamente no localStorage deste aparelho, sem envio para servidores, sem contas e sem analytics.",
       }),
       criarEl("li", {
         text: "Nenhum nome real de colaborador faz parte do código ou dos arquivos estáticos do aplicativo.",

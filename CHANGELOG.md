@@ -4,6 +4,11 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.1.0] - 2026-12-26
+- Adicionados campos de matrícula (opcional) e cargo de Prevenção de Perdas (Auxiliar Nível 1, Auxiliar Nível 2, Encarregado, Supervisor e Gerente), com busca por nome ou matrícula e filtro por cargo.
+- Tela Dia reorganizada para consulta rápida de Disponíveis e Folga / Ausentes, mantendo ajustes pontuais de turno/posto recolhidos sob o botão Ajustar.
+- Campo de posto renomeado para Posto mensal (opcional) e lista de postos sugeridos recolhida em Configurações.
+
 ## [1.0.0] - 2026-12-26
 - Lançamento inicial do PWA independente e offline-first para gestão de escala diária em Prevenção de Perdas.
 - Separação automática diária entre **Disponíveis**, **Indisponíveis / Ausentes** (com motivo) e **Escala não confirmada para esta data** (respeitando `vigenteAte: 2027-01-03` para D2, D3, HP2 e I1).

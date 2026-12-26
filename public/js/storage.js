@@ -10,10 +10,12 @@ import {
   resolverDia,
 } from "./motor.js";
 import { TURNOS_VALIDOS } from "./disponibilidade.js";
+import { CARGOS_VALIDOS } from "./ui.js";
 
 export const CHAVE_STORAGE = "escala-gestor-pp:dados";
 export const VERSAO_SCHEMA = 1;
 export const MAX_NOME_LENGTH = 80;
+export const MAX_MATRICULA_LENGTH = 20;
 export const MAX_POSTO_LENGTH = 60;
 export const MAX_OBS_LENGTH = 140;
 export const MAX_OBS_GERAL_LENGTH = 280;
@@ -89,6 +91,21 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
     }
     if (colab.nome.trim().length > MAX_NOME_LENGTH) {
       throw new Error(`Nome do colaborador "${colab.nome}" excede ${MAX_NOME_LENGTH} caracteres.`);
+    }
+    if (colab.matricula !== undefined && colab.matricula !== null) {
+      if (typeof colab.matricula !== "string") {
+        throw new Error(`Matrícula inválida para "${colab.nome}".`);
+      }
+      if (colab.matricula.trim().length > MAX_MATRICULA_LENGTH) {
+        throw new Error(
+          `Matrícula de "${colab.nome}" excede ${MAX_MATRICULA_LENGTH} caracteres.`,
+        );
+      }
+    }
+    if (colab.cargo !== undefined && colab.cargo !== null && colab.cargo !== "") {
+      if (typeof colab.cargo !== "string" || !CARGOS_VALIDOS.includes(colab.cargo)) {
+        throw new Error(`Cargo inválido para "${colab.nome}": "${String(colab.cargo)}".`);
+      }
     }
     if (typeof colab.grupoId !== "string" || !REGEX_ID_GRUPO.test(colab.grupoId)) {
       throw new Error(`Grupo inválido para "${colab.nome}": "${String(colab.grupoId)}".`);
@@ -261,6 +278,8 @@ function normalizarDados(dados) {
   copia.colaboradores = copia.colaboradores.map((c) => ({
     id: c.id,
     nome: c.nome.trim(),
+    matricula: typeof c.matricula === "string" ? c.matricula.trim() : "",
+    cargo: typeof c.cargo === "string" && CARGOS_VALIDOS.includes(c.cargo) ? c.cargo : "",
     grupoId: c.grupoId,
     turnoPadrao: c.turnoPadrao,
     postoPadrao: typeof c.postoPadrao === "string" ? c.postoPadrao.trim() : "",
@@ -427,7 +446,16 @@ export function apagarDadosLocais(storage) {
 export function adicionarColaborador(
   storage,
   dadosAtuais,
-  { nome, grupoId, turnoPadrao = "abertura", postoPadrao = "", gruposValidosIds = null, bloqueado = false },
+  {
+    nome,
+    matricula = "",
+    cargo = "",
+    grupoId,
+    turnoPadrao = "abertura",
+    postoPadrao = "",
+    gruposValidosIds = null,
+    bloqueado = false,
+  },
 ) {
   const nomeLimpo = String(nome || "").trim();
   if (!nomeLimpo) {
@@ -435,6 +463,14 @@ export function adicionarColaborador(
   }
   if (nomeLimpo.length > MAX_NOME_LENGTH) {
     throw new Error(`O nome deve ter no máximo ${MAX_NOME_LENGTH} caracteres.`);
+  }
+  const matriculaLimpa = String(matricula || "").trim();
+  if (matriculaLimpa.length > MAX_MATRICULA_LENGTH) {
+    throw new Error(`A matrícula deve ter no máximo ${MAX_MATRICULA_LENGTH} caracteres.`);
+  }
+  const cargoLimpo = String(cargo || "").trim();
+  if (cargoLimpo !== "" && !CARGOS_VALIDOS.includes(cargoLimpo)) {
+    throw new Error("Selecione um cargo válido de Prevenção de Perdas.");
   }
   if (Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(grupoId)) {
     throw new Error("Selecione um grupo válido de Prevenção de Perdas.");
@@ -444,13 +480,15 @@ export function adicionarColaborador(
   }
   const postoLimpo = String(postoPadrao || "").trim();
   if (postoLimpo.length > MAX_POSTO_LENGTH) {
-    throw new Error(`O posto padrão deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
+    throw new Error(`O posto mensal deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
   }
 
   const proximo = clonar(dadosAtuais);
   const novo = {
     id: gerarColaboradorId(),
     nome: nomeLimpo,
+    matricula: matriculaLimpa,
+    cargo: cargoLimpo,
     grupoId,
     turnoPadrao,
     postoPadrao: postoLimpo,
@@ -469,9 +507,11 @@ export function atualizarColaborador(
   {
     colaboradorId,
     nome,
+    matricula,
+    cargo,
     grupoId,
     turnoPadrao,
-    postoPadrao = "",
+    postoPadrao,
     ativo,
     gruposValidosIds = null,
     bloqueado = false,
@@ -491,6 +531,20 @@ export function atualizarColaborador(
     }
     alvo.nome = nomeLimpo;
   }
+  if (matricula !== undefined) {
+    const matriculaLimpa = String(matricula || "").trim();
+    if (matriculaLimpa.length > MAX_MATRICULA_LENGTH) {
+      throw new Error(`A matrícula deve ter no máximo ${MAX_MATRICULA_LENGTH} caracteres.`);
+    }
+    alvo.matricula = matriculaLimpa;
+  }
+  if (cargo !== undefined) {
+    const cargoLimpo = String(cargo || "").trim();
+    if (cargoLimpo !== "" && !CARGOS_VALIDOS.includes(cargoLimpo)) {
+      throw new Error("Selecione um cargo válido de Prevenção de Perdas.");
+    }
+    alvo.cargo = cargoLimpo;
+  }
   if (grupoId !== undefined) {
     if (Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(grupoId)) {
       throw new Error("Selecione um grupo válido de Prevenção de Perdas.");
@@ -506,7 +560,7 @@ export function atualizarColaborador(
   if (postoPadrao !== undefined) {
     const postoLimpo = String(postoPadrao || "").trim();
     if (postoLimpo.length > MAX_POSTO_LENGTH) {
-      throw new Error(`O posto padrão deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
+      throw new Error(`O posto mensal deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
     }
     alvo.postoPadrao = postoLimpo;
   }

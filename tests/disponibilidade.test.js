@@ -36,13 +36,13 @@ test("separa Disponíveis, Ausentes (com motivos) e filtra por turno e categoria
   // HP1 semana 3 folga [1, 6] -> segunda folga da escala
   // HP2 semana 3 folga [3, 4] -> segunda trabalha
   const colaboradores = [
-    { id: "c1", nome: "Colaborador 1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Portaria", ativo: true },
-    { id: "c2", nome: "Colaborador 2", grupoId: "d2", turnoPadrao: "intermedio", postoPadrao: "", ativo: true },
-    { id: "c3", nome: "Colaborador 3", grupoId: "d3", turnoPadrao: "fechamento", postoPadrao: "", ativo: true },
-    { id: "c4", nome: "Colaborador 4", grupoId: "d4", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
-    { id: "c5", nome: "Colaboradora 5", grupoId: "hp1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
-    { id: "c6", nome: "Colaboradora 6", grupoId: "hp2", turnoPadrao: "fechamento", postoPadrao: "CFTV", ativo: true },
-    { id: "c7", nome: "Colaborador Inativo", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "", ativo: false },
+    { id: "c1", nome: "Colaborador 1", matricula: "1001", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Portaria", ativo: true },
+    { id: "c2", nome: "Colaborador 2", matricula: "1002", cargo: "auxiliar_2", grupoId: "d2", turnoPadrao: "intermedio", postoPadrao: "", ativo: true },
+    { id: "c3", nome: "Colaborador 3", matricula: "1003", cargo: "encarregado", grupoId: "d3", turnoPadrao: "fechamento", postoPadrao: "", ativo: true },
+    { id: "c4", nome: "Colaborador 4", matricula: "1004", cargo: "supervisor", grupoId: "d4", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c5", nome: "Colaboradora 5", matricula: "1005", cargo: "gerente", grupoId: "hp1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c6", nome: "Colaboradora 6", matricula: "1006", cargo: "auxiliar_2", grupoId: "hp2", turnoPadrao: "fechamento", postoPadrao: "CFTV", ativo: true },
+    { id: "c7", nome: "Colaborador Inativo", matricula: "1007", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "", ativo: false },
   ];
 
   const excecoes = {
@@ -104,6 +104,12 @@ test("separa Disponíveis, Ausentes (com motivos) e filtra por turno e categoria
 
   const soAbertura = filtrarDisponibilidadeDia(dia, { turno: "abertura", categoria: "todas" });
   assert.equal(soAbertura.disponiveisFiltrados.length, 0);
+
+  const soAux2 = filtrarDisponibilidadeDia(dia, { cargo: "auxiliar_2" });
+  assert.equal(soAux2.disponiveisFiltrados.length, 1);
+  assert.equal(soAux2.disponiveisFiltrados[0].colaborador.id, "c6");
+  assert.equal(soAux2.indisponiveisFiltrados.length, 1);
+  assert.equal(soAux2.indisponiveisFiltrados[0].colaborador.id, "c2");
 });
 
 test("regra crítica: após 2027-01-03 grupos parciais D2, D3, HP2 e I1 entram em semConfirmacao", async () => {
@@ -183,9 +189,9 @@ test("resumo semanal (segunda a domingo) sinaliza equipe reduzida conforme míni
 test("gerarTextoWhatsApp formata por turno com horários de referência, ausências e sem travessões", async () => {
   const { gruposConfig, feriados } = await carregarBase();
   const colaboradores = [
-    { id: "c1", nome: "Pessoa Um", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Portaria", ativo: true },
-    { id: "c2", nome: "Pessoa Dois", grupoId: "d4", turnoPadrao: "fechamento", postoPadrao: "Salão", ativo: true },
-    { id: "c3", nome: "Pessoa Três", grupoId: "hp1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c1", nome: "Pessoa Um", matricula: "2040", cargo: "encarregado", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Portaria", ativo: true },
+    { id: "c2", nome: "Pessoa Dois", matricula: "", cargo: "auxiliar_1", grupoId: "d4", turnoPadrao: "fechamento", postoPadrao: "Salão", ativo: true },
+    { id: "c3", nome: "Pessoa Três", matricula: "", cargo: "auxiliar_2", grupoId: "hp1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
   ];
   const excecoes = {
     c3: { "2026-12-27": { tipo: "ferias", obs: "", trocaId: null } },
@@ -202,7 +208,7 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
   const texto = gerarTextoWhatsApp(diaDomingo);
   assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
   assert.match(texto, /\*Abertura \(08:45 às 18:19\)\*/);
-  assert.match(texto, /Pessoa Um \(Portaria \| D1\)/);
+  assert.match(texto, /Pessoa Um \[2040\] \(Encarregado \| Portaria \| D1\)/);
   assert.match(texto, /\*Ausentes \/ Folgas \(2\):\*/);
   assert.match(texto, /Pessoa Dois \(D4\): Folga da escala/);
   assert.match(texto, /Pessoa Três \(HP1\): Férias/);
