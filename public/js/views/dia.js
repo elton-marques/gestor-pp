@@ -1,7 +1,7 @@
 /**
- * Tela principal (Dia) no formato Console Operacional:
- * barra de comando unificada, duas colunas no desktop (Disponíveis x Folga/Ausentes),
- * linhas compactas para cruzamento rápido com o Excel e ajuste sob demanda.
+ * Tela principal (Dia) no Painel Corporativo Claro:
+ * barra de comando unificada com seletor de data em pílula, filtros de turno e cargo
+ * estilizados, duas colunas no computador e ajuste pontual sob demanda.
  */
 
 import { somarDias } from "../motor.js";
@@ -12,12 +12,14 @@ import {
   gerarTextoWhatsApp,
   obterTextoHorarioTurno,
 } from "../disponibilidade.js";
-import { MAX_OBS_GERAL_LENGTH, MAX_OBS_LENGTH, MAX_POSTO_LENGTH } from "../storage.js";
+import { MAX_OBS_GERAL_LENGTH, MAX_OBS_LENGTH } from "../storage.js";
 import {
   CARGOS_PP,
   ROTULOS_TURNO,
   copiarTextoParaAreaTransferencia,
   criarEl,
+  criarSelectEstilizado,
+  criarSeletorDataEstilizado,
   formatarDataAmigavel,
   formatarDataBR,
   obterRotuloCargo,
@@ -61,14 +63,6 @@ function criarPillsIdentidade(colab, item, { incluirPosto = false } = {}) {
   if (item.grupo) {
     pills.push(criarEl("span", { className: "pill-grupo", text: item.grupo.nome }));
   }
-  if (item.categoria) {
-    pills.push(
-      criarEl("span", {
-        className: "pill-categoria",
-        text: item.categoria === "Masculino" ? "Masc" : "Fem",
-      }),
-    );
-  }
   if (incluirPosto && item.postoEfetivo) {
     pills.push(criarEl("span", { className: "pill-posto", text: item.postoEfetivo }));
   }
@@ -82,6 +76,40 @@ function criarPillsIdentidade(colab, item, { incluirPosto = false } = {}) {
     pills.push(criarEl("span", { className: "pill-ajustado", text: "Ajustado hoje" }));
   }
   return pills;
+}
+
+function criarSelectPostos(valorAtual, postosCadastrados, ariaLabel, disabled = false) {
+  const opcoes = [
+    criarEl("option", {
+      text: "Sem posto definido",
+      attrs: { value: "", selected: !valorAtual ? "" : undefined },
+    }),
+  ];
+
+  const lista = [...postosCadastrados];
+  if (valorAtual && !lista.some((p) => p.toLowerCase() === valorAtual.toLowerCase())) {
+    lista.unshift(valorAtual);
+  }
+
+  for (const posto of lista) {
+    opcoes.push(
+      criarEl("option", {
+        text: posto,
+        attrs: { value: posto, selected: valorAtual === posto ? "" : undefined },
+      }),
+    );
+  }
+
+  return criarEl(
+    "select",
+    {
+      attrs: {
+        "aria-label": ariaLabel,
+        disabled: disabled ? "" : undefined,
+      },
+    },
+    opcoes,
+  );
 }
 
 export function renderDia(container, contexto) {
@@ -115,23 +143,12 @@ export function renderDia(container, contexto) {
   });
 
   const filtroTurnoAtivo = estadoDia.filtroTurno || "todos";
-  const filtroCatAtiva = estadoDia.filtroCategoria || "todas";
   const filtroCargoAtivo = estadoDia.filtroCargo || "todos";
 
   const filtrado = filtrarDisponibilidadeDia(resultado, {
     turno: filtroTurnoAtivo,
-    categoria: filtroCatAtiva,
     cargo: filtroCargoAtivo,
   });
-
-  const datalistId = "postos-sugestoes-dia";
-  container.append(
-    criarEl(
-      "datalist",
-      { attrs: { id: datalistId } },
-      postosCadastrados.map((posto) => criarEl("option", { attrs: { value: posto } })),
-    ),
-  );
 
   if (dadosBloqueados) {
     container.append(
@@ -163,7 +180,7 @@ export function renderDia(container, contexto) {
     );
   }
 
-  // 1. Barra de comando do dia (Data + KPIs + Filtros integrados)
+  // 1. Barra de comando do dia (Data em pílula customizada + KPIs + Filtros)
   const btnAnterior = criarEl("button", {
     className: "btn-icone-nav",
     text: "‹",
@@ -190,23 +207,17 @@ export function renderDia(container, contexto) {
     });
   });
 
-  const inputData = criarEl("input", {
-    className: "campo-data-compacto",
-    attrs: {
-      type: "date",
-      id: "dia-seletor-data",
-      value: dataISO,
-      "aria-label": "Escolher data da escala",
-    },
-  });
-  inputData.addEventListener("change", () => {
-    if (inputData.value) {
+  const seletorDataPilula = criarSeletorDataEstilizado({
+    id: "dia-seletor-data",
+    value: dataISO,
+    ariaLabel: "Escolher data da escala",
+    onChange: (novaData) => {
       onAtualizarEstadoDia({
-        dataSelecionada: inputData.value,
+        dataSelecionada: novaData,
         editandoAlocacaoColabId: null,
         mensagem: null,
       });
-    }
+    },
   });
 
   const ehHoje = dataISO === dataHojeISO;
@@ -276,7 +287,7 @@ export function renderDia(container, contexto) {
           text: formatarDataAmigavel(dataISO, anoAtual),
         }),
         btnProximo,
-        inputData,
+        seletorDataPilula,
         btnHoje,
       ]),
       criarEl("div", { className: "kpi-faixa", attrs: { "aria-label": "Resumo do dia" } }, kpis),
@@ -293,12 +304,6 @@ export function renderDia(container, contexto) {
       { id: "abertura", rotulo: `Abertura (${resultado.resumo.porTurno.abertura})` },
       { id: "intermedio", rotulo: `Intermédio (${resultado.resumo.porTurno.intermedio})` },
       { id: "fechamento", rotulo: `Fechamento (${resultado.resumo.porTurno.fechamento})` },
-    ];
-
-    const opcoesCategoria = [
-      { id: "todas", rotulo: "Masc + Fem" },
-      { id: "Masculino", rotulo: `Masc (${resultado.resumo.porCategoria.Masculino})` },
-      { id: "Feminino", rotulo: `Fem (${resultado.resumo.porCategoria.Feminino})` },
     ];
 
     const chipsTurno = criarEl(
@@ -318,27 +323,9 @@ export function renderDia(container, contexto) {
       }),
     );
 
-    const chipsCat = criarEl(
-      "div",
-      { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar por categoria" } },
-      opcoesCategoria.map((op) => {
-        const ativo = filtroCatAtiva === op.id;
-        const btn = criarEl("button", {
-          className: ativo ? "chip-filtro ativo" : "chip-filtro",
-          text: op.rotulo,
-          attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
-        });
-        btn.addEventListener("click", () => {
-          onAtualizarEstadoDia({ filtroCategoria: op.id });
-        });
-        return btn;
-      }),
-    );
-
     const selectCargo = criarEl(
       "select",
       {
-        className: "campo-select campo-compacto filtro-cargo-select",
         attrs: { id: "dia-filtro-cargo", "aria-label": "Filtrar por cargo" },
       },
       [
@@ -361,8 +348,7 @@ export function renderDia(container, contexto) {
     filhosBarraComando.push(
       criarEl("div", { className: "filtros-barra" }, [
         chipsTurno,
-        chipsCat,
-        selectCargo,
+        criarSelectEstilizado(selectCargo, { compacto: true, className: "filtro-cargo-select" }),
       ]),
     );
   }
@@ -392,7 +378,7 @@ export function renderDia(container, contexto) {
     return;
   }
 
-  // 2. Coluna esquerda: Disponíveis (linhas compactas agrupadas por turno)
+  // 2. Coluna esquerda: Disponíveis
   const filhosDisponiveis = [
     criarEl("div", { className: "secao-cabecalho" }, [
       criarEl("h2", {
@@ -463,7 +449,6 @@ export function renderDia(container, contexto) {
           const selectTurno = criarEl(
             "select",
             {
-              className: "campo-select campo-compacto",
               attrs: { "aria-label": `Turno de ${colab.nome}` },
             },
             TURNOS_VALIDOS.map((tId) =>
@@ -474,17 +459,12 @@ export function renderDia(container, contexto) {
             ),
           );
 
-          const inputPosto = criarEl("input", {
-            className: "campo-input campo-compacto",
-            attrs: {
-              type: "text",
-              value: item.postoEfetivo || "",
-              list: datalistId,
-              maxlength: String(MAX_POSTO_LENGTH),
-              placeholder: "Posto hoje (opcional)",
-              "aria-label": `Posto de ${colab.nome} neste dia`,
-            },
-          });
+          const selectPosto = criarSelectPostos(
+            item.postoEfetivo || "",
+            postosCadastrados,
+            `Posto de ${colab.nome} neste dia`,
+            dadosBloqueados,
+          );
 
           const inputObs = criarEl("input", {
             className: "campo-input campo-compacto",
@@ -502,13 +482,13 @@ export function renderDia(container, contexto) {
               dataISO,
               colaboradorId: colab.id,
               turno: selectTurno.value,
-              posto: inputPosto.value,
+              posto: selectPosto.value,
               obs: inputObs.value,
             });
           };
 
           selectTurno.addEventListener("change", salvarLinha);
-          inputPosto.addEventListener("change", salvarLinha);
+          selectPosto.addEventListener("change", salvarLinha);
           inputObs.addEventListener("change", salvarLinha);
 
           const acoesEditor = [];
@@ -525,7 +505,10 @@ export function renderDia(container, contexto) {
           }
 
           painelEditor = criarEl("div", { className: "alocacao-editor" }, [
-            criarEl("div", { className: "alocacao-campos" }, [selectTurno, inputPosto]),
+            criarEl("div", { className: "alocacao-campos" }, [
+              criarSelectEstilizado(selectTurno, { compacto: true }),
+              criarSelectEstilizado(selectPosto, { compacto: true }),
+            ]),
             inputObs,
             acoesEditor.length > 0
               ? criarEl("div", { className: "alocacao-acoes-micro" }, acoesEditor)

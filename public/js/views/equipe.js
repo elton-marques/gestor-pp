@@ -21,9 +21,38 @@ import {
   ROTULOS_EXCECAO,
   ROTULOS_TURNO,
   criarEl,
+  criarSelectEstilizado,
   formatarDataBR,
   obterRotuloCargo,
 } from "../ui.js";
+
+function criarSelectPostosEquipe(id, valorAtual, postosCadastrados, disabled = false) {
+  const opcoes = [
+    criarEl("option", {
+      text: "Nenhum (definir depois)",
+      attrs: { value: "", selected: !valorAtual ? "" : undefined },
+    }),
+  ];
+  const lista = [...postosCadastrados];
+  if (valorAtual && !lista.some((p) => p.toLowerCase() === valorAtual.toLowerCase())) {
+    lista.unshift(valorAtual);
+  }
+  for (const posto of lista) {
+    opcoes.push(
+      criarEl("option", {
+        text: posto,
+        attrs: { value: posto, selected: valorAtual === posto ? "" : undefined },
+      }),
+    );
+  }
+  return criarEl(
+    "select",
+    {
+      attrs: { id, disabled: disabled ? "" : undefined },
+    },
+    opcoes,
+  );
+}
 
 const CARGOS_LIDERANCA = new Set(["encarregado", "supervisor", "gerente"]);
 
@@ -97,7 +126,7 @@ function formatarMesCurto(mesISO) {
   return `${nome}/${ano}`;
 }
 
-function renderPainelMensalColaborador(container, contexto, colab, grupo, datalistId) {
+function renderPainelMensalColaborador(container, contexto, colab, grupo, postosCadastrados) {
   const {
     dadosBloqueados,
     dataHojeISO,
@@ -142,7 +171,6 @@ function renderPainelMensalColaborador(container, contexto, colab, grupo, datali
   const selectTurnoMes = criarEl(
     "select",
     {
-      className: "campo-select",
       attrs: { id: "eq-mensal-turno", disabled: dadosBloqueados ? "" : undefined },
     },
     [
@@ -159,18 +187,12 @@ function renderPainelMensalColaborador(container, contexto, colab, grupo, datali
     ],
   );
 
-  const inputPostoMes = criarEl("input", {
-    className: "campo-input",
-    attrs: {
-      id: "eq-mensal-posto",
-      type: "text",
-      value: regAtual.posto || "",
-      list: datalistId,
-      maxlength: String(MAX_POSTO_LENGTH),
-      placeholder: colab.postoPadrao ? `Padrão: ${colab.postoPadrao}` : "Posto no mês (opcional)",
-      disabled: dadosBloqueados ? "" : undefined,
-    },
-  });
+  const selectPostoMes = criarSelectPostosEquipe(
+    "eq-mensal-posto",
+    regAtual.posto || "",
+    postosCadastrados,
+    dadosBloqueados,
+  );
 
   const formMensal = criarEl("form", { className: "formulario" }, [
     criarEl("div", { className: "grade-tres-colunas" }, [
@@ -184,7 +206,7 @@ function renderPainelMensalColaborador(container, contexto, colab, grupo, datali
           text: "Turno neste mês",
           attrs: { for: "eq-mensal-turno" },
         }),
-        selectTurnoMes,
+        criarSelectEstilizado(selectTurnoMes),
       ]),
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", {
@@ -192,7 +214,7 @@ function renderPainelMensalColaborador(container, contexto, colab, grupo, datali
           text: "Posto neste mês (opcional)",
           attrs: { for: "eq-mensal-posto" },
         }),
-        inputPostoMes,
+        criarSelectEstilizado(selectPostoMes),
       ]),
     ]),
     criarEl("div", { className: "acoes-linha" }, [
@@ -211,7 +233,7 @@ function renderPainelMensalColaborador(container, contexto, colab, grupo, datali
       colaboradorId: colab.id,
       mesISO: inputMes.value,
       turno: selectTurnoMes.value,
-      posto: inputPostoMes.value,
+      posto: selectPostoMes.value,
     });
   });
 
@@ -255,7 +277,7 @@ function renderPainelMensalColaborador(container, contexto, colab, grupo, datali
         btnVoltar,
         criarEl("span", {
           className: "pill-grupo",
-          text: grupo ? `${grupo.nome} · ${grupo.categoria || ""}` : colab.grupoId.toUpperCase(),
+          text: grupo ? `Grupo ${grupo.nome}` : colab.grupoId.toUpperCase(),
         }),
       ]),
       criarEl("h2", { className: "titulo-secao", text: `Turno e posto mensais de ${colab.nome}` }),
@@ -317,7 +339,7 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
         btnVoltar,
         criarEl("span", {
           className: "pill-grupo",
-          text: grupo ? `${grupo.nome} · ${grupo.categoria || ""}` : colab.grupoId.toUpperCase(),
+          text: grupo ? `Grupo ${grupo.nome}` : colab.grupoId.toUpperCase(),
         }),
       ]),
       criarEl("h2", { className: "titulo-secao", text: `Exceções e trocas de ${colab.nome}` }),
@@ -379,7 +401,6 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
     const selectTipo = criarEl(
       "select",
       {
-        className: "campo-select",
         attrs: { id: "eq-exc-tipo", disabled: dadosBloqueados ? "" : undefined },
       },
       OPCOES_TIPO_EXCECAO.map((op) =>
@@ -474,7 +495,7 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
     const form = criarEl("form", { className: "formulario" }, [
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", { className: "campo-rotulo", text: "Tipo de exceção", attrs: { for: "eq-exc-tipo" } }),
-        selectTipo,
+        criarSelectEstilizado(selectTipo),
       ]),
       criarEl("div", { className: "grade-duas-colunas" }, [
         criarEl("div", { className: "campo-grupo" }, [
@@ -910,7 +931,6 @@ function renderPainelImportacao(container, contexto, grupos) {
   const selectModo = criarEl(
     "select",
     {
-      className: "campo-select campo-compacto",
       attrs: { id: "eq-import-modo", disabled: dadosBloqueados ? "" : undefined },
     },
     [
@@ -981,7 +1001,7 @@ function renderPainelImportacao(container, contexto, grupos) {
     textarea,
     criarEl("div", { className: "campo-grupo" }, [
       criarEl("label", { className: "campo-rotulo", text: "Quando encontrar pessoa já cadastrada", attrs: { for: "eq-import-modo" } }),
-      selectModo,
+      criarSelectEstilizado(selectModo, { compacto: true }),
     ]),
     criarEl("div", { className: "acoes-linha" }, [
       btnAnalisar,
@@ -1146,7 +1166,7 @@ export function renderEquipe(container, contexto) {
         contexto,
         colabAlvo,
         gruposPorId.get(colabAlvo.grupoId) || null,
-        datalistId,
+        postosCadastrados,
       );
       return;
     }
@@ -1268,7 +1288,6 @@ export function renderEquipe(container, contexto) {
     const selectCargo = criarEl(
       "select",
       {
-        className: "campo-select",
         attrs: { id: "eq-form-cargo", disabled: dadosBloqueados ? "" : undefined },
       },
       [
@@ -1288,8 +1307,6 @@ export function renderEquipe(container, contexto) {
       ],
     );
 
-    const gruposMasc = grupos.filter((g) => g.categoria === "Masculino");
-    const gruposFem = grupos.filter((g) => g.categoria === "Feminino");
     const criarOpcaoGrupo = (g) => {
       const ate = obterVigenciaGrupo(g);
       const rotulo = ate ? `${g.nome} (até ${formatarDataBR(ate)})` : g.nome;
@@ -1305,19 +1322,14 @@ export function renderEquipe(container, contexto) {
     const selectGrupo = criarEl(
       "select",
       {
-        className: "campo-select",
         attrs: { id: "eq-form-grupo", disabled: dadosBloqueados ? "" : undefined },
       },
-      [
-        criarEl("optgroup", { attrs: { label: "Masculino" } }, gruposMasc.map(criarOpcaoGrupo)),
-        criarEl("optgroup", { attrs: { label: "Feminino" } }, gruposFem.map(criarOpcaoGrupo)),
-      ],
+      grupos.map(criarOpcaoGrupo),
     );
 
     const selectTurno = criarEl(
       "select",
       {
-        className: "campo-select",
         attrs: { id: "eq-form-turno", disabled: dadosBloqueados ? "" : undefined },
       },
       TURNOS_VALIDOS.map((tId) =>
@@ -1331,18 +1343,12 @@ export function renderEquipe(container, contexto) {
       ),
     );
 
-    const inputPosto = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-form-posto",
-        type: "text",
-        value: estadoEquipe.formPostoPadrao || "",
-        list: datalistId,
-        maxlength: String(MAX_POSTO_LENGTH),
-        placeholder: "Opcional (pode variar no mês ou no dia)",
-        disabled: dadosBloqueados ? "" : undefined,
-      },
-    });
+    const selectPosto = criarSelectPostosEquipe(
+      "eq-form-posto",
+      estadoEquipe.formPostoPadrao || "",
+      postosCadastrados,
+      dadosBloqueados,
+    );
 
     const btnCancelarForm = criarEl("button", {
       className: "btn btn-secundario",
@@ -1374,12 +1380,12 @@ export function renderEquipe(container, contexto) {
       ]),
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", { className: "campo-rotulo", text: "Cargo", attrs: { for: "eq-form-cargo" } }),
-        selectCargo,
+        criarSelectEstilizado(selectCargo),
       ]),
       criarEl("div", { className: "grade-duas-colunas" }, [
         criarEl("div", { className: "campo-grupo" }, [
           criarEl("label", { className: "campo-rotulo", text: "Grupo", attrs: { for: "eq-form-grupo" } }),
-          selectGrupo,
+          criarSelectEstilizado(selectGrupo),
         ]),
         criarEl("div", { className: "campo-grupo" }, [
           criarEl("label", {
@@ -1387,7 +1393,7 @@ export function renderEquipe(container, contexto) {
             text: "Turno padrão",
             attrs: { for: "eq-form-turno" },
           }),
-          selectTurno,
+          criarSelectEstilizado(selectTurno),
         ]),
       ]),
       criarEl("div", { className: "campo-grupo" }, [
@@ -1396,7 +1402,7 @@ export function renderEquipe(container, contexto) {
           text: "Posto mensal padrão (opcional)",
           attrs: { for: "eq-form-posto" },
         }),
-        inputPosto,
+        criarSelectEstilizado(selectPosto),
         criarEl("p", {
           className: "campo-ajuda",
           text: 'Se o turno ou posto mudar por mês, use o botão "Mês" no colaborador após salvar.',
@@ -1421,7 +1427,7 @@ export function renderEquipe(container, contexto) {
         cargo: selectCargo.value,
         grupoId: selectGrupo.value,
         turnoPadrao: selectTurno.value,
-        postoPadrao: inputPosto.value,
+        postoPadrao: selectPosto.value,
       };
       if (editando) {
         onAtualizarColaborador({ colaboradorId: estadoEquipe.editandoId, ...payload });
@@ -1543,14 +1549,6 @@ export function renderEquipe(container, contexto) {
       }
       if (grupo) {
         tags.push(criarEl("span", { className: "pill-grupo", text: grupo.nome }));
-        if (grupo.categoria) {
-          tags.push(
-            criarEl("span", {
-              className: "pill-categoria",
-              text: grupo.categoria === "Masculino" ? "Masc" : "Fem",
-            }),
-          );
-        }
       }
       if (vigenciaAte) {
         tags.push(
@@ -1583,12 +1581,11 @@ export function renderEquipe(container, contexto) {
         const selGrupoRapido = criarEl(
           "select",
           {
-            className: "campo-select campo-compacto",
             attrs: { "aria-label": `Grupo de ${colab.nome}` },
           },
           grupos.map((g) =>
             criarEl("option", {
-              text: `${g.nome} (${g.categoria === "Masculino" ? "M" : "F"})`,
+              text: `Grupo ${g.nome}`,
               attrs: { value: g.id, selected: colab.grupoId === g.id ? "" : undefined },
             }),
           ),
@@ -1604,7 +1601,6 @@ export function renderEquipe(container, contexto) {
         const selCargoRapido = criarEl(
           "select",
           {
-            className: "campo-select campo-compacto",
             attrs: { "aria-label": `Cargo de ${colab.nome}` },
           },
           [
@@ -1631,7 +1627,6 @@ export function renderEquipe(container, contexto) {
         const selTurnoRapido = criarEl(
           "select",
           {
-            className: "campo-select campo-compacto",
             attrs: { "aria-label": `Turno de ${colab.nome}` },
           },
           TURNOS_VALIDOS.map((tId) =>
@@ -1650,9 +1645,9 @@ export function renderEquipe(container, contexto) {
         });
 
         controlesRapidos = criarEl("div", { className: "edicao-rapida-grade" }, [
-          selGrupoRapido,
-          selCargoRapido,
-          selTurnoRapido,
+          criarSelectEstilizado(selGrupoRapido, { compacto: true }),
+          criarSelectEstilizado(selCargoRapido, { compacto: true }),
+          criarSelectEstilizado(selTurnoRapido, { compacto: true }),
         ]);
       }
 

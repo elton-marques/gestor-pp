@@ -1,14 +1,14 @@
 {
   "name": "Escala Builder",
   "short_name": "Escala Builder",
-  "description": "Console independente e não oficial para gestão de disponibilidade e escala diária de Prevenção de Perdas.",
+  "description": "Painel independente e não oficial para gestão de disponibilidade e escala diária de Prevenção de Perdas.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#080e1a",
-  "theme_color": "#080e1a",
+  "background_color": "#f4f6fa",
+  "theme_color": "#f4f6fa",
   "icons": [
     {
       "src": "./icons/icon-192.png",

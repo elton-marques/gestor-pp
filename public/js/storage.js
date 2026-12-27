@@ -20,6 +20,21 @@ export const MAX_POSTO_LENGTH = 60;
 export const MAX_OBS_LENGTH = 140;
 export const MAX_OBS_GERAL_LENGTH = 280;
 
+export const POSTOS_PADRAO_PP = Object.freeze([
+  "CFTV",
+  "P1",
+  "P4",
+  "P5",
+  "P6",
+  "P7",
+  "P8",
+  "Móvel Geral",
+  "Móvel 1 Não Construção",
+  "Móvel 2 Construção",
+  "Móvel 3 Cinefoto",
+  "Self Checkout",
+]);
+
 const REGEX_ID = /^[a-z0-9][a-z0-9_-]*$/i;
 const REGEX_ID_GRUPO = /^[a-z0-9][a-z0-9_-]*$/;
 const REGEX_MES_ISO = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -53,7 +68,8 @@ export function criarDadosVazios() {
     excecoes: {},
     escalaDiaria: {},
     configuracoes: {
-      postos: [],
+      postos: [...POSTOS_PADRAO_PP],
+      postosPersonalizados: false,
       minimoEquipeDia: null,
     },
   };
@@ -369,8 +385,13 @@ function normalizarDados(dados) {
     }
   }
 
+  const postosPersonalizados = Boolean(copia.configuracoes?.postosPersonalizados);
+  const postosFinais =
+    postosUnicos.length === 0 && !postosPersonalizados ? [...POSTOS_PADRAO_PP] : postosUnicos;
+
   copia.configuracoes = {
-    postos: postosUnicos,
+    postos: postosFinais,
+    postosPersonalizados,
     minimoEquipeDia:
       typeof copia.configuracoes?.minimoEquipeDia === "number"
         ? copia.configuracoes.minimoEquipeDia
@@ -1210,6 +1231,7 @@ export function adicionarPosto(storage, dadosAtuais, { nomePosto, bloqueado = fa
   }
 
   proximo.configuracoes.postos.push(limpo);
+  proximo.configuracoes.postosPersonalizados = true;
   return salvarDadosLocais(storage, proximo, { bloqueado });
 }
 
@@ -1219,6 +1241,14 @@ export function removerPosto(storage, dadosAtuais, { nomePosto, bloqueado = fals
   proximo.configuracoes.postos = proximo.configuracoes.postos.filter(
     (p) => p.toLowerCase() !== alvo,
   );
+  proximo.configuracoes.postosPersonalizados = true;
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function restaurarPostosPadrao(storage, dadosAtuais, { bloqueado = false } = {}) {
+  const proximo = clonar(dadosAtuais);
+  proximo.configuracoes.postos = [...POSTOS_PADRAO_PP];
+  proximo.configuracoes.postosPersonalizados = false;
   return salvarDadosLocais(storage, proximo, { bloqueado });
 }
 

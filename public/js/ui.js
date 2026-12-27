@@ -78,8 +78,8 @@ export const ROTULOS_TURNO = Object.freeze({
 });
 
 export const CARGOS_PP = Object.freeze([
-  { id: "auxiliar_1", nome: "Auxiliar de Prevenção de Perdas Nível 1", curto: "Auxiliar N1" },
-  { id: "auxiliar_2", nome: "Auxiliar de Prevenção de Perdas Nível 2", curto: "Auxiliar N2" },
+  { id: "auxiliar_1", nome: "Auxiliar de Prevenção de Perdas Nível 1", curto: "Auxiliar Nível 1" },
+  { id: "auxiliar_2", nome: "Auxiliar de Prevenção de Perdas Nível 2", curto: "Auxiliar Nível 2" },
   { id: "encarregado", nome: "Encarregado de Prevenção de Perdas", curto: "Encarregado" },
   { id: "supervisor", nome: "Supervisor de Prevenção de Perdas", curto: "Supervisor" },
   { id: "gerente", nome: "Gerente de Prevenção de Perdas", curto: "Gerente" },
@@ -110,6 +110,104 @@ export function criarEl(tag, opcoes = {}, filhos = []) {
     }
   }
   return el;
+}
+
+function criarSvgIcone(viewBox, paths, className) {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", viewBox);
+  svg.setAttribute("class", className);
+  svg.setAttribute("aria-hidden", "true");
+  for (const item of paths) {
+    const el = document.createElementNS(svgNS, item.tag || "path");
+    for (const [k, v] of Object.entries(item.attrs || {})) {
+      el.setAttribute(k, String(v));
+    }
+    svg.append(el);
+  }
+  return svg;
+}
+
+/**
+ * Envolve um <select> com estrutura visual corporativa e seta SVG própria (100% CSP).
+ */
+export function criarSelectEstilizado(selectEl, { compacto = false, className = "" } = {}) {
+  selectEl.classList.add("campo-select-custom");
+  if (compacto) selectEl.classList.add("compacto");
+
+  const iconeSeta = criarSvgIcone(
+    "0 0 20 20",
+    [{ tag: "path", attrs: { d: "M6 8l4 4 4-4" } }],
+    "select-chevron-svg",
+  );
+
+  const classes = ["select-wrap"];
+  if (compacto) classes.push("compacto");
+  if (className) classes.push(className);
+
+  return criarEl("div", { className: classes.join(" ") }, [selectEl, iconeSeta]);
+}
+
+/**
+ * Cria um seletor de data estilizado em pílula corporativa com ícone de calendário,
+ * disparando o seletor nativo de data sem expor a caixa crua do navegador.
+ */
+export function criarSeletorDataEstilizado({ id, value, ariaLabel, onChange }) {
+  const input = criarEl("input", {
+    className: "data-pilula-input",
+    attrs: {
+      id,
+      type: "date",
+      value,
+      "aria-label": ariaLabel || "Escolher data",
+    },
+  });
+
+  const textoData = criarEl("span", {
+    className: "data-pilula-texto",
+    text: formatarDataBR(value),
+  });
+
+  const iconeCal = criarSvgIcone(
+    "0 0 20 20",
+    [
+      { tag: "rect", attrs: { x: "3", y: "4", width: "14", height: "13", rx: "2" } },
+      { tag: "path", attrs: { d: "M6.5 2.5v3M13.5 2.5v3M3 8h14" } },
+    ],
+    "data-pilula-icone",
+  );
+
+  const iconeSeta = criarSvgIcone(
+    "0 0 20 20",
+    [{ tag: "path", attrs: { d: "M6 8l4 4 4-4" } }],
+    "data-pilula-seta",
+  );
+
+  input.addEventListener("change", () => {
+    if (input.value) {
+      textoData.textContent = formatarDataBR(input.value);
+      if (typeof onChange === "function") onChange(input.value);
+    }
+  });
+
+  const wrap = criarEl("div", { className: "data-pilula-wrap" }, [
+    iconeCal,
+    textoData,
+    iconeSeta,
+    input,
+  ]);
+
+  wrap.addEventListener("click", (evento) => {
+    if (evento.target !== input && typeof input.showPicker === "function") {
+      try {
+        input.showPicker();
+      } catch {
+        input.focus();
+      }
+    }
+  });
+
+  return wrap;
 }
 
 export function capitalizarPrimeira(texto) {

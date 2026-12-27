@@ -28,6 +28,7 @@ import {
   removerExcecao,
   removerPeriodoExcecoes,
   removerPosto,
+  restaurarPostosPadrao,
   salvarAlocacaoDia,
   salvarAlocacaoMensal,
   salvarExcecaoPeriodo,
@@ -39,7 +40,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.2.0";
+const VERSAO_APP = "1.3.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -52,7 +53,7 @@ const hojeInicial = obterDataLocalHoje();
 
 const estado = {
   abaAtiva: "dia",
-  temaPreferencia: "escuro",
+  temaPreferencia: "claro",
   dataHojeISO: hojeInicial,
   gruposConfig: null,
   feriados: {},
@@ -176,16 +177,27 @@ function criarRodapeApp() {
   const rodape = document.createElement("footer");
   rodape.className = "rodape-app";
 
-  const titulo = document.createElement("p");
-  titulo.className = "rodape-texto";
-  titulo.textContent = `Escala Builder v${VERSAO_APP} · Prevenção de Perdas`;
+  const creditos = document.createElement("p");
+  creditos.className = "rodape-texto";
+  creditos.append(document.createTextNode(`Escala Builder v${VERSAO_APP} · Desenvolvido por `));
+  const link = document.createElement("a");
+  link.className = "link-discreto";
+  link.href = "https://eltonmarques.com";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Elton Marques";
+  creditos.append(link);
+
+  const divisor = document.createElement("span");
+  divisor.className = "rodape-divisor";
+  divisor.setAttribute("aria-hidden", "true");
 
   const aviso = document.createElement("p");
   aviso.className = "rodape-aviso";
   aviso.textContent =
     "Ferramenta independente e não oficial. Dados salvos somente neste aparelho. Em caso de dúvida, confirme na escala oficial.";
 
-  rodape.append(titulo, aviso);
+  rodape.append(creditos, divisor, aviso);
   return rodape;
 }
 
@@ -731,13 +743,32 @@ function renderizarAbaAtiva() {
           });
           estado.telaConfig = {
             ...estado.telaConfig,
-            mensagem: `Posto "${nomePosto}" removido das sugestões.`,
+            mensagem: `Posto "${nomePosto}" removido.`,
             tipoMensagem: "sucesso",
           };
         } catch (erro) {
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem: erro instanceof Error ? erro.message : "Erro ao remover posto.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onRestaurarPostosPadrao: () => {
+        try {
+          estado.dadosLocais = restaurarPostosPadrao(obterStorageSeguro(), estado.dadosLocais, {
+            bloqueado: estado.dadosBloqueados,
+          });
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: "Os 12 postos padrão da Prevenção de Perdas foram restaurados.",
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao restaurar postos.",
             tipoMensagem: "erro",
           };
         }
@@ -834,14 +865,14 @@ function renderizarAbaAtiva() {
    ========================================================= */
 
 function resolverTemaEfetivo(preferencia) {
-  if (preferencia === "claro") return "claro";
+  if (preferencia === "escuro") return "escuro";
   if (preferencia === "sistema") {
-    const prefereClaro =
+    const prefereEscuro =
       typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-color-scheme: light)").matches;
-    return prefereClaro ? "claro" : "escuro";
+      window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return prefereEscuro ? "escuro" : "claro";
   }
-  return "escuro";
+  return "claro";
 }
 
 function aplicarTema(preferencia) {
@@ -849,12 +880,12 @@ function aplicarTema(preferencia) {
   document.documentElement.setAttribute("data-tema", efetivo);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute("content", efetivo === "claro" ? "#f2f5f9" : "#080e1a");
+    metaTheme.setAttribute("content", efetivo === "escuro" ? "#0f172a" : "#f4f6fa");
   }
 }
 
 function definirTema(preferencia) {
-  const valido = ["escuro", "claro", "sistema"].includes(preferencia) ? preferencia : "escuro";
+  const valido = ["claro", "escuro", "sistema"].includes(preferencia) ? preferencia : "claro";
   estado.temaPreferencia = valido;
   try {
     window.localStorage.setItem(CHAVE_TEMA, valido);
@@ -865,20 +896,20 @@ function definirTema(preferencia) {
 }
 
 function configurarTema() {
-  let salvo = "escuro";
+  let salvo = "claro";
   try {
     const lido = window.localStorage.getItem(CHAVE_TEMA);
     if (lido === "escuro" || lido === "claro" || lido === "sistema") {
       salvo = lido;
     }
   } catch {
-    salvo = "escuro";
+    salvo = "claro";
   }
   estado.temaPreferencia = salvo;
   aplicarTema(salvo);
 
   if (typeof window.matchMedia === "function") {
-    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
     if (typeof mq.addEventListener === "function") {
       mq.addEventListener("change", () => {
         if (estado.temaPreferencia === "sistema") aplicarTema("sistema");

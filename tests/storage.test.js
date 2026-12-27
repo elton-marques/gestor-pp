@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   CHAVE_STORAGE,
+  POSTOS_PADRAO_PP,
   VERSAO_SCHEMA,
   adicionarColaborador,
   adicionarPosto,
@@ -27,6 +28,7 @@ import {
   removerExcecao,
   removerPeriodoExcecoes,
   removerPosto,
+  restaurarPostosPadrao,
   salvarAlocacaoDia,
   salvarAlocacaoMensal,
   salvarExcecaoPeriodo,
@@ -199,12 +201,18 @@ test("alocação diária, postos, mínimo semanal e remoção de período funcio
     postoPadrao: "Portaria",
   });
 
-  dados = adicionarPosto(storage, dados, { nomePosto: "Portaria" });
-  dados = adicionarPosto(storage, dados, { nomePosto: "CFTV" });
-  assert.deepEqual(dados.configuracoes.postos, ["Portaria", "CFTV"]);
+  assert.equal(dados.configuracoes.postos.length, 12);
+  assert.deepEqual(dados.configuracoes.postos, [...POSTOS_PADRAO_PP]);
+
+  dados = adicionarPosto(storage, dados, { nomePosto: "Recebimento" });
+  assert.equal(dados.configuracoes.postos.includes("Recebimento"), true);
 
   dados = removerPosto(storage, dados, { nomePosto: "CFTV" });
-  assert.deepEqual(dados.configuracoes.postos, ["Portaria"]);
+  assert.equal(dados.configuracoes.postos.includes("CFTV"), false);
+
+  dados = restaurarPostosPadrao(storage, dados);
+  assert.equal(dados.configuracoes.postos.length, 12);
+  assert.equal(dados.configuracoes.postos.includes("CFTV"), true);
 
   dados = definirMinimoEquipeDia(storage, dados, { minimo: 4 });
   assert.equal(dados.configuracoes.minimoEquipeDia, 4);
@@ -275,7 +283,7 @@ test("backup JSON atômico fornece prévia, rejeita arquivo inválido e desbloqu
   assert.equal(previa.ok, true);
   assert.equal(previa.previa.colaboradoresAtivos, 1);
   assert.equal(previa.previa.totalExcecoes, 1);
-  assert.equal(previa.previa.totalPostos, 1);
+  assert.equal(previa.previa.totalPostos, 13);
 
   // Rejeita grupo fora de PP (ex.: n1 do Escala FC)
   const invalidoGrupo = JSON.parse(jsonValido);
@@ -293,7 +301,7 @@ test("backup JSON atômico fornece prévia, rejeita arquivo inválido e desbloqu
   // Importação atômica restaura normalmente
   const restaurado = importarBackupAtomico(storage, jsonValido, gruposIds);
   assert.equal(restaurado.colaboradores.length, 1);
-  assert.equal(restaurado.configuracoes.postos[0], "Recebimento");
+  assert.equal(restaurado.configuracoes.postos.includes("Recebimento"), true);
 
   // Apagar limpa tudo
   const limpo = apagarDadosLocais(storage);

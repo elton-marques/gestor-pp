@@ -4,6 +4,12 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.3.0] - 2026-12-27
+- Novo tema padrão Painel Corporativo Claro (azul cobalto + superfícies brancas com bordas sutis), mantendo tema escuro e automático opcionais.
+- Seletores customizados modernos: pílula de data com ícone de calendário e selects estilizados com seta SVG própria.
+- Pré-cadastro dos 12 postos da Prevenção de Perdas (CFTV, P1, P4, P5, P6, P7, P8, Móvel Geral, Móvel 1 Não Construção, Móvel 2 Construção, Móvel 3 Cinefoto e Self Checkout) editáveis em Configurações.
+- Nomenclatura de cargos ajustada para Auxiliar Nível 1 e Auxiliar Nível 2, remoção dos rótulos Masc/Fem da interface e créditos restaurados para Elton Marques.
+
 ## [1.2.0] - 2026-12-27
 - Nova identidade visual Console Operacional própria (azul-petróleo escuro + acento âmbar, tema claro de alto contraste, menu lateral no desktop e barra própria no celular).
 - Aba Dia com layout em duas colunas no computador (Disponíveis ao lado de Folga / Ausentes) e linhas compactas para conferência rápida com o Excel.

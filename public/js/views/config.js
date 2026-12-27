@@ -17,6 +17,16 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.3.0",
+    data: "27/12/2026",
+    itens: [
+      "Novo visual Painel Corporativo Claro como padrão (azul cobalto + superfícies brancas), com tema escuro e automático opcionais.",
+      "Seletores redesenhados (pílula de data com calendário e listas suspensas estilizadas).",
+      "12 postos oficiais da Prevenção de Perdas pré-cadastrados (CFTV, P1, P4, P5, P6, P7, P8, Móvel Geral, Móvel 1 Não Construção, Móvel 2 Construção, Móvel 3 Cinefoto e Self Checkout) com edição livre.",
+      "Nomenclatura ajustada para Auxiliar Nível 1 e Auxiliar Nível 2, remoção dos rótulos Masc/Fem da interface e créditos para Elton Marques.",
+    ],
+  },
+  {
     versao: "1.2.0",
     data: "27/12/2026",
     itens: [
@@ -113,7 +123,7 @@ export function renderConfig(container, contexto) {
     dataHojeISO,
     versaoApp,
     estadoConfig,
-    temaAtual = "escuro",
+    temaAtual = "claro",
     podeInstalarPWA = false,
     appInstalado = false,
     emModoStandalone = false,
@@ -121,6 +131,7 @@ export function renderConfig(container, contexto) {
     onAlterarTema,
     onAdicionarPosto,
     onRemoverPosto,
+    onRestaurarPostosPadrao,
     onDefinirMinimoEquipe,
     onImportarBackup,
     onApagarDados,
@@ -166,10 +177,10 @@ export function renderConfig(container, contexto) {
     ],
   );
 
-  // 2. Aparência (Escuro / Claro / Automático)
+  // 2. Aparência (Claro padrão / Escuro / Automático)
   const opcoesTema = [
-    { valor: "escuro", rotulo: "Escuro" },
     { valor: "claro", rotulo: "Claro" },
+    { valor: "escuro", rotulo: "Escuro" },
     { valor: "sistema", rotulo: "Automático" },
   ];
 
@@ -209,7 +220,7 @@ export function renderConfig(container, contexto) {
     ]),
     criarEl("p", {
       className: "texto-suave",
-      text: "Escolha o tema escuro (padrão), claro ou automático conforme o sistema do aparelho.",
+      text: "Escolha o tema claro corporativo (padrão), escuro ou automático conforme o sistema.",
     }),
     criarEl("div", { className: "acoes-linha" }, [alternadorTema]),
   ]);
@@ -320,15 +331,28 @@ export function renderConfig(container, contexto) {
     criarEl("details", { className: "acordeao-legal" }, [
       criarEl("summary", {
         className: "acordeao-titulo",
-        text: `Postos sugeridos (opcional${postos.length > 0 ? ` · ${postos.length}` : ""})`,
+        text: `Postos da Prevenção de Perdas (${postos.length})`,
       }),
       criarEl("p", {
         className: "campo-ajuda bloco-espacado",
-        text: "Opcional. Cadastre sugestões apenas se quiser usá-las no posto mensal ou nos ajustes do dia.",
+        text: "Os 12 postos principais já vêm cadastrados. Adicione novos postos ou remova conforme a necessidade da loja.",
       }),
       criarEl("div", { className: "campo-grupo bloco-espacado" }, [
         formPosto,
         listaPostosEl,
+        dadosLocais.configuracoes?.postosPersonalizados && typeof onRestaurarPostosPadrao === "function"
+          ? criarEl("div", { className: "acoes-linha bloco-espacado" }, [
+              (() => {
+                const btnRest = criarEl("button", {
+                  className: "btn btn-secundario btn-compacto",
+                  text: "Restaurar os 12 postos padrão",
+                  attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+                });
+                btnRest.addEventListener("click", () => onRestaurarPostosPadrao());
+                return btnRest;
+              })(),
+            ])
+          : null,
       ]),
     ]),
   ]);
@@ -343,8 +367,7 @@ export function renderConfig(container, contexto) {
       return criarEl("div", { className: "grupo-ref-item" }, [
         criarEl("div", { className: "grupo-ref-topo" }, [
           criarEl("div", { className: "alocacao-identidade" }, [
-            criarEl("strong", { text: g.nome }),
-            criarEl("span", { className: "pill-categoria", text: g.categoria || "" }),
+            criarEl("strong", { text: `Grupo ${g.nome}` }),
           ]),
           criarEl("span", {
             className: ciclo?.vigenteAte ? "pill-parcial" : "pill-completo",
@@ -622,6 +645,9 @@ export function renderConfig(container, contexto) {
       criarEl("li", {
         text: "Você pode exportar seus dados em JSON ou excluir tudo permanentemente a qualquer momento nesta tela.",
       }),
+      criarEl("li", {
+        text: "Responsável pelo aplicativo: Elton Marques. Canal de contato disponível em eltonmarques.com para dúvidas ou solicitações.",
+      }),
     ]),
   ]);
 
@@ -655,7 +681,18 @@ export function renderConfig(container, contexto) {
     detalhesPrivacidade,
     detalhesNovidades,
     criarEl("div", { className: "bloco-creditos" }, [
-      criarEl("p", { className: "campo-ajuda", text: `Escala Builder · Versão ${versaoApp}` }),
+      criarEl("p", { className: "campo-ajuda" }, [
+        document.createTextNode(`Escala Builder · Versão ${versaoApp} · Desenvolvido por `),
+        criarEl("a", {
+          className: "link-discreto",
+          text: "Elton Marques",
+          attrs: {
+            href: "https://eltonmarques.com",
+            target: "_blank",
+            rel: "noopener noreferrer",
+          },
+        }),
+      ]),
     ]),
   ]);
 
