@@ -68,6 +68,7 @@ export const ROTULOS_EXCECAO = Object.freeze({
   folga_extra: "Folga extra",
   trabalho_extra: "Trabalho extra",
   ferias: "Férias",
+  atestado: "Atestado",
   afastamento: "Afastamento",
 });
 
@@ -78,11 +79,11 @@ export const ROTULOS_TURNO = Object.freeze({
 });
 
 export const CARGOS_PP = Object.freeze([
-  { id: "auxiliar_1", nome: "Auxiliar de Prevenção de Perdas Nível 1", curto: "Auxiliar Nível 1" },
-  { id: "auxiliar_2", nome: "Auxiliar de Prevenção de Perdas Nível 2", curto: "Auxiliar Nível 2" },
-  { id: "encarregado", nome: "Encarregado de Prevenção de Perdas", curto: "Encarregado" },
-  { id: "supervisor", nome: "Supervisor de Prevenção de Perdas", curto: "Supervisor" },
-  { id: "gerente", nome: "Gerente de Prevenção de Perdas", curto: "Gerente" },
+  { id: "auxiliar_1", nome: "Prevenção Nível 1", curto: "Prevenção Nível 1" },
+  { id: "auxiliar_2", nome: "Prevenção Nível 2", curto: "Prevenção Nível 2" },
+  { id: "encarregado", nome: "Encarregado", curto: "Encarregado" },
+  { id: "supervisor", nome: "Supervisor", curto: "Supervisor" },
+  { id: "gerente", nome: "Gerente", curto: "Gerente" },
 ]);
 
 export const CARGOS_VALIDOS = Object.freeze(CARGOS_PP.map((c) => c.id));

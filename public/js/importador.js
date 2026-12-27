@@ -25,6 +25,7 @@ export function interpretarCargo(valor) {
     norm.includes("n2") ||
     norm.includes("auxiliar 2") ||
     norm.includes("aux 2") ||
+    norm.includes("prevencao 2") ||
     norm === "auxiliar_2" ||
     /\b2\b/.test(norm)
   ) {
@@ -35,8 +36,10 @@ export function interpretarCargo(valor) {
     norm.includes("n1") ||
     norm.includes("auxiliar 1") ||
     norm.includes("aux 1") ||
+    norm.includes("prevencao 1") ||
     norm === "auxiliar_1" ||
-    norm.includes("auxiliar")
+    norm.includes("auxiliar") ||
+    norm.includes("prevencao")
   ) {
     return "auxiliar_1";
   }

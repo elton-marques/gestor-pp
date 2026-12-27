@@ -4,6 +4,10 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.4.0] - 2026-12-27
+- Adicionado tipo `atestado` nas ausências e atalhos diretos na aba Equipe para cadastrar Atestado, Férias e Outras ausências (no topo da equipe e por colaborador).
+- Nomenclatura dos cargos atualizada para Prevenção Nível 1, Prevenção Nível 2, Encarregado, Supervisor e Gerente.
+
 ## [1.3.0] - 2026-12-27
 - Novo tema padrão Painel Corporativo Claro (azul cobalto + superfícies brancas com bordas sutis), mantendo tema escuro e automático opcionais.
 - Seletores customizados modernos: pílula de data com ícone de calendário e selects estilizados com seta SVG própria.

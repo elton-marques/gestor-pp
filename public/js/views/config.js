@@ -17,6 +17,14 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.4.0",
+    data: "27/12/2026",
+    itens: [
+      "Adicionado tipo Atestado nas ausências e atalhos diretos na aba Equipe para cadastrar Atestado, Férias e Outras ausências.",
+      "Cargos renomeados para Prevenção Nível 1, Prevenção Nível 2, Encarregado, Supervisor e Gerente.",
+    ],
+  },
+  {
     versao: "1.3.0",
     data: "27/12/2026",
     itens: [

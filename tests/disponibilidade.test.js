@@ -192,9 +192,11 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
     { id: "c1", nome: "Pessoa Um", matricula: "2040", cargo: "encarregado", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Portaria", ativo: true },
     { id: "c2", nome: "Pessoa Dois", matricula: "", cargo: "auxiliar_1", grupoId: "d4", turnoPadrao: "fechamento", postoPadrao: "Salão", ativo: true },
     { id: "c3", nome: "Pessoa Três", matricula: "", cargo: "auxiliar_2", grupoId: "hp1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+    { id: "c4", nome: "Pessoa Quatro", matricula: "", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
   ];
   const excecoes = {
     c3: { "2026-12-27": { tipo: "ferias", obs: "", trocaId: null } },
+    c4: { "2026-12-27": { tipo: "atestado", obs: "", trocaId: null } },
   };
 
   // 2026-12-27 é domingo (Semana 2: D1 folga [2,3] -> trabalha; D4 folga [1,7] -> folga)
@@ -209,8 +211,9 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
   assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
   assert.match(texto, /\*Abertura \(08:45 às 18:19\)\*/);
   assert.match(texto, /Pessoa Um \[2040\] \(Encarregado \| Portaria \| D1\)/);
-  assert.match(texto, /\*Ausentes \/ Folgas \(2\):\*/);
+  assert.match(texto, /\*Ausentes \/ Folgas \(3\):\*/);
   assert.match(texto, /Pessoa Dois \(D4\): Folga da escala/);
+  assert.match(texto, /Pessoa Quatro \(D1\): Atestado/);
   assert.match(texto, /Pessoa Três \(HP1\): Férias/);
 
   assert.equal(obterTextoHorarioTurno("abertura", false), "07:45 às 17:39");

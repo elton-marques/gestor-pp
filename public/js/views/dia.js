@@ -31,6 +31,7 @@ function classeMotivoAusencia(motivoCodigo) {
   switch (motivoCodigo) {
     case "ferias":
       return "badge-motivo motivo-ferias";
+    case "atestado":
     case "afastamento":
       return "badge-motivo motivo-afastamento";
     case "feriado_loja_fechada":

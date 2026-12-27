@@ -15,6 +15,7 @@ export const TIPOS_EXCECAO_VALIDOS = Object.freeze([
   "folga_extra",
   "trabalho_extra",
   "ferias",
+  "atestado",
   "afastamento",
 ]);
 
@@ -24,6 +25,7 @@ const MAPA_SITUACAO_EXCECAO = Object.freeze({
   folga_extra: "folga",
   trabalho_extra: "trabalho",
   ferias: "ferias",
+  atestado: "afastamento",
   afastamento: "afastamento",
 });
 

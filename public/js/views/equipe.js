@@ -57,12 +57,13 @@ function criarSelectPostosEquipe(id, valorAtual, postosCadastrados, disabled = f
 const CARGOS_LIDERANCA = new Set(["encarregado", "supervisor", "gerente"]);
 
 const OPCOES_TIPO_EXCECAO = Object.freeze([
+  { valor: "atestado", rotulo: "Atestado" },
+  { valor: "ferias", rotulo: "Férias" },
+  { valor: "afastamento", rotulo: "Afastamento" },
   { valor: "folga_banco_horas", rotulo: "Folga de banco de horas" },
   { valor: "folga_feriado", rotulo: "Folga de feriado" },
   { valor: "folga_extra", rotulo: "Folga extra" },
   { valor: "trabalho_extra", rotulo: "Trabalho extra" },
-  { valor: "ferias", rotulo: "Férias" },
-  { valor: "afastamento", rotulo: "Afastamento" },
 ]);
 
 export function listarExcecoesOrdenadas(excecoesColab = {}) {
@@ -342,12 +343,12 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
           text: grupo ? `Grupo ${grupo.nome}` : colab.grupoId.toUpperCase(),
         }),
       ]),
-      criarEl("h2", { className: "titulo-secao", text: `Exceções e trocas de ${colab.nome}` }),
+      criarEl("h2", { className: "titulo-secao", text: `Atestados, férias e ausências de ${colab.nome}` }),
       criarEl("p", {
         className: "texto-suave",
         text: vigenciaAte
-          ? `Registre folgas extras, banco de horas, férias, afastamentos ou trocas pontuais. Escala confirmada até ${formatarDataBR(vigenciaAte)}.`
-          : "Registre folgas extras, banco de horas, férias, afastamentos ou trocas pontuais sem alterar o ciclo do grupo.",
+          ? `Cadastre atestados, férias, afastamentos, folgas extras ou trocas pontuais. Escala confirmada até ${formatarDataBR(vigenciaAte)}.`
+          : "Cadastre atestados, férias, afastamentos, folgas extras ou trocas pontuais sem alterar o ciclo do grupo.",
       }),
     ]),
   );
@@ -528,7 +529,7 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
       criarEl("div", { className: "acoes-linha" }, [
         criarEl("button", {
           className: "btn btn-primario",
-          text: "Salvar exceção",
+          text: "Salvar registro",
           attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
         }),
       ]),
@@ -1175,6 +1176,28 @@ export function renderEquipe(container, contexto) {
   const ativos = dadosLocais.colaboradores.filter((c) => c.ativo !== false);
   const inativos = dadosLocais.colaboradores.filter((c) => c.ativo === false);
 
+  const abrirAusenciaRapida = (tipoInicial, usarPeriodoInicial) => {
+    const primeiroAtivo = ativos[0] ? ativos[0].id : "";
+    onAtualizarEstadoEquipe({
+      ausenciaRapidaAberta: true,
+      ausenciaRapidaColabId: estadoEquipe.ausenciaRapidaColabId || primeiroAtivo,
+      formularioAberto: false,
+      importadorAberto: false,
+      editandoId: null,
+      mensagem: null,
+      excecaoForm: {
+        ...estadoEquipe.excecaoForm,
+        modo: "excecao",
+        tipo: tipoInicial,
+        dataInicio: dataHojeISO,
+        usarPeriodo: usarPeriodoInicial,
+        dataFim: dataHojeISO,
+        obs: "",
+        conflitoPendente: null,
+      },
+    });
+  };
+
   // 1. Cabeçalho e ações da equipe
   const btnNovo = criarEl("button", {
     className: estadoEquipe.formularioAberto
@@ -1190,6 +1213,7 @@ export function renderEquipe(container, contexto) {
       onAtualizarEstadoEquipe({
         formularioAberto: true,
         importadorAberto: false,
+        ausenciaRapidaAberta: false,
         editandoId: null,
         formNome: "",
         formMatricula: "",
@@ -1213,6 +1237,7 @@ export function renderEquipe(container, contexto) {
     onAtualizarEstadoEquipe({
       importadorAberto: !estadoEquipe.importadorAberto,
       formularioAberto: false,
+      ausenciaRapidaAberta: false,
       editandoId: null,
       mensagem: null,
     });
@@ -1237,6 +1262,49 @@ export function renderEquipe(container, contexto) {
     });
   }
 
+  let barraAusenciasRapidas = null;
+  if (ativos.length > 0) {
+    const btnCadAtestado = criarEl("button", {
+      className:
+        estadoEquipe.ausenciaRapidaAberta && estadoEquipe.excecaoForm.tipo === "atestado"
+          ? "btn btn-primario btn-compacto"
+          : "btn btn-secundario btn-compacto",
+      text: "+ Cadastrar atestado",
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnCadAtestado.addEventListener("click", () => abrirAusenciaRapida("atestado", false));
+
+    const btnCadFerias = criarEl("button", {
+      className:
+        estadoEquipe.ausenciaRapidaAberta && estadoEquipe.excecaoForm.tipo === "ferias"
+          ? "btn btn-primario btn-compacto"
+          : "btn btn-secundario btn-compacto",
+      text: "+ Cadastrar férias",
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnCadFerias.addEventListener("click", () => abrirAusenciaRapida("ferias", true));
+
+    const btnCadOutras = criarEl("button", {
+      className:
+        estadoEquipe.ausenciaRapidaAberta &&
+        estadoEquipe.excecaoForm.tipo !== "atestado" &&
+        estadoEquipe.excecaoForm.tipo !== "ferias"
+          ? "btn btn-primario btn-compacto"
+          : "btn btn-secundario btn-compacto",
+      text: "+ Outras ausências",
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnCadOutras.addEventListener("click", () => abrirAusenciaRapida("folga_banco_horas", false));
+
+    barraAusenciasRapidas = criarEl("div", { className: "filtros-barra" }, [
+      criarEl("div", { className: "acoes-linha" }, [
+        btnCadAtestado,
+        btnCadFerias,
+        btnCadOutras,
+      ]),
+    ]);
+  }
+
   container.append(
     criarEl("section", { className: "painel" }, [
       criarEl("div", { className: "secao-cabecalho" }, [
@@ -1249,8 +1317,279 @@ export function renderEquipe(container, contexto) {
         ]),
         criarEl("div", { className: "acoes-linha" }, [btnNovo, btnImportar, btnEdicaoRapida]),
       ]),
+      barraAusenciasRapidas,
     ]),
   );
+
+  if (estadoEquipe.ausenciaRapidaAberta && ativos.length > 0) {
+    const exc = estadoEquipe.excecaoForm;
+    const ativosOrdenados = [...ativos].sort((a, b) =>
+      a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),
+    );
+    const colabSelId = ativosOrdenados.some((c) => c.id === estadoEquipe.ausenciaRapidaColabId)
+      ? estadoEquipe.ausenciaRapidaColabId
+      : ativosOrdenados[0].id;
+
+    const selectColab = criarEl(
+      "select",
+      { attrs: { id: "eq-rap-colab", disabled: dadosBloqueados ? "" : undefined } },
+      ativosOrdenados.map((c) =>
+        criarEl("option", {
+          text: `${c.nome}${c.matricula ? ` (${c.matricula})` : ""}`,
+          attrs: { value: c.id, selected: c.id === colabSelId ? "" : undefined },
+        }),
+      ),
+    );
+    selectColab.addEventListener("change", () => {
+      onAtualizarEstadoEquipe({
+        ausenciaRapidaColabId: selectColab.value,
+        excecaoForm: { ...exc, conflitoPendente: null },
+      });
+    });
+
+    const selectTipoRap = criarEl(
+      "select",
+      { attrs: { id: "eq-rap-tipo", disabled: dadosBloqueados ? "" : undefined } },
+      OPCOES_TIPO_EXCECAO.map((op) =>
+        criarEl("option", {
+          text: op.rotulo,
+          attrs: { value: op.valor, selected: exc.tipo === op.valor ? "" : undefined },
+        }),
+      ),
+    );
+    selectTipoRap.addEventListener("change", () => {
+      onAtualizarEstadoEquipe({
+        excecaoForm: {
+          ...exc,
+          tipo: selectTipoRap.value,
+          usarPeriodo: selectTipoRap.value === "ferias" ? true : exc.usarPeriodo,
+          conflitoPendente: null,
+        },
+      });
+    });
+
+    const inputInicioRap = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "eq-rap-inicio",
+        type: "date",
+        value: exc.dataInicio || dataHojeISO,
+        required: "",
+        disabled: dadosBloqueados ? "" : undefined,
+      },
+    });
+    inputInicioRap.addEventListener("change", () => {
+      const novaInicio = inputInicioRap.value || dataHojeISO;
+      const novaFim = !exc.usarPeriodo || (exc.dataFim && exc.dataFim < novaInicio) ? novaInicio : exc.dataFim;
+      onAtualizarEstadoEquipe({
+        excecaoForm: { ...exc, dataInicio: novaInicio, dataFim: novaFim, conflitoPendente: null },
+      });
+    });
+
+    const checkPeriodoRap = criarEl("input", {
+      attrs: {
+        id: "eq-rap-periodo",
+        type: "checkbox",
+        checked: exc.usarPeriodo ? "" : undefined,
+        disabled: dadosBloqueados ? "" : undefined,
+      },
+    });
+    checkPeriodoRap.addEventListener("change", () => {
+      onAtualizarEstadoEquipe({
+        excecaoForm: {
+          ...exc,
+          usarPeriodo: checkPeriodoRap.checked,
+          dataFim: exc.dataFim || exc.dataInicio || dataHojeISO,
+          conflitoPendente: null,
+        },
+      });
+    });
+
+    const inputFimRap = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "eq-rap-fim",
+        type: "date",
+        value: exc.dataFim || exc.dataInicio || dataHojeISO,
+        min: exc.dataInicio || dataHojeISO,
+        disabled: dadosBloqueados ? "" : undefined,
+      },
+    });
+    inputFimRap.addEventListener("change", () => {
+      onAtualizarEstadoEquipe({
+        excecaoForm: { ...exc, dataFim: inputFimRap.value, conflitoPendente: null },
+      });
+    });
+
+    const inputObsRap = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "eq-rap-obs",
+        type: "text",
+        value: exc.obs || "",
+        maxlength: String(MAX_OBS_LENGTH),
+        placeholder: "Opcional (não informe CID ou diagnósticos médicos)",
+        disabled: dadosBloqueados ? "" : undefined,
+      },
+    });
+    inputObsRap.addEventListener("input", () => {
+      exc.obs = inputObsRap.value;
+    });
+
+    const btnFecharRap = criarEl("button", {
+      className: "btn btn-secundario",
+      text: "Fechar",
+      attrs: { type: "button" },
+    });
+    btnFecharRap.addEventListener("click", () => {
+      onAtualizarEstadoEquipe({
+        ausenciaRapidaAberta: false,
+        excecaoForm: { ...exc, conflitoPendente: null },
+      });
+    });
+
+    const tituloRap =
+      exc.tipo === "atestado"
+        ? "Cadastrar atestado"
+        : exc.tipo === "ferias"
+          ? "Cadastrar férias"
+          : "Cadastrar ausência / exceção";
+
+    const formRap = criarEl("form", { className: "formulario" }, [
+      criarEl("h3", { className: "titulo-subsecao", text: tituloRap }),
+      criarEl("div", { className: "grade-duas-colunas" }, [
+        criarEl("div", { className: "campo-grupo" }, [
+          criarEl("label", { className: "campo-rotulo", text: "Colaborador", attrs: { for: "eq-rap-colab" } }),
+          criarSelectEstilizado(selectColab),
+        ]),
+        criarEl("div", { className: "campo-grupo" }, [
+          criarEl("label", { className: "campo-rotulo", text: "Tipo", attrs: { for: "eq-rap-tipo" } }),
+          criarSelectEstilizado(selectTipoRap),
+        ]),
+      ]),
+      criarEl("div", { className: "grade-duas-colunas" }, [
+        criarEl("div", { className: "campo-grupo" }, [
+          criarEl("label", {
+            className: "campo-rotulo",
+            text: exc.usarPeriodo ? "Data inicial" : "Data",
+            attrs: { for: "eq-rap-inicio" },
+          }),
+          inputInicioRap,
+        ]),
+        exc.usarPeriodo
+          ? criarEl("div", { className: "campo-grupo" }, [
+              criarEl("label", { className: "campo-rotulo", text: "Data final", attrs: { for: "eq-rap-fim" } }),
+              inputFimRap,
+            ])
+          : null,
+      ]),
+      criarEl("label", { className: "check-linha" }, [
+        checkPeriodoRap,
+        criarEl("span", { text: "Vários dias seguidos (período)" }),
+      ]),
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", { className: "campo-rotulo", text: "Observação (opcional)", attrs: { for: "eq-rap-obs" } }),
+        inputObsRap,
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Privacidade (LGPD): não informe CID, exames ou diagnósticos médicos.",
+        }),
+      ]),
+      criarEl("div", { className: "acoes-linha" }, [
+        criarEl("button", {
+          className: "btn btn-primario",
+          text: "Salvar registro",
+          attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
+        }),
+        btnFecharRap,
+      ]),
+    ]);
+
+    formRap.addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      if (dadosBloqueados) return;
+      const inicioISO = inputInicioRap.value;
+      const fimISO = exc.usarPeriodo ? inputFimRap.value : inicioISO;
+      if (!inicioISO || !fimISO) {
+        onAtualizarEstadoEquipe({ mensagem: "Informe as datas do registro.", tipoMensagem: "erro" });
+        return;
+      }
+      if (fimISO < inicioISO) {
+        onAtualizarEstadoEquipe({
+          mensagem: "A data final não pode ser anterior à data inicial.",
+          tipoMensagem: "erro",
+        });
+        return;
+      }
+      const { conflitos } = detectarConflitosPeriodo(dadosLocais, selectColab.value, inicioISO, fimISO);
+      if (conflitos.length > 0) {
+        onAtualizarEstadoEquipe({
+          mensagem: null,
+          ausenciaRapidaColabId: selectColab.value,
+          excecaoForm: {
+            ...exc,
+            obs: inputObsRap.value,
+            conflitoPendente: {
+              colaboradorId: selectColab.value,
+              inicioISO,
+              fimISO,
+              tipo: selectTipoRap.value,
+              obs: inputObsRap.value,
+              conflitos,
+            },
+          },
+        });
+        return;
+      }
+      contexto.onSalvarExcecaoPeriodo({
+        colaboradorId: selectColab.value,
+        inicioISO,
+        fimISO,
+        tipo: selectTipoRap.value,
+        obs: inputObsRap.value,
+        confirmarSubstituicao: false,
+      });
+    });
+
+    const filhosPainelRap = [formRap];
+    if (exc.conflitoPendente) {
+      const cp = exc.conflitoPendente;
+      const btnConf = criarEl("button", {
+        className: "btn btn-primario btn-compacto",
+        text: "Substituir existentes",
+        attrs: { type: "button" },
+      });
+      btnConf.addEventListener("click", () => {
+        contexto.onSalvarExcecaoPeriodo({
+          colaboradorId: cp.colaboradorId || colabSelId,
+          inicioISO: cp.inicioISO,
+          fimISO: cp.fimISO,
+          tipo: cp.tipo,
+          obs: cp.obs,
+          confirmarSubstituicao: true,
+        });
+      });
+      const btnCanc = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Cancelar",
+        attrs: { type: "button" },
+      });
+      btnCanc.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({ excecaoForm: { ...exc, conflitoPendente: null } });
+      });
+      filhosPainelRap.push(
+        criarEl("div", { className: "caixa-confirmacao", attrs: { role: "alert" } }, [
+          criarEl("p", {
+            className: "caixa-confirmacao-texto",
+            text: `Já existem ${cp.conflitos.length} registro(s) nesse período para este colaborador. Deseja substituir?`,
+          }),
+          criarEl("div", { className: "acoes-linha" }, [btnCanc, btnConf]),
+        ]),
+      );
+    }
+
+    container.append(criarEl("section", { className: "painel" }, filhosPainelRap));
+  }
 
   if (estadoEquipe.importadorAberto) {
     renderPainelImportacao(container, contexto, grupos);
@@ -1651,20 +1990,17 @@ export function renderEquipe(container, contexto) {
         ]);
       }
 
-      const btnExcecoes = criarEl("button", {
-        className: "btn btn-secundario btn-compacto",
-        text: "Exceções",
-        attrs: { type: "button" },
-      });
-      btnExcecoes.addEventListener("click", () => {
+      const abrirPainelColabAusencia = (tipoInicial, usarPeriodoInicial) => {
         onAtualizarEstadoEquipe({
           colaboradorExcecoesId: colab.id,
+          ausenciaRapidaAberta: false,
           mensagem: null,
           excecaoForm: {
             ...estadoEquipe.excecaoForm,
             modo: "excecao",
+            tipo: tipoInicial,
             dataInicio: dataHojeISO,
-            usarPeriodo: false,
+            usarPeriodo: usarPeriodoInicial,
             dataFim: dataHojeISO,
             obs: "",
             conflitoPendente: null,
@@ -1674,7 +2010,30 @@ export function renderEquipe(container, contexto) {
             trocaObs: "",
           },
         });
+      };
+
+      const btnAtestado = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Atestado",
+        attrs: { type: "button" },
       });
+      btnAtestado.addEventListener("click", () => abrirPainelColabAusencia("atestado", false));
+
+      const btnFerias = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Férias",
+        attrs: { type: "button" },
+      });
+      btnFerias.addEventListener("click", () => abrirPainelColabAusencia("ferias", true));
+
+      const btnOutrasAusencias = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Outras ausências",
+        attrs: { type: "button" },
+      });
+      btnOutrasAusencias.addEventListener("click", () =>
+        abrirPainelColabAusencia("folga_banco_horas", false),
+      );
 
       const btnMensal = criarEl("button", {
         className: "btn btn-secundario btn-compacto",
@@ -1772,7 +2131,13 @@ export function renderEquipe(container, contexto) {
             criarEl("div", { className: "alocacao-acoes-micro" }, [btnAtivo, btnExcluir]),
           ]),
           controlesRapidos,
-          criarEl("div", { className: "acoes-linha" }, [btnExcecoes, btnMensal, btnEditar]),
+          criarEl("div", { className: "acoes-linha" }, [
+            btnAtestado,
+            btnFerias,
+            btnOutrasAusencias,
+            btnMensal,
+            btnEditar,
+          ]),
           caixaExclusao,
         ],
       );

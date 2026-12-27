@@ -40,7 +40,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.3.0";
+const VERSAO_APP = "1.4.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -78,6 +78,8 @@ const estado = {
     modoEdicaoRapida: false,
     formularioAberto: false,
     importadorAberto: false,
+    ausenciaRapidaAberta: false,
+    ausenciaRapidaColabId: "",
     editandoId: null,
     confirmandoExclusaoId: null,
     formNome: "",
@@ -586,10 +588,11 @@ function renderizarAbaAtiva() {
           });
           estado.telaEquipe = {
             ...estado.telaEquipe,
+            ausenciaRapidaAberta: false,
             mensagem:
               params.inicioISO === params.fimISO
-                ? "Exceção registrada com sucesso."
-                : "Período de exceções registrado com sucesso.",
+                ? "Registro salvo com sucesso."
+                : "Período registrado com sucesso.",
             tipoMensagem: "sucesso",
             excecaoForm: { ...estado.telaEquipe.excecaoForm, obs: "", conflitoPendente: null },
           };

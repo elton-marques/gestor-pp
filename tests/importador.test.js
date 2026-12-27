@@ -10,8 +10,10 @@ import {
 import { obterRotuloCargo } from "../public/js/ui.js";
 
 test("interpreta corretamente os 5 cargos de Prevenção de Perdas, grupos e turnos", () => {
-  assert.equal(obterRotuloCargo("auxiliar_1", { curto: true }), "Auxiliar Nível 1");
-  assert.equal(obterRotuloCargo("auxiliar_2", { curto: true }), "Auxiliar Nível 2");
+  assert.equal(obterRotuloCargo("auxiliar_1", { curto: true }), "Prevenção Nível 1");
+  assert.equal(obterRotuloCargo("auxiliar_2", { curto: true }), "Prevenção Nível 2");
+  assert.equal(interpretarCargo("Prevenção Nível 1"), "auxiliar_1");
+  assert.equal(interpretarCargo("Prevenção Nível 2"), "auxiliar_2");
   assert.equal(interpretarCargo("Auxiliar de Prevenção de Perdas Nível 1"), "auxiliar_1");
   assert.equal(interpretarCargo("Auxiliar 2"), "auxiliar_2");
   assert.equal(interpretarCargo("Aux N2"), "auxiliar_2");
