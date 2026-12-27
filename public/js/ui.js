@@ -175,23 +175,34 @@ export function criarSelectEstilizado(selectEl, { compacto = false, className = 
 }
 
 /**
- * Cria um seletor de data estilizado em pílula corporativa com ícone de calendário,
- * disparando o seletor nativo de data sem expor a caixa crua do navegador.
+ * Cria um seletor de data estilizado com ícone de calendário, disparando o picker nativo
+ * sem expor o visual padrão do navegador.
  */
-export function criarSeletorDataEstilizado({ id, value, ariaLabel, onChange }) {
+export function criarSeletorDataEstilizado({
+  id,
+  value = "",
+  min = null,
+  ariaLabel,
+  placeholder = "Selecionar data",
+  larguraTotal = false,
+  disabled = false,
+  onChange,
+}) {
   const input = criarEl("input", {
     className: "data-pilula-input",
     attrs: {
       id,
       type: "date",
       value,
+      min: min || undefined,
+      disabled: disabled ? "" : undefined,
       "aria-label": ariaLabel || "Escolher data",
     },
   });
 
   const textoData = criarEl("span", {
-    className: "data-pilula-texto",
-    text: formatarDataBR(value),
+    className: value ? "data-pilula-texto" : "data-pilula-texto vazio",
+    text: value ? formatarDataBR(value) : placeholder,
   });
 
   const iconeCal = criarSvgIcone(
@@ -212,11 +223,19 @@ export function criarSeletorDataEstilizado({ id, value, ariaLabel, onChange }) {
   input.addEventListener("change", () => {
     if (input.value) {
       textoData.textContent = formatarDataBR(input.value);
-      if (typeof onChange === "function") onChange(input.value);
+      textoData.classList.remove("vazio");
+    } else {
+      textoData.textContent = placeholder;
+      textoData.classList.add("vazio");
     }
+    if (typeof onChange === "function") onChange(input.value);
   });
 
-  const wrap = criarEl("div", { className: "data-pilula-wrap" }, [
+  const classes = ["data-pilula-wrap"];
+  if (larguraTotal) classes.push("bloco");
+  if (disabled) classes.push("desabilitado");
+
+  const wrap = criarEl("div", { className: classes.join(" ") }, [
     iconeCal,
     textoData,
     iconeSeta,
@@ -224,6 +243,7 @@ export function criarSeletorDataEstilizado({ id, value, ariaLabel, onChange }) {
   ]);
 
   wrap.addEventListener("click", (evento) => {
+    if (disabled) return;
     if (evento.target !== input && typeof input.showPicker === "function") {
       try {
         input.showPicker();
@@ -233,7 +253,81 @@ export function criarSeletorDataEstilizado({ id, value, ariaLabel, onChange }) {
     }
   });
 
-  return wrap;
+  return { wrap, input };
+}
+
+/**
+ * Cria um seletor de mês (AAAA-MM) estilizado com ícone de calendário.
+ */
+export function criarSeletorMesEstilizado({
+  id,
+  value = "",
+  ariaLabel,
+  disabled = false,
+  onChange,
+}) {
+  const formatarMes = (mesISO) => {
+    if (!mesISO || !mesISO.includes("-")) return "Selecionar mês";
+    const [ano, mes] = mesISO.split("-");
+    const nome = NOMES_MESES[Number(mes) - 1] || mes;
+    return `${nome} de ${ano}`;
+  };
+
+  const input = criarEl("input", {
+    className: "data-pilula-input",
+    attrs: {
+      id,
+      type: "month",
+      value,
+      disabled: disabled ? "" : undefined,
+      "aria-label": ariaLabel || "Escolher mês",
+    },
+  });
+
+  const textoMes = criarEl("span", {
+    className: value ? "data-pilula-texto" : "data-pilula-texto vazio",
+    text: formatarMes(value),
+  });
+
+  const iconeCal = criarSvgIcone(
+    "0 0 20 20",
+    [
+      { tag: "rect", attrs: { x: "3", y: "4", width: "14", height: "13", rx: "2" } },
+      { tag: "path", attrs: { d: "M6.5 2.5v3M13.5 2.5v3M3 8h14" } },
+    ],
+    "data-pilula-icone",
+  );
+
+  const iconeSeta = criarSvgIcone(
+    "0 0 20 20",
+    [{ tag: "path", attrs: { d: "M6 8l4 4 4-4" } }],
+    "data-pilula-seta",
+  );
+
+  input.addEventListener("change", () => {
+    textoMes.textContent = formatarMes(input.value);
+    textoMes.classList.toggle("vazio", !input.value);
+    if (typeof onChange === "function") onChange(input.value);
+  });
+
+  const wrap = criarEl(
+    "div",
+    { className: disabled ? "data-pilula-wrap bloco desabilitado" : "data-pilula-wrap bloco" },
+    [iconeCal, textoMes, iconeSeta, input],
+  );
+
+  wrap.addEventListener("click", (evento) => {
+    if (disabled) return;
+    if (evento.target !== input && typeof input.showPicker === "function") {
+      try {
+        input.showPicker();
+      } catch {
+        input.focus();
+      }
+    }
+  });
+
+  return { wrap, input };
 }
 
 export function capitalizarPrimeira(texto) {

@@ -198,7 +198,7 @@ export function renderDia(container, contexto) {
     });
   });
 
-  const seletorDataPilula = criarSeletorDataEstilizado({
+  const { wrap: seletorDataPilula } = criarSeletorDataEstilizado({
     id: "dia-seletor-data",
     value: dataISO,
     ariaLabel: "Escolher data da escala",

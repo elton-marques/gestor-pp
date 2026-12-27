@@ -4,6 +4,12 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.6.0] - 2026-12-27
+- Corrigido o horário de Abertura na Escala do Dia e no WhatsApp para exibir sempre 07:45 às 17:39 (inclusive domingos e feriados), e Fechamento sempre 11:00 às 20:54.
+- Folgas normais da escala agora exibem o rótulo DSR no lugar de Folga da escala.
+- Aba Equipe totalmente redesenhada com foco em simplicidade para gestores: cabeçalho limpo, apenas 2 botões por colaborador (Ausências e Editar) e modais centralizados com seletores de data, mês e listas totalmente estilizados.
+- Removido o modo confuso de Edição rápida e botões redundantes de abrir/fechar formulário.
+
 ## [1.5.0] - 2026-12-27
 - Adicionados os grupos X, Y e Z exclusivos para Gestão (Encarregado, Supervisor e Gerente), separados dos 7 grupos da Operação (D1 a D4, HP1, HP2 e I1).
 - Turno padrão passa a iniciar como Não selecionado para escolha manual pelo supervisor, com rótulo Intermediário (09:00 às 18:54), Abertura (07:45 às 17:39) e Fechamento (11:00 às 20:54).

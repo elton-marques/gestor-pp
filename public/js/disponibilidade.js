@@ -30,12 +30,6 @@ export const TURNOS_REFERENCIA = Object.freeze({
       saida: "17:39",
       intervalo: Object.freeze(["11:30", "13:00"]),
     }),
-    domingoFeriado: Object.freeze({
-      entrada: "08:45",
-      saida: "18:19",
-      intervalo: Object.freeze(["12:00", "13:10"]),
-    }),
-    domingoFeriadoAConfirmar: false,
   }),
   intermedio: Object.freeze({
     id: "intermedio",
@@ -45,8 +39,6 @@ export const TURNOS_REFERENCIA = Object.freeze({
       saida: "18:54",
       intervalo: Object.freeze(["13:30", "15:00"]),
     }),
-    domingoFeriado: null,
-    domingoFeriadoAConfirmar: false,
   }),
   fechamento: Object.freeze({
     id: "fechamento",
@@ -56,25 +48,15 @@ export const TURNOS_REFERENCIA = Object.freeze({
       saida: "20:54",
       intervalo: Object.freeze(["15:00", "16:30"]),
     }),
-    domingoFeriado: null,
-    domingoFeriadoAConfirmar: true,
   }),
 });
 
 /**
- * Retorna texto amigável do horário de referência de um turno para dias normais ou dom/feriado.
+ * Retorna texto amigável do horário de referência de um turno.
  */
-export function obterTextoHorarioTurno(turnoId, ehDiaEspecial = false) {
+export function obterTextoHorarioTurno(turnoId) {
   const ref = TURNOS_REFERENCIA[turnoId];
   if (!ref) return "";
-  if (ehDiaEspecial) {
-    if (ref.domingoFeriado) {
-      return `${ref.domingoFeriado.entrada} às ${ref.domingoFeriado.saida}`;
-    }
-    if (ref.domingoFeriadoAConfirmar) {
-      return "dom/fer a confirmar";
-    }
-  }
   return `${ref.semana.entrada} às ${ref.semana.saida}`;
 }
 
@@ -207,8 +189,8 @@ export function classificarColaboradorNoDia(
   }
 
   // Indisponível / Ausente
-  let motivoCodigo = "folga_escala";
-  let motivoAusencia = "Folga da escala";
+  let motivoCodigo = "dsr";
+  let motivoAusencia = "DSR";
 
   if (infoDia.origem === "excecao" && infoDia.excecao) {
     if (infoDia.excecao.trocaId) {

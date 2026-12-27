@@ -40,7 +40,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.5.0";
+const VERSAO_APP = "1.6.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -75,21 +75,12 @@ const estado = {
     busca: "",
     filtroGrupo: "todos",
     mostrarInativos: false,
-    modoEdicaoRapida: false,
-    formularioAberto: false,
-    importadorAberto: false,
-    ausenciaRapidaAberta: false,
-    ausenciaRapidaColabId: "",
-    editandoId: null,
+    modalAberto: null,
+    modalColaboradorId: null,
+    modalAusenciaColabId: null,
+    modalAusenciaGlobal: false,
     confirmandoExclusaoId: null,
-    formNome: "",
-    formMatricula: "",
-    formCargo: "auxiliar_1",
-    formGrupoId: "d1",
-    formTurnoPadrao: "",
-    formPostoPadrao: "",
-    colaboradorExcecoesId: null,
-    colaboradorMensalId: null,
+    erroModal: null,
     mesMensalSelecionado: hojeInicial.slice(0, 7),
     importacao: {
       texto: "",
@@ -97,11 +88,11 @@ const estado = {
       previa: null,
     },
     excecaoForm: {
-      modo: "excecao",
+      aba: "atestado",
       dataInicio: hojeInicial,
       usarPeriodo: false,
       dataFim: hojeInicial,
-      tipo: "folga_banco_horas",
+      tipo: "atestado",
       obs: "",
       conflitoPendente: null,
       trocaEmEdicao: null,
@@ -133,6 +124,7 @@ const elBtnFecharAviso = document.getElementById("btn-fechar-aviso");
 const elBannerAtualizacao = document.getElementById("banner-atualizacao");
 const elBtnAtualizarApp = document.getElementById("btn-atualizar-app");
 const elSplashAbertura = document.getElementById("splash-abertura");
+const elModalApp = document.getElementById("modal-app");
 const botoesNav = Array.from(document.querySelectorAll(".nav-item[data-aba]"));
 
 let timerMeiaNoite = null;
@@ -219,6 +211,18 @@ function atualizarCabecalho() {
 }
 
 function atualizarNavegacao() {
+  if (elModalApp) {
+    elModalApp.addEventListener("click", (evento) => {
+      if (evento.target === elModalApp) {
+        elModalApp.close();
+        estado.telaEquipe.modalAberto = null;
+      }
+    });
+    elModalApp.addEventListener("cancel", () => {
+      estado.telaEquipe.modalAberto = null;
+    });
+  }
+
   for (const botao of botoesNav) {
     const ativo = botao.dataset.aba === estado.abaAtiva;
     botao.setAttribute("aria-current", ativo ? "page" : "false");
@@ -227,6 +231,10 @@ function atualizarNavegacao() {
 
 function navegarParaAba(novaAba) {
   if (!ORDEM_ABAS.includes(novaAba)) return;
+  if (elModalApp && elModalApp.open) {
+    elModalApp.close();
+    estado.telaEquipe.modalAberto = null;
+  }
   if (novaAba === estado.abaAtiva) {
     window.scrollTo({ top: 0, behavior: prefereMovimentoReduzido() ? "instant" : "smooth" });
     return;
@@ -372,8 +380,7 @@ function renderizarAbaAtiva() {
       onIrParaEquipe: () => {
         estado.telaEquipe = {
           ...estado.telaEquipe,
-          colaboradorExcecoesId: null,
-          colaboradorMensalId: null,
+          modalAberto: null,
         };
         navegarParaAba("equipe");
       },
@@ -410,6 +417,7 @@ function renderizarAbaAtiva() {
       dadosBloqueados: estado.dadosBloqueados,
       dataHojeISO: estado.dataHojeISO,
       estadoEquipe: estado.telaEquipe,
+      modalEl: elModalApp,
       onAtualizarEstadoEquipe: (parcial) => {
         estado.telaEquipe = { ...estado.telaEquipe, ...parcial };
         renderizarAbaAtiva();
@@ -424,27 +432,22 @@ function renderizarAbaAtiva() {
           estado.dadosLocais = dados;
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            formularioAberto: false,
-            editandoId: null,
-            formNome: "",
-            formMatricula: "",
-            formCargo: "auxiliar_1",
-            formPostoPadrao: "",
+            modalAberto: null,
+            modalColaboradorId: null,
+            erroModal: null,
             mensagem: `${colaborador.nome} adicionado(a) à equipe.`,
             tipoMensagem: "sucesso",
           };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao adicionar colaborador.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao adicionar colaborador.",
           };
         }
         renderizarAbaAtiva();
       },
       onAtualizarColaborador: (payload) => {
         try {
-          const silencioso = Boolean(payload.silencioso);
           estado.dadosLocais = atualizarColaborador(obterStorageSeguro(), estado.dadosLocais, {
             ...payload,
             gruposValidosIds,
@@ -452,16 +455,17 @@ function renderizarAbaAtiva() {
           });
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            formularioAberto: silencioso ? estado.telaEquipe.formularioAberto : false,
-            editandoId: silencioso ? estado.telaEquipe.editandoId : null,
-            mensagem: silencioso ? null : "Dados do colaborador atualizados.",
+            modalAberto: null,
+            modalColaboradorId: null,
+            confirmandoExclusaoId: null,
+            erroModal: null,
+            mensagem: "Dados do colaborador atualizados.",
             tipoMensagem: "sucesso",
           };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao atualizar colaborador.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao atualizar colaborador.",
           };
         }
         renderizarAbaAtiva();
@@ -475,17 +479,18 @@ function renderizarAbaAtiva() {
           );
           estado.telaEquipe = {
             ...estado.telaEquipe,
+            modalAberto: null,
+            modalColaboradorId: null,
             confirmandoExclusaoId: null,
             mensagem: ativo
               ? "Colaborador reativado na equipe."
-              : "Colaborador desativado. O histórico de exceções foi preservado.",
+              : "Colaborador desativado. O histórico foi preservado.",
             tipoMensagem: "sucesso",
           };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao alterar status.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao alterar status.",
           };
         }
         renderizarAbaAtiva();
@@ -499,16 +504,17 @@ function renderizarAbaAtiva() {
           });
           estado.telaEquipe = {
             ...estado.telaEquipe,
+            modalAberto: null,
+            modalColaboradorId: null,
             confirmandoExclusaoId: null,
-            mensagem: `${nome} foi excluído(a) permanentemente da equipe.`,
+            mensagem: `${nome} foi excluído(a) permanentemente.`,
             tipoMensagem: "sucesso",
           };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             confirmandoExclusaoId: null,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao excluir colaborador.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao excluir colaborador.",
           };
         }
         renderizarAbaAtiva();
@@ -523,17 +529,16 @@ function renderizarAbaAtiva() {
           estado.dadosLocais = dados;
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            importadorAberto: false,
-            modoEdicaoRapida: true,
+            modalAberto: null,
+            erroModal: null,
             importacao: { texto: "", modo: "mesclar", previa: null },
-            mensagem: `Importação concluída: ${resumo.adicionados} adicionado(s), ${resumo.atualizados} atualizado(s)${resumo.ignorados > 0 ? `, ${resumo.ignorados} ignorado(s)` : ""}. Edição rápida ativada para facilitar ajustes.`,
+            mensagem: `Importação concluída: ${resumo.adicionados} adicionado(s) e ${resumo.atualizados} atualizado(s).`,
             tipoMensagem: "sucesso",
           };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao importar lista.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao importar lista.",
           };
         }
         renderizarAbaAtiva();
@@ -547,14 +552,12 @@ function renderizarAbaAtiva() {
           });
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: `Definição mensal (${params.mesISO}) salva com sucesso.`,
-            tipoMensagem: "sucesso",
+            erroModal: null,
           };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao salvar definição mensal.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao salvar definição mensal.",
           };
         }
         renderizarAbaAtiva();
@@ -566,16 +569,11 @@ function renderizarAbaAtiva() {
             gruposValidosIds,
             bloqueado: estado.dadosBloqueados,
           });
-          estado.telaEquipe = {
-            ...estado.telaEquipe,
-            mensagem: `Definição do mês ${params.mesISO} removida.`,
-            tipoMensagem: "sucesso",
-          };
+          estado.telaEquipe = { ...estado.telaEquipe, erroModal: null };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao remover definição mensal.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao remover definição mensal.",
           };
         }
         renderizarAbaAtiva();
@@ -588,10 +586,11 @@ function renderizarAbaAtiva() {
           });
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            ausenciaRapidaAberta: false,
+            modalAberto: null,
+            erroModal: null,
             mensagem:
               params.inicioISO === params.fimISO
-                ? "Registro salvo com sucesso."
+                ? "Ausência registrada com sucesso."
                 : "Período registrado com sucesso.",
             tipoMensagem: "sucesso",
             excecaoForm: { ...estado.telaEquipe.excecaoForm, obs: "", conflitoPendente: null },
@@ -599,8 +598,7 @@ function renderizarAbaAtiva() {
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao salvar exceção.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao salvar registro.",
           };
         }
         renderizarAbaAtiva();
@@ -614,6 +612,8 @@ function renderizarAbaAtiva() {
           });
           estado.telaEquipe = {
             ...estado.telaEquipe,
+            modalAberto: null,
+            erroModal: null,
             mensagem: "Troca de folga registrada com sucesso.",
             tipoMensagem: "sucesso",
             excecaoForm: {
@@ -625,8 +625,7 @@ function renderizarAbaAtiva() {
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao registrar troca.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao registrar troca.",
           };
         }
         renderizarAbaAtiva();
@@ -640,6 +639,8 @@ function renderizarAbaAtiva() {
           });
           estado.telaEquipe = {
             ...estado.telaEquipe,
+            modalAberto: null,
+            erroModal: null,
             mensagem: "Troca de folga atualizada.",
             tipoMensagem: "sucesso",
             excecaoForm: {
@@ -652,8 +653,7 @@ function renderizarAbaAtiva() {
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao atualizar troca.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao atualizar troca.",
           };
         }
         renderizarAbaAtiva();
@@ -664,16 +664,11 @@ function renderizarAbaAtiva() {
             ...params,
             bloqueado: estado.dadosBloqueados,
           });
-          estado.telaEquipe = {
-            ...estado.telaEquipe,
-            mensagem: "Registro removido.",
-            tipoMensagem: "sucesso",
-          };
+          estado.telaEquipe = { ...estado.telaEquipe, erroModal: null };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao remover registro.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao remover registro.",
           };
         }
         renderizarAbaAtiva();
@@ -684,16 +679,11 @@ function renderizarAbaAtiva() {
             ...params,
             bloqueado: estado.dadosBloqueados,
           });
-          estado.telaEquipe = {
-            ...estado.telaEquipe,
-            mensagem: "Período removido.",
-            tipoMensagem: "sucesso",
-          };
+          estado.telaEquipe = { ...estado.telaEquipe, erroModal: null };
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao remover período.",
-            tipoMensagem: "erro",
+            erroModal: erro instanceof Error ? erro.message : "Erro ao remover período.",
           };
         }
         renderizarAbaAtiva();
@@ -832,12 +822,11 @@ function renderizarAbaAtiva() {
           limparAlerta();
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            colaboradorExcecoesId: null,
-            colaboradorMensalId: null,
-            formularioAberto: false,
-            importadorAberto: false,
-            editandoId: null,
+            modalAberto: null,
+            modalColaboradorId: null,
+            modalAusenciaColabId: null,
             confirmandoExclusaoId: null,
+            erroModal: null,
           };
           estado.telaConfig = {
             ...estado.telaConfig,
@@ -1182,6 +1171,18 @@ async function iniciar() {
   configurarAvisoPrimeiraAbertura();
   configurarInstalacaoPWA();
   registrarServiceWorker();
+
+  if (elModalApp) {
+    elModalApp.addEventListener("click", (evento) => {
+      if (evento.target === elModalApp) {
+        elModalApp.close();
+        estado.telaEquipe.modalAberto = null;
+      }
+    });
+    elModalApp.addEventListener("cancel", () => {
+      estado.telaEquipe.modalAberto = null;
+    });
+  }
 
   for (const botao of botoesNav) {
     botao.addEventListener("click", () => {

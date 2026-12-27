@@ -1,7 +1,7 @@
 /**
- * Tela de Equipe no Console Operacional:
- * cadastro, importação direta do Excel/CSV, edição rápida em linha,
- * turno e posto mensais, desativação/exclusão permanente e exceções/troca por pessoa.
+ * Tela de Equipe redesenhada com foco em clareza para gestores:
+ * cabeçalho limpo, linhas com apenas 2 ações (Ausências e Editar) e modais
+ * centralizados com controles totalmente estilizados.
  */
 
 import { somarDias } from "../motor.js";
@@ -11,7 +11,6 @@ import {
   MAX_MATRICULA_LENGTH,
   MAX_NOME_LENGTH,
   MAX_OBS_LENGTH,
-  MAX_POSTO_LENGTH,
   detectarConflitosPeriodo,
   encontrarParceiroTroca,
 } from "../storage.js";
@@ -22,56 +21,19 @@ import {
   ROTULOS_TURNO,
   criarEl,
   criarSelectEstilizado,
+  criarSeletorDataEstilizado,
+  criarSeletorMesEstilizado,
   ehCargoGestao,
   encurtarNomeColaborador,
   formatarDataBR,
   obterRotuloCargo,
 } from "../ui.js";
 
-function filtrarGruposPorCargo(grupos, cargoId) {
-  if (!cargoId) return grupos;
-  const perfil = ehCargoGestao(cargoId) ? "gestao" : "operacao";
-  const filtrados = grupos.filter((g) => (g.perfil || "operacao") === perfil);
-  return filtrados.length > 0 ? filtrados : grupos;
-}
-
-function criarSelectPostosEquipe(id, valorAtual, postosCadastrados, disabled = false) {
-  const opcoes = [
-    criarEl("option", {
-      text: "Nenhum (definir depois)",
-      attrs: { value: "", selected: !valorAtual ? "" : undefined },
-    }),
-  ];
-  const lista = [...postosCadastrados];
-  if (valorAtual && !lista.some((p) => p.toLowerCase() === valorAtual.toLowerCase())) {
-    lista.unshift(valorAtual);
-  }
-  for (const posto of lista) {
-    opcoes.push(
-      criarEl("option", {
-        text: posto,
-        attrs: { value: posto, selected: valorAtual === posto ? "" : undefined },
-      }),
-    );
-  }
-  return criarEl(
-    "select",
-    {
-      attrs: { id, disabled: disabled ? "" : undefined },
-    },
-    opcoes,
-  );
-}
-
-const CARGOS_LIDERANCA = new Set(["encarregado", "supervisor", "gerente"]);
-
-const OPCOES_TIPO_EXCECAO = Object.freeze([
-  { valor: "atestado", rotulo: "Atestado" },
-  { valor: "ferias", rotulo: "Férias" },
-  { valor: "afastamento", rotulo: "Afastamento" },
+const OPCOES_OUTRAS_AUSENCIAS = Object.freeze([
   { valor: "folga_banco_horas", rotulo: "Folga de banco de horas" },
   { valor: "folga_feriado", rotulo: "Folga de feriado" },
   { valor: "folga_extra", rotulo: "Folga extra" },
+  { valor: "afastamento", rotulo: "Afastamento" },
   { valor: "trabalho_extra", rotulo: "Trabalho extra" },
 ]);
 
@@ -130,184 +92,486 @@ function obterVigenciaGrupo(grupo) {
   return ultima && ultima.vigenteAte ? ultima.vigenteAte : null;
 }
 
+function filtrarGruposPorCargo(grupos, cargoId) {
+  if (!cargoId) return grupos;
+  const perfil = ehCargoGestao(cargoId) ? "gestao" : "operacao";
+  const filtrados = grupos.filter((g) => (g.perfil || "operacao") === perfil);
+  return filtrados.length > 0 ? filtrados : grupos;
+}
+
 function formatarMesCurto(mesISO) {
   const [ano, mes] = mesISO.split("-");
   const nome = NOMES_MESES_CURTOS[Number(mes) - 1] || mes;
   return `${nome}/${ano}`;
 }
 
-function renderPainelMensalColaborador(container, contexto, colab, grupo, postosCadastrados) {
+function criarSelectPostosEquipe(id, valorAtual, postosCadastrados, disabled = false) {
+  const opcoes = [
+    criarEl("option", {
+      text: "Sem posto definido",
+      attrs: { value: "", selected: !valorAtual ? "" : undefined },
+    }),
+  ];
+  const lista = [...postosCadastrados];
+  if (valorAtual && !lista.some((p) => p.toLowerCase() === valorAtual.toLowerCase())) {
+    lista.unshift(valorAtual);
+  }
+  for (const posto of lista) {
+    opcoes.push(
+      criarEl("option", {
+        text: posto,
+        attrs: { value: posto, selected: valorAtual === posto ? "" : undefined },
+      }),
+    );
+  }
+  return criarEl("select", { attrs: { id, disabled: disabled ? "" : undefined } }, opcoes);
+}
+
+function montarEstruturaModal(modalEl, titulo, corpoFilhos, rodapeFilhos, onFechar) {
+  const btnFechar = criarEl("button", {
+    className: "modal-btn-fechar",
+    text: "×",
+    attrs: { type: "button", "aria-label": "Fechar janela" },
+  });
+  btnFechar.addEventListener("click", onFechar);
+
+  const cabecalho = criarEl("div", { className: "modal-cabecalho" }, [
+    criarEl("h2", { className: "modal-titulo", text: titulo, attrs: { id: "modal-app-titulo" } }),
+    btnFechar,
+  ]);
+
+  const corpo = criarEl("div", { className: "modal-corpo" }, corpoFilhos);
+  const rodape =
+    rodapeFilhos && rodapeFilhos.length > 0
+      ? criarEl("div", { className: "modal-rodape" }, rodapeFilhos)
+      : null;
+
+  if (rodape) {
+    modalEl.replaceChildren(cabecalho, corpo, rodape);
+  } else {
+    modalEl.replaceChildren(cabecalho, corpo);
+  }
+  if (!modalEl.open && typeof modalEl.showModal === "function") {
+    modalEl.showModal();
+  }
+}
+
+/* =========================================================
+   MODAL 1: NOVO / EDITAR COLABORADOR (+ TURNO MENSAL + EXCLUIR)
+   ========================================================= */
+function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fecharModal) {
   const {
+    dadosLocais,
     dadosBloqueados,
     dataHojeISO,
     estadoEquipe,
     onAtualizarEstadoEquipe,
+    onAdicionarColaborador,
+    onAtualizarColaborador,
+    onAlternarAtivoColaborador,
+    onExcluirColaborador,
     onSalvarAlocacaoMensal,
     onRemoverAlocacaoMensal,
   } = contexto;
 
-  const mesPadrao = estadoEquipe.mesMensalSelecionado || dataHojeISO.slice(0, 7);
-  const mapaMensal = colab.alocacaoMensal || {};
-  const regAtual = mapaMensal[mesPadrao] || { turno: "", posto: "" };
+  const colabEditando = estadoEquipe.modalColaboradorId
+    ? dadosLocais.colaboradores.find((c) => c.id === estadoEquipe.modalColaboradorId) || null
+    : null;
+  const editando = Boolean(colabEditando);
 
-  const btnVoltar = criarEl("button", {
-    className: "btn btn-secundario btn-compacto",
-    text: "← Voltar para a equipe",
-    attrs: { type: "button" },
-  });
-  btnVoltar.addEventListener("click", () => {
-    onAtualizarEstadoEquipe({
-      colaboradorMensalId: null,
-      mensagem: null,
-    });
-  });
-
-  const inputMes = criarEl("input", {
+  const inputNome = criarEl("input", {
     className: "campo-input",
     attrs: {
-      id: "eq-mensal-mes",
-      type: "month",
-      value: mesPadrao,
+      id: "modal-colab-nome",
+      type: "text",
+      value: colabEditando ? colabEditando.nome : "",
+      maxlength: String(MAX_NOME_LENGTH),
+      placeholder: "Primeiro e segundo nome",
       required: "",
       disabled: dadosBloqueados ? "" : undefined,
     },
   });
-  inputMes.addEventListener("change", () => {
-    if (inputMes.value) {
-      onAtualizarEstadoEquipe({ mesMensalSelecionado: inputMes.value });
-    }
+
+  const inputMatricula = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "modal-colab-mat",
+      type: "text",
+      inputmode: "numeric",
+      value: colabEditando ? colabEditando.matricula || "" : "",
+      maxlength: String(MAX_MATRICULA_LENGTH),
+      placeholder: "Opcional",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
   });
 
-  const selectTurnoMes = criarEl(
+  const cargoInicial = colabEditando ? colabEditando.cargo || "" : "auxiliar_1";
+  const selectCargo = criarEl(
     "select",
-    {
-      attrs: { id: "eq-mensal-turno", disabled: dadosBloqueados ? "" : undefined },
-    },
+    { attrs: { id: "modal-colab-cargo", disabled: dadosBloqueados ? "" : undefined } },
     [
       criarEl("option", {
-        text: `Usar padrão (${ROTULOS_TURNO[colab.turnoPadrao || ""] || "Não selecionado"})`,
-        attrs: { value: "", selected: !regAtual.turno ? "" : undefined },
+        text: "Não informado",
+        attrs: { value: "", selected: !cargoInicial ? "" : undefined },
       }),
-      ...TURNOS_VALIDOS.map((tId) =>
+      ...CARGOS_PP.map((c) =>
         criarEl("option", {
-          text: ROTULOS_TURNO[tId],
-          attrs: { value: tId, selected: regAtual.turno === tId ? "" : undefined },
+          text: c.nome,
+          attrs: { value: c.id, selected: cargoInicial === c.id ? "" : undefined },
         }),
       ),
     ],
   );
 
-  const selectPostoMes = criarSelectPostosEquipe(
-    "eq-mensal-posto",
-    regAtual.posto || "",
+  const selectGrupo = criarEl("select", {
+    attrs: { id: "modal-colab-grupo", disabled: dadosBloqueados ? "" : undefined },
+  });
+
+  const criarOpcaoGrupo = (g, selId) => {
+    const ate = obterVigenciaGrupo(g);
+    const rotulo = ate ? `Grupo ${g.nome} (até ${formatarDataBR(ate)})` : `Grupo ${g.nome}`;
+    return criarEl("option", {
+      text: rotulo,
+      attrs: { value: g.id, selected: selId === g.id ? "" : undefined },
+    });
+  };
+
+  const popularGrupos = (cargoId, grupoPreferido) => {
+    const permitidos = filtrarGruposPorCargo(grupos, cargoId);
+    const selId = permitidos.some((g) => g.id === grupoPreferido)
+      ? grupoPreferido
+      : permitidos[0]?.id || "d1";
+    selectGrupo.replaceChildren();
+    if (!cargoId) {
+      const op = grupos.filter((g) => (g.perfil || "operacao") === "operacao");
+      const gest = grupos.filter((g) => g.perfil === "gestao");
+      selectGrupo.append(
+        criarEl("optgroup", { attrs: { label: "Operação" } }, op.map((g) => criarOpcaoGrupo(g, selId))),
+        criarEl("optgroup", { attrs: { label: "Gestão" } }, gest.map((g) => criarOpcaoGrupo(g, selId))),
+      );
+    } else {
+      selectGrupo.append(...permitidos.map((g) => criarOpcaoGrupo(g, selId)));
+    }
+    selectGrupo.value = selId;
+  };
+
+  popularGrupos(cargoInicial, colabEditando ? colabEditando.grupoId : "d1");
+  selectCargo.addEventListener("change", () => {
+    popularGrupos(selectCargo.value, selectGrupo.value);
+  });
+
+  const turnoInicial = colabEditando ? colabEditando.turnoPadrao || "" : "";
+  const selectTurno = criarEl(
+    "select",
+    { attrs: { id: "modal-colab-turno", disabled: dadosBloqueados ? "" : undefined } },
+    [
+      criarEl("option", {
+        text: "Não selecionado",
+        attrs: { value: "", selected: !turnoInicial ? "" : undefined },
+      }),
+      criarEl("option", {
+        text: "Abertura (07:45 às 17:39)",
+        attrs: { value: "abertura", selected: turnoInicial === "abertura" ? "" : undefined },
+      }),
+      criarEl("option", {
+        text: "Intermediário (09:00 às 18:54)",
+        attrs: { value: "intermedio", selected: turnoInicial === "intermedio" ? "" : undefined },
+      }),
+      criarEl("option", {
+        text: "Fechamento (11:00 às 20:54)",
+        attrs: { value: "fechamento", selected: turnoInicial === "fechamento" ? "" : undefined },
+      }),
+    ],
+  );
+
+  const selectPosto = criarSelectPostosEquipe(
+    "modal-colab-posto",
+    colabEditando ? colabEditando.postoPadrao || "" : "",
     postosCadastrados,
     dadosBloqueados,
   );
 
-  const formMensal = criarEl("form", { className: "formulario" }, [
-    criarEl("div", { className: "grade-tres-colunas" }, [
+  const formId = "form-modal-colaborador";
+  const form = criarEl("form", { className: "formulario", attrs: { id: formId } }, [
+    criarEl("div", { className: "grade-duas-colunas" }, [
       criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Mês", attrs: { for: "eq-mensal-mes" } }),
-        inputMes,
+        criarEl("label", { className: "campo-rotulo", text: "Nome", attrs: { for: "modal-colab-nome" } }),
+        inputNome,
       ]),
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", {
           className: "campo-rotulo",
-          text: "Turno neste mês",
-          attrs: { for: "eq-mensal-turno" },
+          text: "Matrícula (opcional)",
+          attrs: { for: "modal-colab-mat" },
         }),
-        criarSelectEstilizado(selectTurnoMes),
-      ]),
-      criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", {
-          className: "campo-rotulo",
-          text: "Posto neste mês (opcional)",
-          attrs: { for: "eq-mensal-posto" },
-        }),
-        criarSelectEstilizado(selectPostoMes),
+        inputMatricula,
       ]),
     ]),
-    criarEl("div", { className: "acoes-linha" }, [
-      criarEl("button", {
-        className: "btn btn-primario",
-        text: "Salvar definição do mês",
-        attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
-      }),
+    criarEl("div", { className: "grade-duas-colunas" }, [
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", { className: "campo-rotulo", text: "Cargo", attrs: { for: "modal-colab-cargo" } }),
+        criarSelectEstilizado(selectCargo),
+      ]),
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", { className: "campo-rotulo", text: "Grupo", attrs: { for: "modal-colab-grupo" } }),
+        criarSelectEstilizado(selectGrupo),
+      ]),
+    ]),
+    criarEl("div", { className: "grade-duas-colunas" }, [
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Turno padrão",
+          attrs: { for: "modal-colab-turno" },
+        }),
+        criarSelectEstilizado(selectTurno),
+      ]),
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Posto mensal (opcional)",
+          attrs: { for: "modal-colab-posto" },
+        }),
+        criarSelectEstilizado(selectPosto),
+      ]),
     ]),
   ]);
 
-  formMensal.addEventListener("submit", (evento) => {
+  form.addEventListener("submit", (evento) => {
     evento.preventDefault();
     if (dadosBloqueados) return;
-    onSalvarAlocacaoMensal({
-      colaboradorId: colab.id,
-      mesISO: inputMes.value,
-      turno: selectTurnoMes.value,
-      posto: selectPostoMes.value,
-    });
+    const payload = {
+      nome: inputNome.value,
+      matricula: inputMatricula.value,
+      cargo: selectCargo.value,
+      grupoId: selectGrupo.value,
+      turnoPadrao: selectTurno.value,
+      postoPadrao: selectPosto.value,
+    };
+    if (editando) {
+      onAtualizarColaborador({ colaboradorId: colabEditando.id, ...payload });
+    } else {
+      onAdicionarColaborador(payload);
+    }
   });
 
-  const mesesCadastrados = Object.entries(mapaMensal).sort(([a], [b]) => (a < b ? -1 : 1));
-  const blocoMeses =
-    mesesCadastrados.length > 0
-      ? criarEl(
-          "ul",
-          { className: "lista-excecoes" },
-          mesesCadastrados.map(([mesISO, reg]) => {
-            const partes = [];
-            if (reg.turno) partes.push(`Turno: ${ROTULOS_TURNO[reg.turno]}`);
-            if (reg.posto) partes.push(`Posto: ${reg.posto}`);
-
-            const btnRem = criarEl("button", {
-              className: "btn-link-micro perigo",
-              text: "Remover",
-              attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-            });
-            btnRem.addEventListener("click", () => {
-              onRemoverAlocacaoMensal({ colaboradorId: colab.id, mesISO });
-            });
-
-            return criarEl("li", { className: "excecao-item" }, [
-              criarEl("div", { className: "excecao-info" }, [
-                criarEl("strong", { className: "excecao-data", text: formatarMesCurto(mesISO) }),
-                criarEl("span", { className: "ausente-obs", text: partes.join(" · ") }),
-              ]),
-              btnRem,
-            ]);
-          }),
-        )
-      : criarEl("p", {
-          className: "texto-suave",
-          text: "Nenhum mês específico configurado. Este colaborador segue o turno e posto padrão em todos os meses.",
-        });
-
-  container.append(
-    criarEl("section", { className: "painel" }, [
-      criarEl("div", { className: "etapa-cabecalho" }, [
-        btnVoltar,
-        criarEl("span", {
-          className: "pill-grupo",
-          text: grupo ? `Grupo ${grupo.nome}` : colab.grupoId.toUpperCase(),
-        }),
+  const corpoFilhos = [];
+  if (estadoEquipe.erroModal) {
+    corpoFilhos.push(
+      criarEl("div", { className: "feedback-inline erro", attrs: { role: "alert" } }, [
+        criarEl("span", { text: estadoEquipe.erroModal }),
       ]),
-      criarEl("h2", { className: "titulo-secao", text: `Turno e posto mensais de ${colab.nome}` }),
-      criarEl("p", {
-        className: "texto-suave",
-        text: "Ideal para quem alterna de turno ou posto a cada mês. Os ajustes pontuais feitos na aba Dia continuam tendo prioridade.",
-      }),
-      formMensal,
-    ]),
-    criarEl("section", { className: "painel" }, [
-      criarEl("h3", {
-        className: "titulo-subsecao",
-        text: `Meses configurados (${mesesCadastrados.length})`,
-      }),
-      blocoMeses,
-    ]),
+    );
+  }
+  corpoFilhos.push(form);
+
+  // Em modo edição: turno/posto por mês específico (recolhível) e zona de desativar/excluir
+  if (editando) {
+    const mesSel = estadoEquipe.mesMensalSelecionado || dataHojeISO.slice(0, 7);
+    const mapaMensal = colabEditando.alocacaoMensal || {};
+    const regMes = mapaMensal[mesSel] || { turno: "", posto: "" };
+    const mesesLista = Object.entries(mapaMensal).sort(([a], [b]) => (a < b ? -1 : 1));
+
+    const { wrap: seletorMesWrap, input: inputMes } = criarSeletorMesEstilizado({
+      id: "modal-mensal-mes",
+      value: mesSel,
+      disabled: dadosBloqueados,
+      onChange: (novoMes) => {
+        if (novoMes) onAtualizarEstadoEquipe({ mesMensalSelecionado: novoMes });
+      },
+    });
+
+    const selectTurnoMes = criarEl(
+      "select",
+      { attrs: { id: "modal-mensal-turno", disabled: dadosBloqueados ? "" : undefined } },
+      [
+        criarEl("option", {
+          text: "Usar padrão",
+          attrs: { value: "", selected: !regMes.turno ? "" : undefined },
+        }),
+        ...TURNOS_VALIDOS.map((tId) =>
+          criarEl("option", {
+            text: ROTULOS_TURNO[tId],
+            attrs: { value: tId, selected: regMes.turno === tId ? "" : undefined },
+          }),
+        ),
+      ],
+    );
+
+    const selectPostoMes = criarSelectPostosEquipe(
+      "modal-mensal-posto",
+      regMes.posto || "",
+      postosCadastrados,
+      dadosBloqueados,
+    );
+
+    const btnSalvarMes = criarEl("button", {
+      className: "btn btn-secundario btn-compacto",
+      text: "Aplicar neste mês",
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnSalvarMes.addEventListener("click", () => {
+      onSalvarAlocacaoMensal({
+        colaboradorId: colabEditando.id,
+        mesISO: inputMes.value,
+        turno: selectTurnoMes.value,
+        posto: selectPostoMes.value,
+      });
+    });
+
+    const tagsMeses =
+      mesesLista.length > 0
+        ? criarEl(
+            "div",
+            { className: "lista-postos-tags" },
+            mesesLista.map(([mISO, reg]) => {
+              const partes = [formatarMesCurto(mISO)];
+              if (reg.turno) partes.push(ROTULOS_TURNO[reg.turno]);
+              if (reg.posto) partes.push(reg.posto);
+              const btnRem = criarEl("button", {
+                className: "posto-tag-remover",
+                text: "×",
+                attrs: { type: "button", "aria-label": `Remover definição de ${mISO}` },
+              });
+              btnRem.addEventListener("click", () => {
+                onRemoverAlocacaoMensal({ colaboradorId: colabEditando.id, mesISO: mISO });
+              });
+              return criarEl("span", { className: "posto-tag" }, [
+                criarEl("span", { text: partes.join(" · ") }),
+                btnRem,
+              ]);
+            }),
+          )
+        : null;
+
+    corpoFilhos.push(
+      criarEl("details", { className: "acordeao-legal", attrs: { open: mesesLista.length > 0 ? "" : undefined } }, [
+        criarEl("summary", {
+          className: "acordeao-titulo",
+          text: `Definir turno ou posto para um mês específico${mesesLista.length > 0 ? ` (${mesesLista.length})` : ""}`,
+        }),
+        criarEl("div", { className: "formulario bloco-espacado" }, [
+          criarEl("div", { className: "campo-grupo" }, [
+            criarEl("label", { className: "campo-rotulo", text: "Mês", attrs: { for: "modal-mensal-mes" } }),
+            seletorMesWrap,
+          ]),
+          criarEl("div", { className: "grade-duas-colunas" }, [
+            criarEl("div", { className: "campo-grupo" }, [
+              criarEl("label", {
+                className: "campo-rotulo",
+                text: "Turno no mês",
+                attrs: { for: "modal-mensal-turno" },
+              }),
+              criarSelectEstilizado(selectTurnoMes, { compacto: true }),
+            ]),
+            criarEl("div", { className: "campo-grupo" }, [
+              criarEl("label", {
+                className: "campo-rotulo",
+                text: "Posto no mês",
+                attrs: { for: "modal-mensal-posto" },
+              }),
+              criarSelectEstilizado(selectPostoMes, { compacto: true }),
+            ]),
+          ]),
+          criarEl("div", { className: "acoes-linha" }, [btnSalvarMes]),
+          tagsMeses,
+        ]),
+      ]),
+    );
+
+    // Zona de status e exclusão
+    const btnAtivo = criarEl("button", {
+      className: "btn btn-secundario btn-compacto",
+      text: colabEditando.ativo ? "Desativar" : "Reativar",
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnAtivo.addEventListener("click", () => {
+      onAlternarAtivoColaborador({
+        colaboradorId: colabEditando.id,
+        ativo: !colabEditando.ativo,
+      });
+    });
+
+    if (estadoEquipe.confirmandoExclusaoId === colabEditando.id) {
+      const btnConf = criarEl("button", {
+        className: "btn btn-perigo btn-compacto",
+        text: "Confirmar exclusão",
+        attrs: { type: "button" },
+      });
+      btnConf.addEventListener("click", () => {
+        onExcluirColaborador({
+          colaboradorId: colabEditando.id,
+          nome: encurtarNomeColaborador(colabEditando.nome),
+        });
+      });
+      const btnCanc = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Cancelar",
+        attrs: { type: "button" },
+      });
+      btnCanc.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({ confirmandoExclusaoId: null });
+      });
+
+      corpoFilhos.push(
+        criarEl("div", { className: "caixa-confirmacao perigo", attrs: { role: "alert" } }, [
+          criarEl("p", {
+            className: "caixa-confirmacao-texto",
+            text: `Excluir permanentemente ${encurtarNomeColaborador(colabEditando.nome)}? Isso também apaga ausências e ajustes deste colaborador.`,
+          }),
+          criarEl("div", { className: "acoes-linha" }, [btnCanc, btnConf]),
+        ]),
+      );
+    } else {
+      const btnExcluir = criarEl("button", {
+        className: "btn btn-perigo btn-compacto",
+        text: "Excluir",
+        attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+      });
+      btnExcluir.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({ confirmandoExclusaoId: colabEditando.id });
+      });
+
+      corpoFilhos.push(
+        criarEl("div", { className: "modal-zona-perigo" }, [
+          criarEl("span", {
+            className: "campo-ajuda",
+            text: colabEditando.ativo
+              ? "Desativar mantém histórico; excluir remove tudo."
+              : "Colaborador inativo no momento.",
+          }),
+          criarEl("div", { className: "acoes-linha" }, [btnAtivo, btnExcluir]),
+        ]),
+      );
+    }
+  }
+
+  const btnCancelar = criarEl("button", {
+    className: "btn btn-secundario",
+    text: "Cancelar",
+    attrs: { type: "button" },
+  });
+  btnCancelar.addEventListener("click", fecharModal);
+
+  const btnSalvar = criarEl("button", {
+    className: "btn btn-primario",
+    text: editando ? "Salvar alterações" : "Adicionar colaborador",
+    attrs: { type: "submit", form: formId, disabled: dadosBloqueados ? "" : undefined },
+  });
+
+  montarEstruturaModal(
+    modalEl,
+    editando ? `Editar ${encurtarNomeColaborador(colabEditando.nome)}` : "Novo colaborador",
+    corpoFilhos,
+    [btnCancelar, btnSalvar],
+    fecharModal,
   );
 }
 
-function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
+/* =========================================================
+   MODAL 2: REGISTRAR / GERENCIAR AUSÊNCIAS (ATESTADO, FÉRIAS, OUTRAS, TROCA)
+   ========================================================= */
+function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
   const {
     dadosLocais,
     dadosBloqueados,
@@ -321,226 +585,250 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
     onRemoverPeriodoExcecoes,
   } = contexto;
 
-  const excState = estadoEquipe.excecaoForm;
-  const excecoesColab = (dadosLocais.excecoes && dadosLocais.excecoes[colab.id]) || {};
-
-  const btnVoltar = criarEl("button", {
-    className: "btn btn-secundario btn-compacto",
-    text: "← Voltar para a equipe",
-    attrs: { type: "button" },
-  });
-  btnVoltar.addEventListener("click", () => {
-    onAtualizarEstadoEquipe({
-      colaboradorExcecoesId: null,
-      mensagem: null,
-      excecaoForm: {
-        ...excState,
-        conflitoPendente: null,
-        trocaEmEdicao: null,
-      },
-    });
-  });
-
-  const vigenciaAte = obterVigenciaGrupo(grupo);
-
-  container.append(
-    criarEl("section", { className: "painel" }, [
-      criarEl("div", { className: "etapa-cabecalho" }, [
-        btnVoltar,
-        criarEl("span", {
-          className: "pill-grupo",
-          text: grupo ? `Grupo ${grupo.nome}` : colab.grupoId.toUpperCase(),
-        }),
-      ]),
-      criarEl("h2", { className: "titulo-secao", text: `Atestados, férias e ausências de ${colab.nome}` }),
-      criarEl("p", {
-        className: "texto-suave",
-        text: vigenciaAte
-          ? `Cadastre atestados, férias, afastamentos, folgas extras ou trocas pontuais. Escala confirmada até ${formatarDataBR(vigenciaAte)}.`
-          : "Cadastre atestados, férias, afastamentos, folgas extras ou trocas pontuais sem alterar o ciclo do grupo.",
+  const ativosOrdenados = dadosLocais.colaboradores
+    .filter((c) => c.ativo !== false)
+    .sort((a, b) =>
+      encurtarNomeColaborador(a.nome).localeCompare(encurtarNomeColaborador(b.nome), "pt-BR", {
+        sensitivity: "base",
       }),
-    ]),
-  );
+    );
 
-  const modo = excState.modo || "excecao";
-  const btnModoExc = criarEl("button", {
-    className: "cal-alternador-btn",
-    text: "Exceção / Período",
-    attrs: { type: "button", "aria-pressed": modo === "excecao" ? "true" : "false" },
-  });
-  btnModoExc.addEventListener("click", () => {
-    onAtualizarEstadoEquipe({
-      mensagem: null,
-      excecaoForm: {
-        ...excState,
-        modo: "excecao",
-        conflitoPendente: null,
-        trocaEmEdicao: null,
-      },
-    });
-  });
+  const colabAlvo =
+    dadosLocais.colaboradores.find((c) => c.id === estadoEquipe.modalAusenciaColabId) ||
+    ativosOrdenados[0] ||
+    null;
 
-  const btnModoTroca = criarEl("button", {
-    className: "cal-alternador-btn",
-    text: "Troca de folga",
-    attrs: { type: "button", "aria-pressed": modo === "troca" ? "true" : "false" },
-  });
-  btnModoTroca.addEventListener("click", () => {
-    onAtualizarEstadoEquipe({
-      mensagem: null,
-      excecaoForm: {
-        ...excState,
-        modo: "troca",
-        conflitoPendente: null,
-      },
-    });
-  });
+  if (!colabAlvo) {
+    fecharModal();
+    return;
+  }
 
-  const painelForm = criarEl("section", { className: "painel" }, [
-    criarEl(
-      "div",
-      {
-        className: "cal-alternador alternador-dois",
-        attrs: { role: "group", "aria-label": "Modo de registro" },
-      },
-      [btnModoExc, btnModoTroca],
-    ),
-  ]);
+  const grupoAlvo = gruposPorId.get(colabAlvo.grupoId) || null;
+  const exc = estadoEquipe.excecaoForm;
+  const abaAus = exc.aba || "atestado"; // "atestado" | "ferias" | "outras" | "troca"
 
-  if (modo === "excecao") {
-    const selectTipo = criarEl(
+  const corpoFilhos = [];
+
+  if (estadoEquipe.erroModal) {
+    corpoFilhos.push(
+      criarEl("div", { className: "feedback-inline erro", attrs: { role: "alert" } }, [
+        criarEl("span", { text: estadoEquipe.erroModal }),
+      ]),
+    );
+  }
+
+  // Se abriu pelo botão global "+ Registrar ausência", permite escolher o colaborador no topo
+  if (estadoEquipe.modalAusenciaGlobal && ativosOrdenados.length > 1) {
+    const selectColab = criarEl(
       "select",
-      {
-        attrs: { id: "eq-exc-tipo", disabled: dadosBloqueados ? "" : undefined },
-      },
-      OPCOES_TIPO_EXCECAO.map((op) =>
+      { attrs: { id: "modal-aus-colab" } },
+      ativosOrdenados.map((c) =>
         criarEl("option", {
-          text: op.rotulo,
-          attrs: { value: op.valor, selected: excState.tipo === op.valor ? "" : undefined },
+          text: `${encurtarNomeColaborador(c.nome)}${c.matricula ? ` (${c.matricula})` : ""}`,
+          attrs: { value: c.id, selected: c.id === colabAlvo.id ? "" : undefined },
         }),
       ),
     );
-    selectTipo.addEventListener("change", () => {
+    selectColab.addEventListener("change", () => {
       onAtualizarEstadoEquipe({
-        excecaoForm: { ...excState, tipo: selectTipo.value, conflitoPendente: null },
+        modalAusenciaColabId: selectColab.value,
+        erroModal: null,
+        excecaoForm: { ...exc, conflitoPendente: null, trocaEmEdicao: null },
       });
     });
 
-    const inputInicio = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-exc-inicio",
-        type: "date",
-        value: excState.dataInicio || dataHojeISO,
-        required: "",
-        disabled: dadosBloqueados ? "" : undefined,
+    corpoFilhos.push(
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", { className: "campo-rotulo", text: "Colaborador", attrs: { for: "modal-aus-colab" } }),
+        criarSelectEstilizado(selectColab),
+      ]),
+    );
+  }
+
+  // Alternador limpo de 4 opções: Atestado | Férias | Outras | Troca
+  const opcoesAbas = [
+    { id: "atestado", rotulo: "Atestado", periodoPadrao: false, tipo: "atestado" },
+    { id: "ferias", rotulo: "Férias", periodoPadrao: true, tipo: "ferias" },
+    { id: "outras", rotulo: "Outras", periodoPadrao: false, tipo: "folga_banco_horas" },
+    { id: "troca", rotulo: "Troca", periodoPadrao: false, tipo: null },
+  ];
+
+  corpoFilhos.push(
+    criarEl(
+      "div",
+      {
+        className: "cal-alternador",
+        attrs: {
+          role: "group",
+          "aria-label": "Tipo de ausência",
+        },
+      },
+      opcoesAbas.map((op) => {
+        const btn = criarEl("button", {
+          className: "cal-alternador-btn",
+          text: op.rotulo,
+          attrs: { type: "button", "aria-pressed": abaAus === op.id ? "true" : "false" },
+        });
+        btn.addEventListener("click", () => {
+          onAtualizarEstadoEquipe({
+            erroModal: null,
+            excecaoForm: {
+              ...exc,
+              aba: op.id,
+              tipo: op.tipo || exc.tipo,
+              usarPeriodo: op.periodoPadrao,
+              conflitoPendente: null,
+              trocaEmEdicao: null,
+            },
+          });
+        });
+        return btn;
+      }),
+    ),
+  );
+
+  // Ajusta grid de 4 colunas via classe CSS
+  corpoFilhos[corpoFilhos.length - 1].classList.add("alternador-quatro");
+
+  const formId = "form-modal-ausencia";
+  let textoBotaoSalvar = "Salvar registro";
+
+  if (abaAus !== "troca") {
+    const tipoEfetivo =
+      abaAus === "atestado"
+        ? "atestado"
+        : abaAus === "ferias"
+          ? "ferias"
+          : OPCOES_OUTRAS_AUSENCIAS.some((o) => o.valor === exc.tipo)
+            ? exc.tipo
+            : "folga_banco_horas";
+
+    let campoTipoOutras = null;
+    let selectTipoOutras = null;
+    if (abaAus === "outras") {
+      selectTipoOutras = criarEl(
+        "select",
+        { attrs: { id: "modal-aus-tipo-outro", disabled: dadosBloqueados ? "" : undefined } },
+        OPCOES_OUTRAS_AUSENCIAS.map((op) =>
+          criarEl("option", {
+            text: op.rotulo,
+            attrs: { value: op.valor, selected: tipoEfetivo === op.valor ? "" : undefined },
+          }),
+        ),
+      );
+      selectTipoOutras.addEventListener("change", () => {
+        onAtualizarEstadoEquipe({
+          excecaoForm: { ...exc, tipo: selectTipoOutras.value, conflitoPendente: null },
+        });
+      });
+      campoTipoOutras = criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Motivo",
+          attrs: { for: "modal-aus-tipo-outro" },
+        }),
+        criarSelectEstilizado(selectTipoOutras),
+      ]);
+    }
+
+    const dataIniVal = exc.dataInicio || dataHojeISO;
+    const dataFimVal = exc.dataFim || dataIniVal;
+
+    const { wrap: wrapInicio, input: inputInicio } = criarSeletorDataEstilizado({
+      id: "modal-aus-inicio",
+      value: dataIniVal,
+      larguraTotal: true,
+      disabled: dadosBloqueados,
+      onChange: (novaIni) => {
+        const novaFim = !exc.usarPeriodo || dataFimVal < novaIni ? novaIni : dataFimVal;
+        onAtualizarEstadoEquipe({
+          erroModal: null,
+          excecaoForm: { ...exc, dataInicio: novaIni, dataFim: novaFim, conflitoPendente: null },
+        });
       },
     });
-    inputInicio.addEventListener("change", () => {
-      const novaInicio = inputInicio.value || dataHojeISO;
-      const novaFim =
-        !excState.usarPeriodo || (excState.dataFim && excState.dataFim < novaInicio)
-          ? novaInicio
-          : excState.dataFim;
-      onAtualizarEstadoEquipe({
-        excecaoForm: {
-          ...excState,
-          dataInicio: novaInicio,
-          dataFim: novaFim,
-          conflitoPendente: null,
-        },
-      });
+
+    const { wrap: wrapFim, input: inputFim } = criarSeletorDataEstilizado({
+      id: "modal-aus-fim",
+      value: dataFimVal,
+      min: dataIniVal,
+      larguraTotal: true,
+      disabled: dadosBloqueados,
+      onChange: (novaFim) => {
+        onAtualizarEstadoEquipe({
+          erroModal: null,
+          excecaoForm: { ...exc, dataFim: novaFim, conflitoPendente: null },
+        });
+      },
     });
 
     const checkPeriodo = criarEl("input", {
       attrs: {
-        id: "eq-exc-periodo",
+        id: "modal-aus-periodo",
         type: "checkbox",
-        checked: excState.usarPeriodo ? "" : undefined,
+        checked: exc.usarPeriodo ? "" : undefined,
         disabled: dadosBloqueados ? "" : undefined,
       },
     });
     checkPeriodo.addEventListener("change", () => {
       onAtualizarEstadoEquipe({
         excecaoForm: {
-          ...excState,
+          ...exc,
           usarPeriodo: checkPeriodo.checked,
-          dataFim: excState.dataFim || excState.dataInicio || dataHojeISO,
+          dataFim: exc.dataFim || dataIniVal,
           conflitoPendente: null,
         },
-      });
-    });
-
-    const inputFim = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-exc-fim",
-        type: "date",
-        value: excState.dataFim || excState.dataInicio || dataHojeISO,
-        min: excState.dataInicio || dataHojeISO,
-        disabled: dadosBloqueados ? "" : undefined,
-      },
-    });
-    inputFim.addEventListener("change", () => {
-      onAtualizarEstadoEquipe({
-        excecaoForm: { ...excState, dataFim: inputFim.value, conflitoPendente: null },
       });
     });
 
     const inputObs = criarEl("input", {
       className: "campo-input",
       attrs: {
-        id: "eq-exc-obs",
+        id: "modal-aus-obs",
         type: "text",
-        value: excState.obs || "",
+        value: exc.obs || "",
         maxlength: String(MAX_OBS_LENGTH),
-        placeholder: "Opcional (evite informar CID ou diagnósticos médicos)",
+        placeholder: "Opcional (não informe CID ou diagnósticos médicos)",
         disabled: dadosBloqueados ? "" : undefined,
       },
     });
     inputObs.addEventListener("input", () => {
-      excState.obs = inputObs.value;
+      exc.obs = inputObs.value;
     });
 
-    const form = criarEl("form", { className: "formulario" }, [
-      criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Tipo de exceção", attrs: { for: "eq-exc-tipo" } }),
-        criarSelectEstilizado(selectTipo),
-      ]),
-      criarEl("div", { className: "grade-duas-colunas" }, [
+    const form = criarEl("form", { className: "formulario", attrs: { id: formId } }, [
+      campoTipoOutras,
+      criarEl("div", { className: exc.usarPeriodo ? "grade-duas-colunas" : "" }, [
         criarEl("div", { className: "campo-grupo" }, [
           criarEl("label", {
             className: "campo-rotulo",
-            text: excState.usarPeriodo ? "Data inicial" : "Data",
-            attrs: { for: "eq-exc-inicio" },
+            text: exc.usarPeriodo ? "Data inicial" : "Data",
+            attrs: { for: "modal-aus-inicio" },
           }),
-          inputInicio,
+          wrapInicio,
         ]),
-        excState.usarPeriodo
+        exc.usarPeriodo
           ? criarEl("div", { className: "campo-grupo" }, [
-              criarEl("label", { className: "campo-rotulo", text: "Data final", attrs: { for: "eq-exc-fim" } }),
-              inputFim,
+              criarEl("label", {
+                className: "campo-rotulo",
+                text: "Data final",
+                attrs: { for: "modal-aus-fim" },
+              }),
+              wrapFim,
             ])
           : null,
       ]),
       criarEl("label", { className: "check-linha" }, [
         checkPeriodo,
-        criarEl("span", { text: "Registrar período consecutivo (ex.: férias ou afastamento)" }),
+        criarEl("span", { text: "Vários dias seguidos (período)" }),
       ]),
       criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Observação (opcional)", attrs: { for: "eq-exc-obs" } }),
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Observação (opcional)",
+          attrs: { for: "modal-aus-obs" },
+        }),
         inputObs,
-        criarEl("p", {
-          className: "campo-ajuda",
-          text: "Privacidade (LGPD): não informe CID, exames ou diagnósticos médicos.",
-        }),
-      ]),
-      criarEl("div", { className: "acoes-linha" }, [
-        criarEl("button", {
-          className: "btn btn-primario",
-          text: "Salvar registro",
-          attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
-        }),
       ]),
     ]);
 
@@ -548,70 +836,62 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
       evento.preventDefault();
       if (dadosBloqueados) return;
       const inicioISO = inputInicio.value;
-      const fimISO = excState.usarPeriodo ? inputFim.value : inicioISO;
+      const fimISO = exc.usarPeriodo ? inputFim.value : inicioISO;
+      const tipoFinal = selectTipoOutras ? selectTipoOutras.value : tipoEfetivo;
+
       if (!inicioISO || !fimISO) {
-        onAtualizarEstadoEquipe({
-          mensagem: "Informe a data inicial e a data final.",
-          tipoMensagem: "erro",
-        });
+        onAtualizarEstadoEquipe({ erroModal: "Selecione as datas do registro." });
         return;
       }
       if (fimISO < inicioISO) {
         onAtualizarEstadoEquipe({
-          mensagem: "A data final não pode ser anterior à data inicial.",
-          tipoMensagem: "erro",
+          erroModal: "A data final não pode ser anterior à data inicial.",
         });
         return;
       }
 
-      try {
-        const { conflitos } = detectarConflitosPeriodo(dadosLocais, colab.id, inicioISO, fimISO);
-        if (conflitos.length > 0) {
-          onAtualizarEstadoEquipe({
-            mensagem: null,
-            excecaoForm: {
-              ...excState,
-              obs: inputObs.value,
-              conflitoPendente: {
-                inicioISO,
-                fimISO,
-                tipo: selectTipo.value,
-                obs: inputObs.value,
-                conflitos,
-              },
-            },
-          });
-          return;
-        }
-        onSalvarExcecaoPeriodo({
-          colaboradorId: colab.id,
-          inicioISO,
-          fimISO,
-          tipo: selectTipo.value,
-          obs: inputObs.value,
-          confirmarSubstituicao: false,
-        });
-      } catch (erro) {
+      const { conflitos } = detectarConflitosPeriodo(dadosLocais, colabAlvo.id, inicioISO, fimISO);
+      if (conflitos.length > 0) {
         onAtualizarEstadoEquipe({
-          mensagem: erro instanceof Error ? erro.message : "Erro ao validar exceção.",
-          tipoMensagem: "erro",
+          erroModal: null,
+          excecaoForm: {
+            ...exc,
+            obs: inputObs.value,
+            conflitoPendente: {
+              colaboradorId: colabAlvo.id,
+              inicioISO,
+              fimISO,
+              tipo: tipoFinal,
+              obs: inputObs.value,
+              conflitos,
+            },
+          },
         });
+        return;
       }
+
+      onSalvarExcecaoPeriodo({
+        colaboradorId: colabAlvo.id,
+        inicioISO,
+        fimISO,
+        tipo: tipoFinal,
+        obs: inputObs.value,
+        confirmarSubstituicao: false,
+      });
     });
 
-    painelForm.append(form);
+    corpoFilhos.push(form);
 
-    if (excState.conflitoPendente) {
-      const cp = excState.conflitoPendente;
-      const temTroca = cp.conflitos.some((c) => c.parceiroTrocaData);
-      const btnConfirmar = criarEl("button", {
-        className: "btn btn-primario",
+    if (exc.conflitoPendente) {
+      const cp = exc.conflitoPendente;
+      const btnConf = criarEl("button", {
+        className: "btn btn-primario btn-compacto",
         text: "Substituir existentes",
         attrs: { type: "button" },
       });
-      btnConfirmar.addEventListener("click", () => {
+      btnConf.addEventListener("click", () => {
         onSalvarExcecaoPeriodo({
-          colaboradorId: colab.id,
+          colaboradorId: cp.colaboradorId,
           inicioISO: cp.inicioISO,
           fimISO: cp.fimISO,
           tipo: cp.tipo,
@@ -619,142 +899,123 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
           confirmarSubstituicao: true,
         });
       });
-
-      const btnCancelar = criarEl("button", {
-        className: "btn btn-secundario",
+      const btnCanc = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
         text: "Cancelar",
         attrs: { type: "button" },
       });
-      btnCancelar.addEventListener("click", () => {
-        onAtualizarEstadoEquipe({
-          excecaoForm: { ...excState, conflitoPendente: null },
-        });
+      btnCanc.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({ excecaoForm: { ...exc, conflitoPendente: null } });
       });
 
-      painelForm.append(
+      corpoFilhos.push(
         criarEl("div", { className: "caixa-confirmacao", attrs: { role: "alert" } }, [
           criarEl("p", {
             className: "caixa-confirmacao-texto",
-            text: `Já existem ${cp.conflitos.length} registro(s) nesse período.${temTroca ? " Substituir também removerá o outro dia vinculado a uma troca de folga." : ""} Deseja substituir?`,
+            text: `Já existem ${cp.conflitos.length} registro(s) nesse período. Deseja substituir?`,
           }),
-          criarEl("div", { className: "acoes-linha" }, [btnCancelar, btnConfirmar]),
+          criarEl("div", { className: "acoes-linha" }, [btnCanc, btnConf]),
         ]),
       );
     }
+
+    textoBotaoSalvar =
+      abaAus === "atestado"
+        ? "Salvar atestado"
+        : abaAus === "ferias"
+          ? "Salvar férias"
+          : "Salvar ausência";
   } else {
-    const editandoTroca = Boolean(excState.trocaEmEdicao);
-    const inputFolga = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-troca-folga",
-        type: "date",
-        value: excState.trocaDataFolga || dataHojeISO,
-        required: "",
-        disabled: dadosBloqueados ? "" : undefined,
-      },
+    // Modo Troca de folga
+    const editandoTroca = Boolean(exc.trocaEmEdicao);
+    textoBotaoSalvar = editandoTroca ? "Atualizar troca" : "Salvar troca de folga";
+
+    const { wrap: wrapFolga, input: inputFolga } = criarSeletorDataEstilizado({
+      id: "modal-troca-folga",
+      value: exc.trocaDataFolga || dataHojeISO,
+      larguraTotal: true,
+      disabled: dadosBloqueados,
+      onChange: (v) => onAtualizarEstadoEquipe({ erroModal: null, excecaoForm: { ...exc, trocaDataFolga: v } }),
     });
-    const inputTrabalho = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-troca-trabalho",
-        type: "date",
-        value: excState.trocaDataTrabalho || "",
-        required: "",
-        disabled: dadosBloqueados ? "" : undefined,
-      },
+
+    const { wrap: wrapTrabalho, input: inputTrabalho } = criarSeletorDataEstilizado({
+      id: "modal-troca-trab",
+      value: exc.trocaDataTrabalho || "",
+      placeholder: "Selecionar dia",
+      larguraTotal: true,
+      disabled: dadosBloqueados,
+      onChange: (v) =>
+        onAtualizarEstadoEquipe({ erroModal: null, excecaoForm: { ...exc, trocaDataTrabalho: v } }),
     });
+
     const inputTrocaObs = criarEl("input", {
       className: "campo-input",
       attrs: {
-        id: "eq-troca-obs",
+        id: "modal-troca-obs",
         type: "text",
-        value: excState.trocaObs || "",
+        value: exc.trocaObs || "",
         maxlength: String(MAX_OBS_LENGTH),
-        placeholder: "Opcional (ex.: ajuste combinado)",
+        placeholder: "Opcional",
         disabled: dadosBloqueados ? "" : undefined,
       },
     });
+    inputTrocaObs.addEventListener("input", () => {
+      exc.trocaObs = inputTrocaObs.value;
+    });
 
-    const acoesTroca = [
-      criarEl("button", {
-        className: "btn btn-primario",
-        text: editandoTroca ? "Atualizar troca" : "Registrar troca de folga",
-        attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
-      }),
-    ];
-    if (editandoTroca) {
-      const btnCancEdicao = criarEl("button", {
-        className: "btn btn-secundario",
-        text: "Cancelar edição",
-        attrs: { type: "button" },
-      });
-      btnCancEdicao.addEventListener("click", () => {
-        onAtualizarEstadoEquipe({
-          excecaoForm: {
-            ...excState,
-            trocaEmEdicao: null,
-            trocaDataFolga: dataHojeISO,
-            trocaDataTrabalho: "",
-            trocaObs: "",
-          },
-        });
-      });
-      acoesTroca.push(btnCancEdicao);
-    }
-
-    const formTroca = criarEl("form", { className: "formulario" }, [
+    const formTroca = criarEl("form", { className: "formulario", attrs: { id: formId } }, [
       criarEl("p", {
         className: "campo-ajuda",
-        text: "A troca vincula duas datas: um dia de folga que passa a ser trabalhado e um dia de trabalho que passa a ser folga.",
+        text: "Escolha o dia de DSR que será trabalhado e o dia de trabalho que passará a ser folga.",
       }),
       criarEl("div", { className: "grade-duas-colunas" }, [
         criarEl("div", { className: "campo-grupo" }, [
           criarEl("label", {
             className: "campo-rotulo",
-            text: "Folga que vai trabalhar",
-            attrs: { for: "eq-troca-folga" },
+            text: "Dia de folga (vai trabalhar)",
+            attrs: { for: "modal-troca-folga" },
           }),
-          inputFolga,
+          wrapFolga,
         ]),
         criarEl("div", { className: "campo-grupo" }, [
           criarEl("label", {
             className: "campo-rotulo",
-            text: "Trabalho que vai folgar",
-            attrs: { for: "eq-troca-trabalho" },
+            text: "Dia de trabalho (vai folgar)",
+            attrs: { for: "modal-troca-trab" },
           }),
-          inputTrabalho,
+          wrapTrabalho,
         ]),
       ]),
       criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Observação (opcional)", attrs: { for: "eq-troca-obs" } }),
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Observação (opcional)",
+          attrs: { for: "modal-troca-obs" },
+        }),
         inputTrocaObs,
       ]),
-      criarEl("div", { className: "acoes-linha" }, acoesTroca),
     ]);
 
     formTroca.addEventListener("submit", (evento) => {
       evento.preventDefault();
       if (dadosBloqueados) return;
       if (!inputFolga.value || !inputTrabalho.value) {
-        onAtualizarEstadoEquipe({
-          mensagem: "Preencha as duas datas da troca.",
-          tipoMensagem: "erro",
-        });
+        onAtualizarEstadoEquipe({ erroModal: "Selecione as duas datas da troca." });
         return;
       }
       if (editandoTroca) {
         onEditarTroca({
-          colaboradorId: colab.id,
-          grupo,
-          trocaId: excState.trocaEmEdicao,
+          colaboradorId: colabAlvo.id,
+          grupo: grupoAlvo,
+          trocaId: exc.trocaEmEdicao,
           novaDataFolga: inputFolga.value,
           novaDataTrabalho: inputTrabalho.value,
           obs: inputTrocaObs.value,
         });
       } else {
         onCriarTroca({
-          colaboradorId: colab.id,
-          grupo,
+          colaboradorId: colabAlvo.id,
+          grupo: grupoAlvo,
           dataFolga: inputFolga.value,
           dataTrabalho: inputTrabalho.value,
           obs: inputTrocaObs.value,
@@ -762,122 +1023,108 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
       }
     });
 
-    painelForm.append(formTroca);
+    corpoFilhos.push(formTroca);
   }
 
-  container.append(painelForm);
-
-  const ordenadas = listarExcecoesOrdenadas(excecoesColab);
-  const agrupadas = agruparExcecoesPorPeriodo(ordenadas);
-  const atuaisEFuturas = agrupadas.filter((g) => g.dataFim >= dataHojeISO);
+  // Lista de registros existentes deste colaborador logo abaixo
+  const excecoesColab = (dadosLocais.excecoes && dadosLocais.excecoes[colabAlvo.id]) || {};
+  const agrupadas = agruparExcecoesPorPeriodo(listarExcecoesOrdenadas(excecoesColab));
+  const futuras = agrupadas.filter((g) => g.dataFim >= dataHojeISO);
   const passadas = agrupadas.filter((g) => g.dataFim < dataHojeISO).reverse();
 
-  const montarListaRegistros = (itens) =>
+  const montarLista = (itens) =>
     criarEl(
       "ul",
       { className: "lista-excecoes" },
       itens.map((item) => {
         const ehPeriodo = item.datas.length > 1;
-        const tituloData = ehPeriodo
+        const dataTxt = ehPeriodo
           ? `${formatarDataBR(item.dataInicio)} a ${formatarDataBR(item.dataFim)} (${item.datas.length} dias)`
           : formatarDataBR(item.dataInicio);
-
-        const rotuloTipo = item.trocaId
+        const tipoTxt = item.trocaId
           ? item.tipo === "trabalho_extra"
-            ? "Troca de folga (trabalha)"
-            : "Troca de folga (folga)"
+            ? "Troca (trabalha)"
+            : "Troca (folga)"
           : ROTULOS_EXCECAO[item.tipo] || item.tipo;
 
-        const subDetalhes = [];
-        if (item.parceiroData) subDetalhes.push(`Vinculada a ${formatarDataBR(item.parceiroData)}`);
-        if (item.obs) subDetalhes.push(item.obs);
-
-        const acoes = [];
-        if (item.trocaId && item.parceiroData) {
-          const btnEditarTroca = criarEl("button", {
-            className: "btn-link-micro",
-            text: "Editar troca",
-            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-          });
-          btnEditarTroca.addEventListener("click", () => {
-            const dataFolga = item.tipo === "trabalho_extra" ? item.dataInicio : item.parceiroData;
-            const dataTrabalho = item.tipo === "folga_extra" ? item.dataInicio : item.parceiroData;
-            onAtualizarEstadoEquipe({
-              mensagem: null,
-              excecaoForm: {
-                ...excState,
-                modo: "troca",
-                trocaEmEdicao: item.trocaId,
-                trocaDataFolga: dataFolga,
-                trocaDataTrabalho: dataTrabalho,
-                trocaObs: item.obs || "",
-              },
-            });
-          });
-          acoes.push(btnEditarTroca);
-        }
-
-        const btnRemover = criarEl("button", {
+        const btnRem = criarEl("button", {
           className: "btn-link-micro perigo",
-          text: ehPeriodo ? "Remover período" : item.trocaId ? "Remover troca" : "Remover",
+          text: "Remover",
           attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
         });
-        btnRemover.addEventListener("click", () => {
+        btnRem.addEventListener("click", () => {
           if (ehPeriodo) {
-            onRemoverPeriodoExcecoes({ colaboradorId: colab.id, datas: item.datas });
+            onRemoverPeriodoExcecoes({ colaboradorId: colabAlvo.id, datas: item.datas });
           } else {
-            onRemoverExcecao({ colaboradorId: colab.id, dataISO: item.dataInicio });
+            onRemoverExcecao({ colaboradorId: colabAlvo.id, dataISO: item.dataInicio });
           }
         });
-        acoes.push(btnRemover);
 
         return criarEl("li", { className: "excecao-item" }, [
           criarEl("div", { className: "excecao-info" }, [
-            criarEl("strong", { className: "excecao-data", text: tituloData }),
-            criarEl("span", { className: "excecao-tipo", text: rotuloTipo }),
-            subDetalhes.length > 0
-              ? criarEl("span", { className: "ausente-obs", text: subDetalhes.join(" · ") })
-              : null,
+            criarEl("strong", { className: "excecao-data", text: dataTxt }),
+            criarEl("span", { className: "excecao-tipo", text: tipoTxt }),
+            item.obs ? criarEl("span", { className: "ausente-obs", text: item.obs }) : null,
           ]),
-          criarEl("div", { className: "alocacao-acoes-micro" }, acoes),
+          btnRem,
         ]);
       }),
     );
 
-  const filhosCardLista = [
-    criarEl("h2", {
-      className: "titulo-secao",
-      text: `Registros futuros e atuais (${atuaisEFuturas.length})`,
-    }),
-  ];
-
-  if (atuaisEFuturas.length === 0) {
-    filhosCardLista.push(
-      criarEl("p", {
-        className: "texto-suave",
-        text: "Nenhuma exceção futura ou ativa para este colaborador.",
+  if (futuras.length > 0 || passadas.length > 0) {
+    const secaoRegistros = criarEl("div", { className: "modal-secao-divisoria" }, [
+      criarEl("h3", {
+        className: "titulo-subsecao",
+        text: `Registros de ${encurtarNomeColaborador(colabAlvo.nome)} (${futuras.length})`,
       }),
-    );
-  } else {
-    filhosCardLista.push(montarListaRegistros(atuaisEFuturas));
+      futuras.length > 0
+        ? montarLista(futuras)
+        : criarEl("p", { className: "campo-ajuda", text: "Nenhum registro ativo ou futuro." }),
+    ]);
+
+    if (passadas.length > 0) {
+      secaoRegistros.append(
+        criarEl("details", { className: "acordeao-legal" }, [
+          criarEl("summary", {
+            className: "acordeao-titulo",
+            text: `Histórico anterior (${passadas.length})`,
+          }),
+          montarLista(passadas),
+        ]),
+      );
+    }
+
+    corpoFilhos.push(secaoRegistros);
   }
 
-  if (passadas.length > 0) {
-    filhosCardLista.push(
-      criarEl("details", { className: "acordeao-legal" }, [
-        criarEl("summary", {
-          className: "acordeao-titulo",
-          text: `Histórico anterior (${passadas.length})`,
-        }),
-        montarListaRegistros(passadas),
-      ]),
-    );
-  }
+  const btnFechar = criarEl("button", {
+    className: "btn btn-secundario",
+    text: "Fechar",
+    attrs: { type: "button" },
+  });
+  btnFechar.addEventListener("click", fecharModal);
 
-  container.append(criarEl("section", { className: "painel" }, filhosCardLista));
+  const btnSalvar = criarEl("button", {
+    className: "btn btn-primario",
+    text: textoBotaoSalvar,
+    attrs: { type: "submit", form: formId, disabled: dadosBloqueados ? "" : undefined },
+  });
+
+  montarEstruturaModal(
+    modalEl,
+    estadoEquipe.modalAusenciaGlobal
+      ? "Registrar ausência"
+      : `Ausências de ${encurtarNomeColaborador(colabAlvo.nome)}`,
+    corpoFilhos,
+    [btnFechar, btnSalvar],
+    fecharModal,
+  );
 }
 
-function renderPainelImportacao(container, contexto, grupos) {
+/* =========================================================
+   MODAL 3: IMPORTAR PLANILHA (EXCEL / CSV)
+   ========================================================= */
+function renderModalImportacao(modalEl, contexto, grupos, fecharModal) {
   const {
     dadosLocais,
     dadosBloqueados,
@@ -886,19 +1133,15 @@ function renderPainelImportacao(container, contexto, grupos) {
     onImportarListaColaboradores,
   } = contexto;
 
-  const imp = estadoEquipe.importacao || {
-    texto: "",
-    modo: "mesclar",
-    previa: null,
-  };
+  const imp = estadoEquipe.importacao || { texto: "", modo: "mesclar", previa: null };
   const gruposIds = grupos.map((g) => g.id);
 
   const textarea = criarEl("textarea", {
     className: "campo-textarea campo-textarea-mono",
     attrs: {
-      id: "eq-import-texto",
+      id: "modal-import-texto",
       placeholder:
-        "Cole aqui direto do Excel ou CSV (com ou sem cabeçalho).\nExemplo:\nMatrícula\tNome\tCargo\tGrupo\tTurno\n10203\tColaborador Exemplo\tAuxiliar Nível 1\tD1\tAbertura",
+        "Cole as linhas do Excel ou CSV aqui.\nExemplo:\nMatrícula\tNome\tCargo\tGrupo\n10203\tJoão Silva\tPrevenção Nível 1\tD1",
       disabled: dadosBloqueados ? "" : undefined,
     },
   });
@@ -907,49 +1150,39 @@ function renderPainelImportacao(container, contexto, grupos) {
     imp.texto = textarea.value;
   });
 
-  const inputArquivoCSV = criarEl("input", {
+  const inputCSV = criarEl("input", {
     className: "sr-only",
-    attrs: { id: "eq-import-csv", type: "file", accept: ".csv,.tsv,.txt,text/csv,text/plain" },
+    attrs: { id: "modal-import-csv", type: "file", accept: ".csv,.tsv,.txt,text/csv,text/plain" },
   });
-  inputArquivoCSV.addEventListener("change", async () => {
-    const arq = inputArquivoCSV.files && inputArquivoCSV.files[0];
+  inputCSV.addEventListener("change", async () => {
+    const arq = inputCSV.files && inputCSV.files[0];
     if (!arq) return;
     try {
       const conteudo = await arq.text();
-      inputArquivoCSV.value = "";
+      inputCSV.value = "";
       const analise = analisarImportacaoTexto(conteudo, {
         colaboradoresExistentes: dadosLocais.colaboradores,
         gruposValidosIds: gruposIds,
       });
       onAtualizarEstadoEquipe({
-        mensagem: analise.ok ? null : analise.erro,
-        tipoMensagem: "erro",
-        importacao: {
-          ...imp,
-          texto: conteudo,
-          previa: analise.ok ? analise : null,
-        },
+        erroModal: analise.ok ? null : analise.erro,
+        importacao: { ...imp, texto: conteudo, previa: analise.ok ? analise : null },
       });
     } catch {
-      onAtualizarEstadoEquipe({
-        mensagem: "Não foi possível ler o arquivo selecionado.",
-        tipoMensagem: "erro",
-      });
+      onAtualizarEstadoEquipe({ erroModal: "Não foi possível ler o arquivo selecionado." });
     }
   });
 
   const selectModo = criarEl(
     "select",
-    {
-      attrs: { id: "eq-import-modo", disabled: dadosBloqueados ? "" : undefined },
-    },
+    { attrs: { id: "modal-import-modo", disabled: dadosBloqueados ? "" : undefined } },
     [
       criarEl("option", {
-        text: "Mesclar (atualizar existentes e adicionar novos)",
+        text: "Atualizar existentes e adicionar novos",
         attrs: { value: "mesclar", selected: imp.modo === "mesclar" ? "" : undefined },
       }),
       criarEl("option", {
-        text: "Apenas adicionar novos (ignorar já cadastrados)",
+        text: "Apenas adicionar novos",
         attrs: { value: "apenas_novos", selected: imp.modo === "apenas_novos" ? "" : undefined },
       }),
     ],
@@ -961,8 +1194,8 @@ function renderPainelImportacao(container, contexto, grupos) {
   });
 
   const btnAnalisar = criarEl("button", {
-    className: "btn btn-primario",
-    text: "Analisar lista",
+    className: "btn btn-secundario btn-compacto",
+    text: "Visualizar prévia",
     attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
   });
   btnAnalisar.addEventListener("click", () => {
@@ -972,128 +1205,110 @@ function renderPainelImportacao(container, contexto, grupos) {
     });
     if (!analise.ok) {
       onAtualizarEstadoEquipe({
-        mensagem: analise.erro,
-        tipoMensagem: "erro",
+        erroModal: analise.erro,
         importacao: { ...imp, texto: textarea.value, previa: null },
       });
       return;
     }
     onAtualizarEstadoEquipe({
-      mensagem: null,
+      erroModal: null,
       importacao: { ...imp, texto: textarea.value, previa: analise },
     });
   });
 
-  const labelArquivo = criarEl(
+  const labelArq = criarEl(
     "label",
-    { className: "btn btn-secundario", attrs: { for: "eq-import-csv", tabindex: "0" } },
-    [criarEl("span", { text: "Carregar arquivo CSV/TXT" })],
+    { className: "btn btn-secundario btn-compacto", attrs: { for: "modal-import-csv", tabindex: "0" } },
+    [criarEl("span", { text: "Abrir arquivo CSV/TXT" })],
   );
 
-  const btnFechar = criarEl("button", {
-    className: "btn btn-secundario",
-    text: "Fechar",
-    attrs: { type: "button" },
-  });
-  btnFechar.addEventListener("click", () => {
-    onAtualizarEstadoEquipe({
-      importadorAberto: false,
-      mensagem: null,
-    });
-  });
-
-  const filhos = [
-    criarEl("h3", { className: "titulo-subsecao", text: "Importar lista do Excel ou CSV" }),
+  const corpoFilhos = [
+    estadoEquipe.erroModal
+      ? criarEl("div", { className: "feedback-inline erro", attrs: { role: "alert" } }, [
+          criarEl("span", { text: estadoEquipe.erroModal }),
+        ])
+      : null,
     criarEl("p", {
       className: "texto-suave",
-      text: "Copie as células no Excel e cole abaixo (ou carregue um CSV). Os dados ficam salvos apenas no navegador deste aparelho. Depois de importar, use o botão Edição rápida para ajustar grupos, cargos ou excluir quem saiu.",
+      text: "Copie as colunas do Excel e cole abaixo. Os dados ficam salvos apenas neste aparelho e os turnos iniciam como Não selecionado.",
     }),
     textarea,
+    criarEl("div", { className: "acoes-linha" }, [btnAnalisar, labelArq, inputCSV]),
     criarEl("div", { className: "campo-grupo" }, [
-      criarEl("label", { className: "campo-rotulo", text: "Quando encontrar pessoa já cadastrada", attrs: { for: "eq-import-modo" } }),
+      criarEl("label", {
+        className: "campo-rotulo",
+        text: "Se encontrar colaborador já cadastrado",
+        attrs: { for: "modal-import-modo" },
+      }),
       criarSelectEstilizado(selectModo, { compacto: true }),
     ]),
-    criarEl("div", { className: "acoes-linha" }, [
-      btnAnalisar,
-      labelArquivo,
-      inputArquivoCSV,
-      btnFechar,
-    ]),
+  ];
+
+  const rodapeFilhos = [
+    (() => {
+      const b = criarEl("button", { className: "btn btn-secundario", text: "Cancelar", attrs: { type: "button" } });
+      b.addEventListener("click", fecharModal);
+      return b;
+    })(),
   ];
 
   if (imp.previa && imp.previa.ok) {
     const { itens, resumo, avisos } = imp.previa;
-    const btnConfirmar = criarEl("button", {
-      className: "btn btn-primario",
-      text: `Confirmar importação (${resumo.total})`,
-      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-    });
-    btnConfirmar.addEventListener("click", () => {
-      onImportarListaColaboradores({
-        itens,
-        modo: selectModo.value,
-      });
-    });
-
     const tabela = criarEl("div", { className: "tabela-previa-wrap" }, [
       criarEl("table", { className: "tabela-previa" }, [
         criarEl("thead", {}, [
           criarEl("tr", {}, [
-            criarEl("th", { text: "Ação" }),
-            criarEl("th", { text: "Mat." }),
             criarEl("th", { text: "Nome" }),
             criarEl("th", { text: "Cargo" }),
             criarEl("th", { text: "Grupo" }),
-            criarEl("th", { text: "Turno" }),
+            criarEl("th", { text: "Ação" }),
           ]),
         ]),
         criarEl(
           "tbody",
           {},
-          itens.slice(0, 60).map((it) =>
+          itens.slice(0, 40).map((it) =>
             criarEl("tr", {}, [
-              criarEl("td", {
-                text: it.acao === "novo" ? "Novo" : "Atualizar",
-              }),
-              criarEl("td", { text: it.matricula || "-" }),
               criarEl("td", { text: encurtarNomeColaborador(it.nome) }),
               criarEl("td", { text: obterRotuloCargo(it.cargo, { curto: true }) || "-" }),
               criarEl("td", {
-                text: it.grupoPendente
-                  ? `${it.grupoId.toUpperCase()} (ajustar)`
-                  : it.grupoId.toUpperCase(),
+                text: it.grupoPendente ? `${it.grupoId.toUpperCase()}*` : it.grupoId.toUpperCase(),
               }),
-              criarEl("td", {
-                text: it.turnoPadrao ? ROTULOS_TURNO[it.turnoPadrao] : "Não selecionado",
-              }),
+              criarEl("td", { text: it.acao === "novo" ? "Novo" : "Atualizar" }),
             ]),
           ),
         ),
       ]),
     ]);
 
-    filhos.push(
+    corpoFilhos.push(
       criarEl("div", { className: "caixa-confirmacao" }, [
         criarEl("p", {
           className: "caixa-confirmacao-texto",
-          text: `Prévia: ${resumo.total} colaborador(es) (${resumo.novos} novo(s), ${resumo.existentes} já cadastrado(s)).`,
+          text: `${resumo.total} colaborador(es) prontos (${resumo.novos} novo(s), ${resumo.existentes} já cadastrado(s)).`,
         }),
         ...(avisos || []).map((av) => criarEl("p", { className: "campo-ajuda", text: av })),
         tabela,
-        itens.length > 60
-          ? criarEl("p", {
-              className: "campo-ajuda",
-              text: `Mostrando os primeiros 60 de ${itens.length} registros. Todos serão importados.`,
-            })
-          : null,
-        criarEl("div", { className: "acoes-linha" }, [btnConfirmar]),
       ]),
     );
+
+    const btnImportarConf = criarEl("button", {
+      className: "btn btn-primario",
+      text: `Importar (${resumo.total})`,
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnImportarConf.addEventListener("click", () => {
+      onImportarListaColaboradores({ itens, modo: selectModo.value });
+    });
+    rodapeFilhos.push(btnImportarConf);
   }
 
-  container.append(criarEl("section", { className: "painel" }, filhos));
+  montarEstruturaModal(modalEl, "Importar planilha", corpoFilhos, rodapeFilhos, fecharModal);
 }
 
+/* =========================================================
+   TELA PRINCIPAL DE EQUIPE (LIMPA E ESCANEÁVEL)
+   ========================================================= */
 export function renderEquipe(container, contexto) {
   const {
     gruposConfig,
@@ -1101,11 +1316,8 @@ export function renderEquipe(container, contexto) {
     dadosBloqueados,
     dataHojeISO,
     estadoEquipe,
+    modalEl,
     onAtualizarEstadoEquipe,
-    onAdicionarColaborador,
-    onAtualizarColaborador,
-    onAlternarAtivoColaborador,
-    onExcluirColaborador,
   } = contexto;
 
   container.replaceChildren();
@@ -1114,14 +1326,21 @@ export function renderEquipe(container, contexto) {
   const gruposPorId = new Map(grupos.map((g) => [g.id, g]));
   const postosCadastrados = dadosLocais.configuracoes?.postos || [];
 
-  const datalistId = "postos-sugestoes-equipe";
-  container.append(
-    criarEl(
-      "datalist",
-      { attrs: { id: datalistId } },
-      postosCadastrados.map((posto) => criarEl("option", { attrs: { value: posto } })),
-    ),
-  );
+  const ativos = dadosLocais.colaboradores.filter((c) => c.ativo !== false);
+  const inativos = dadosLocais.colaboradores.filter((c) => c.ativo === false);
+
+  const fecharModal = () => {
+    if (modalEl && modalEl.open) modalEl.close();
+    onAtualizarEstadoEquipe({
+      modalAberto: null,
+      modalColaboradorId: null,
+      modalAusenciaColabId: null,
+      modalAusenciaGlobal: false,
+      confirmandoExclusaoId: null,
+      erroModal: null,
+      excecaoForm: { ...estadoEquipe.excecaoForm, conflitoPendente: null, trocaEmEdicao: null },
+    });
+  };
 
   if (dadosBloqueados) {
     container.append(
@@ -1153,696 +1372,93 @@ export function renderEquipe(container, contexto) {
     );
   }
 
-  if (estadoEquipe.colaboradorExcecoesId) {
-    const colabAlvo = dadosLocais.colaboradores.find(
-      (c) => c.id === estadoEquipe.colaboradorExcecoesId,
-    );
-    if (colabAlvo) {
-      renderPainelExcecoesColaborador(
-        container,
-        contexto,
-        colabAlvo,
-        gruposPorId.get(colabAlvo.grupoId) || null,
-      );
-      return;
-    }
-  }
-
-  if (estadoEquipe.colaboradorMensalId) {
-    const colabAlvo = dadosLocais.colaboradores.find(
-      (c) => c.id === estadoEquipe.colaboradorMensalId,
-    );
-    if (colabAlvo) {
-      renderPainelMensalColaborador(
-        container,
-        contexto,
-        colabAlvo,
-        gruposPorId.get(colabAlvo.grupoId) || null,
-        postosCadastrados,
-      );
-      return;
-    }
-  }
-
-  const ativos = dadosLocais.colaboradores.filter((c) => c.ativo !== false);
-  const inativos = dadosLocais.colaboradores.filter((c) => c.ativo === false);
-
-  const abrirAusenciaRapida = (tipoInicial, usarPeriodoInicial) => {
-    const primeiroAtivo = ativos[0] ? ativos[0].id : "";
-    onAtualizarEstadoEquipe({
-      ausenciaRapidaAberta: true,
-      ausenciaRapidaColabId: estadoEquipe.ausenciaRapidaColabId || primeiroAtivo,
-      formularioAberto: false,
-      importadorAberto: false,
-      editandoId: null,
-      mensagem: null,
-      excecaoForm: {
-        ...estadoEquipe.excecaoForm,
-        modo: "excecao",
-        tipo: tipoInicial,
-        dataInicio: dataHojeISO,
-        usarPeriodo: usarPeriodoInicial,
-        dataFim: dataHojeISO,
-        obs: "",
-        conflitoPendente: null,
-      },
-    });
-  };
-
-  // 1. Cabeçalho e ações da equipe
+  // 1. Cabeçalho limpo da Equipe (2 botões claros + link discreto Importar planilha)
   const btnNovo = criarEl("button", {
-    className: estadoEquipe.formularioAberto
-      ? "btn btn-secundario btn-compacto"
-      : "btn btn-primario btn-compacto",
-    text: estadoEquipe.formularioAberto ? "Fechar formulário" : "+ Novo colaborador",
+    className: "btn btn-primario",
+    text: "+ Novo colaborador",
     attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
   });
   btnNovo.addEventListener("click", () => {
-    if (estadoEquipe.formularioAberto) {
-      onAtualizarEstadoEquipe({ formularioAberto: false, editandoId: null, mensagem: null });
-    } else {
-      onAtualizarEstadoEquipe({
-        formularioAberto: true,
-        importadorAberto: false,
-        ausenciaRapidaAberta: false,
-        editandoId: null,
-        formNome: "",
-        formMatricula: "",
-        formCargo: "auxiliar_1",
-        formGrupoId: grupos[0] ? grupos[0].id : "d1",
-        formTurnoPadrao: "",
-        formPostoPadrao: "",
-        mensagem: null,
-      });
-    }
+    onAtualizarEstadoEquipe({
+      modalAberto: "colaborador",
+      modalColaboradorId: null,
+      confirmandoExclusaoId: null,
+      erroModal: null,
+      mensagem: null,
+    });
   });
 
+  const btnRegistrarAusencia =
+    ativos.length > 0
+      ? criarEl("button", {
+          className: "btn btn-secundario",
+          text: "+ Registrar ausência",
+          attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+        })
+      : null;
+  if (btnRegistrarAusencia) {
+    btnRegistrarAusencia.addEventListener("click", () => {
+      onAtualizarEstadoEquipe({
+        modalAberto: "ausencia",
+        modalAusenciaColabId: ativos[0].id,
+        modalAusenciaGlobal: true,
+        erroModal: null,
+        mensagem: null,
+        excecaoForm: {
+          ...estadoEquipe.excecaoForm,
+          aba: "atestado",
+          tipo: "atestado",
+          dataInicio: dataHojeISO,
+          usarPeriodo: false,
+          dataFim: dataHojeISO,
+          obs: "",
+          conflitoPendente: null,
+          trocaEmEdicao: null,
+        },
+      });
+    });
+  }
+
   const btnImportar = criarEl("button", {
-    className: estadoEquipe.importadorAberto
-      ? "btn btn-primario btn-compacto"
-      : "btn btn-secundario btn-compacto",
-    text: "Importar Excel / CSV",
+    className: "btn-texto-sutil",
+    text: "Importar planilha",
     attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
   });
   btnImportar.addEventListener("click", () => {
     onAtualizarEstadoEquipe({
-      importadorAberto: !estadoEquipe.importadorAberto,
-      formularioAberto: false,
-      ausenciaRapidaAberta: false,
-      editandoId: null,
+      modalAberto: "importar",
+      erroModal: null,
       mensagem: null,
     });
   });
-
-  const btnEdicaoRapida =
-    dadosLocais.colaboradores.length > 0
-      ? criarEl("button", {
-          className: estadoEquipe.modoEdicaoRapida
-            ? "btn btn-primario btn-compacto"
-            : "btn btn-secundario btn-compacto",
-          text: estadoEquipe.modoEdicaoRapida ? "Sair da edição rápida" : "Edição rápida",
-          attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-        })
-      : null;
-  if (btnEdicaoRapida) {
-    btnEdicaoRapida.addEventListener("click", () => {
-      onAtualizarEstadoEquipe({
-        modoEdicaoRapida: !estadoEquipe.modoEdicaoRapida,
-        mensagem: null,
-      });
-    });
-  }
-
-  let barraAusenciasRapidas = null;
-  if (ativos.length > 0) {
-    const btnCadAtestado = criarEl("button", {
-      className:
-        estadoEquipe.ausenciaRapidaAberta && estadoEquipe.excecaoForm.tipo === "atestado"
-          ? "btn btn-primario btn-compacto"
-          : "btn btn-secundario btn-compacto",
-      text: "+ Cadastrar atestado",
-      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-    });
-    btnCadAtestado.addEventListener("click", () => abrirAusenciaRapida("atestado", false));
-
-    const btnCadFerias = criarEl("button", {
-      className:
-        estadoEquipe.ausenciaRapidaAberta && estadoEquipe.excecaoForm.tipo === "ferias"
-          ? "btn btn-primario btn-compacto"
-          : "btn btn-secundario btn-compacto",
-      text: "+ Cadastrar férias",
-      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-    });
-    btnCadFerias.addEventListener("click", () => abrirAusenciaRapida("ferias", true));
-
-    const btnCadOutras = criarEl("button", {
-      className:
-        estadoEquipe.ausenciaRapidaAberta &&
-        estadoEquipe.excecaoForm.tipo !== "atestado" &&
-        estadoEquipe.excecaoForm.tipo !== "ferias"
-          ? "btn btn-primario btn-compacto"
-          : "btn btn-secundario btn-compacto",
-      text: "+ Outras ausências",
-      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-    });
-    btnCadOutras.addEventListener("click", () => abrirAusenciaRapida("folga_banco_horas", false));
-
-    barraAusenciasRapidas = criarEl("div", { className: "filtros-barra" }, [
-      criarEl("div", { className: "acoes-linha" }, [
-        btnCadAtestado,
-        btnCadFerias,
-        btnCadOutras,
-      ]),
-    ]);
-  }
 
   container.append(
     criarEl("section", { className: "painel" }, [
       criarEl("div", { className: "secao-cabecalho" }, [
         criarEl("div", {}, [
-          criarEl("h2", { className: "titulo-secao", text: "Equipe de Prevenção de Perdas" }),
+          criarEl("h2", { className: "titulo-secao", text: "Equipe" }),
           criarEl("p", {
             className: "campo-ajuda",
-            text: `${ativos.length} ativo(s)${inativos.length > 0 ? ` · ${inativos.length} inativo(s)` : ""} · Dados salvos somente neste aparelho.`,
+            text: `${ativos.length} ativo(s)${inativos.length > 0 ? ` · ${inativos.length} inativo(s)` : ""}`,
           }),
         ]),
-        criarEl("div", { className: "acoes-linha" }, [btnNovo, btnImportar, btnEdicaoRapida]),
+        criarEl("div", { className: "equipe-topo-acoes" }, [
+          btnImportar,
+          btnRegistrarAusencia,
+          btnNovo,
+        ]),
       ]),
-      barraAusenciasRapidas,
     ]),
   );
 
-  if (estadoEquipe.ausenciaRapidaAberta && ativos.length > 0) {
-    const exc = estadoEquipe.excecaoForm;
-    const ativosOrdenados = [...ativos].sort((a, b) =>
-      a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }),
-    );
-    const colabSelId = ativosOrdenados.some((c) => c.id === estadoEquipe.ausenciaRapidaColabId)
-      ? estadoEquipe.ausenciaRapidaColabId
-      : ativosOrdenados[0].id;
-
-    const selectColab = criarEl(
-      "select",
-      { attrs: { id: "eq-rap-colab", disabled: dadosBloqueados ? "" : undefined } },
-      ativosOrdenados.map((c) =>
-        criarEl("option", {
-          text: `${encurtarNomeColaborador(c.nome)}${c.matricula ? ` (${c.matricula})` : ""}`,
-          attrs: { value: c.id, selected: c.id === colabSelId ? "" : undefined },
-        }),
-      ),
-    );
-    selectColab.addEventListener("change", () => {
-      onAtualizarEstadoEquipe({
-        ausenciaRapidaColabId: selectColab.value,
-        excecaoForm: { ...exc, conflitoPendente: null },
-      });
-    });
-
-    const selectTipoRap = criarEl(
-      "select",
-      { attrs: { id: "eq-rap-tipo", disabled: dadosBloqueados ? "" : undefined } },
-      OPCOES_TIPO_EXCECAO.map((op) =>
-        criarEl("option", {
-          text: op.rotulo,
-          attrs: { value: op.valor, selected: exc.tipo === op.valor ? "" : undefined },
-        }),
-      ),
-    );
-    selectTipoRap.addEventListener("change", () => {
-      onAtualizarEstadoEquipe({
-        excecaoForm: {
-          ...exc,
-          tipo: selectTipoRap.value,
-          usarPeriodo: selectTipoRap.value === "ferias" ? true : exc.usarPeriodo,
-          conflitoPendente: null,
-        },
-      });
-    });
-
-    const inputInicioRap = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-rap-inicio",
-        type: "date",
-        value: exc.dataInicio || dataHojeISO,
-        required: "",
-        disabled: dadosBloqueados ? "" : undefined,
-      },
-    });
-    inputInicioRap.addEventListener("change", () => {
-      const novaInicio = inputInicioRap.value || dataHojeISO;
-      const novaFim = !exc.usarPeriodo || (exc.dataFim && exc.dataFim < novaInicio) ? novaInicio : exc.dataFim;
-      onAtualizarEstadoEquipe({
-        excecaoForm: { ...exc, dataInicio: novaInicio, dataFim: novaFim, conflitoPendente: null },
-      });
-    });
-
-    const checkPeriodoRap = criarEl("input", {
-      attrs: {
-        id: "eq-rap-periodo",
-        type: "checkbox",
-        checked: exc.usarPeriodo ? "" : undefined,
-        disabled: dadosBloqueados ? "" : undefined,
-      },
-    });
-    checkPeriodoRap.addEventListener("change", () => {
-      onAtualizarEstadoEquipe({
-        excecaoForm: {
-          ...exc,
-          usarPeriodo: checkPeriodoRap.checked,
-          dataFim: exc.dataFim || exc.dataInicio || dataHojeISO,
-          conflitoPendente: null,
-        },
-      });
-    });
-
-    const inputFimRap = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-rap-fim",
-        type: "date",
-        value: exc.dataFim || exc.dataInicio || dataHojeISO,
-        min: exc.dataInicio || dataHojeISO,
-        disabled: dadosBloqueados ? "" : undefined,
-      },
-    });
-    inputFimRap.addEventListener("change", () => {
-      onAtualizarEstadoEquipe({
-        excecaoForm: { ...exc, dataFim: inputFimRap.value, conflitoPendente: null },
-      });
-    });
-
-    const inputObsRap = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-rap-obs",
-        type: "text",
-        value: exc.obs || "",
-        maxlength: String(MAX_OBS_LENGTH),
-        placeholder: "Opcional (não informe CID ou diagnósticos médicos)",
-        disabled: dadosBloqueados ? "" : undefined,
-      },
-    });
-    inputObsRap.addEventListener("input", () => {
-      exc.obs = inputObsRap.value;
-    });
-
-    const btnFecharRap = criarEl("button", {
-      className: "btn btn-secundario",
-      text: "Fechar",
-      attrs: { type: "button" },
-    });
-    btnFecharRap.addEventListener("click", () => {
-      onAtualizarEstadoEquipe({
-        ausenciaRapidaAberta: false,
-        excecaoForm: { ...exc, conflitoPendente: null },
-      });
-    });
-
-    const tituloRap =
-      exc.tipo === "atestado"
-        ? "Cadastrar atestado"
-        : exc.tipo === "ferias"
-          ? "Cadastrar férias"
-          : "Cadastrar ausência / exceção";
-
-    const formRap = criarEl("form", { className: "formulario" }, [
-      criarEl("h3", { className: "titulo-subsecao", text: tituloRap }),
-      criarEl("div", { className: "grade-duas-colunas" }, [
-        criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", { className: "campo-rotulo", text: "Colaborador", attrs: { for: "eq-rap-colab" } }),
-          criarSelectEstilizado(selectColab),
-        ]),
-        criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", { className: "campo-rotulo", text: "Tipo", attrs: { for: "eq-rap-tipo" } }),
-          criarSelectEstilizado(selectTipoRap),
-        ]),
-      ]),
-      criarEl("div", { className: "grade-duas-colunas" }, [
-        criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", {
-            className: "campo-rotulo",
-            text: exc.usarPeriodo ? "Data inicial" : "Data",
-            attrs: { for: "eq-rap-inicio" },
-          }),
-          inputInicioRap,
-        ]),
-        exc.usarPeriodo
-          ? criarEl("div", { className: "campo-grupo" }, [
-              criarEl("label", { className: "campo-rotulo", text: "Data final", attrs: { for: "eq-rap-fim" } }),
-              inputFimRap,
-            ])
-          : null,
-      ]),
-      criarEl("label", { className: "check-linha" }, [
-        checkPeriodoRap,
-        criarEl("span", { text: "Vários dias seguidos (período)" }),
-      ]),
-      criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Observação (opcional)", attrs: { for: "eq-rap-obs" } }),
-        inputObsRap,
-        criarEl("p", {
-          className: "campo-ajuda",
-          text: "Privacidade (LGPD): não informe CID, exames ou diagnósticos médicos.",
-        }),
-      ]),
-      criarEl("div", { className: "acoes-linha" }, [
-        criarEl("button", {
-          className: "btn btn-primario",
-          text: "Salvar registro",
-          attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
-        }),
-        btnFecharRap,
-      ]),
-    ]);
-
-    formRap.addEventListener("submit", (evento) => {
-      evento.preventDefault();
-      if (dadosBloqueados) return;
-      const inicioISO = inputInicioRap.value;
-      const fimISO = exc.usarPeriodo ? inputFimRap.value : inicioISO;
-      if (!inicioISO || !fimISO) {
-        onAtualizarEstadoEquipe({ mensagem: "Informe as datas do registro.", tipoMensagem: "erro" });
-        return;
-      }
-      if (fimISO < inicioISO) {
-        onAtualizarEstadoEquipe({
-          mensagem: "A data final não pode ser anterior à data inicial.",
-          tipoMensagem: "erro",
-        });
-        return;
-      }
-      const { conflitos } = detectarConflitosPeriodo(dadosLocais, selectColab.value, inicioISO, fimISO);
-      if (conflitos.length > 0) {
-        onAtualizarEstadoEquipe({
-          mensagem: null,
-          ausenciaRapidaColabId: selectColab.value,
-          excecaoForm: {
-            ...exc,
-            obs: inputObsRap.value,
-            conflitoPendente: {
-              colaboradorId: selectColab.value,
-              inicioISO,
-              fimISO,
-              tipo: selectTipoRap.value,
-              obs: inputObsRap.value,
-              conflitos,
-            },
-          },
-        });
-        return;
-      }
-      contexto.onSalvarExcecaoPeriodo({
-        colaboradorId: selectColab.value,
-        inicioISO,
-        fimISO,
-        tipo: selectTipoRap.value,
-        obs: inputObsRap.value,
-        confirmarSubstituicao: false,
-      });
-    });
-
-    const filhosPainelRap = [formRap];
-    if (exc.conflitoPendente) {
-      const cp = exc.conflitoPendente;
-      const btnConf = criarEl("button", {
-        className: "btn btn-primario btn-compacto",
-        text: "Substituir existentes",
-        attrs: { type: "button" },
-      });
-      btnConf.addEventListener("click", () => {
-        contexto.onSalvarExcecaoPeriodo({
-          colaboradorId: cp.colaboradorId || colabSelId,
-          inicioISO: cp.inicioISO,
-          fimISO: cp.fimISO,
-          tipo: cp.tipo,
-          obs: cp.obs,
-          confirmarSubstituicao: true,
-        });
-      });
-      const btnCanc = criarEl("button", {
-        className: "btn btn-secundario btn-compacto",
-        text: "Cancelar",
-        attrs: { type: "button" },
-      });
-      btnCanc.addEventListener("click", () => {
-        onAtualizarEstadoEquipe({ excecaoForm: { ...exc, conflitoPendente: null } });
-      });
-      filhosPainelRap.push(
-        criarEl("div", { className: "caixa-confirmacao", attrs: { role: "alert" } }, [
-          criarEl("p", {
-            className: "caixa-confirmacao-texto",
-            text: `Já existem ${cp.conflitos.length} registro(s) nesse período para este colaborador. Deseja substituir?`,
-          }),
-          criarEl("div", { className: "acoes-linha" }, [btnCanc, btnConf]),
-        ]),
-      );
-    }
-
-    container.append(criarEl("section", { className: "painel" }, filhosPainelRap));
-  }
-
-  if (estadoEquipe.importadorAberto) {
-    renderPainelImportacao(container, contexto, grupos);
-  }
-
-  // 2. Formulário de cadastro / edição
-  if (estadoEquipe.formularioAberto) {
-    const editando = Boolean(estadoEquipe.editandoId);
-    const inputNome = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-form-nome",
-        type: "text",
-        value: estadoEquipe.formNome || "",
-        maxlength: String(MAX_NOME_LENGTH),
-        placeholder: "Primeiro e segundo nome",
-        required: "",
-        disabled: dadosBloqueados ? "" : undefined,
-      },
-    });
-
-    const inputMatricula = criarEl("input", {
-      className: "campo-input",
-      attrs: {
-        id: "eq-form-matricula",
-        type: "text",
-        inputmode: "numeric",
-        value: estadoEquipe.formMatricula || "",
-        maxlength: String(MAX_MATRICULA_LENGTH),
-        placeholder: "Ex.: 12345 (opcional)",
-        disabled: dadosBloqueados ? "" : undefined,
-      },
-    });
-
-    const selectCargo = criarEl(
-      "select",
-      {
-        attrs: { id: "eq-form-cargo", disabled: dadosBloqueados ? "" : undefined },
-      },
-      [
-        criarEl("option", {
-          text: "Não informado",
-          attrs: { value: "", selected: !(estadoEquipe.formCargo || "") ? "" : undefined },
-        }),
-        ...CARGOS_PP.map((c) =>
-          criarEl("option", {
-            text: c.nome,
-            attrs: {
-              value: c.id,
-              selected: (estadoEquipe.formCargo || "") === c.id ? "" : undefined,
-            },
-          }),
-        ),
-      ],
-    );
-
-    const criarOpcaoGrupo = (g, selecionadoId) => {
-      const ate = obterVigenciaGrupo(g);
-      const rotulo = ate ? `${g.nome} (até ${formatarDataBR(ate)})` : g.nome;
-      return criarEl("option", {
-        text: rotulo,
-        attrs: {
-          value: g.id,
-          selected: selecionadoId === g.id ? "" : undefined,
-        },
-      });
-    };
-
-    const cargoInicialForm = estadoEquipe.formCargo || "";
-    const gruposPermitidosForm = filtrarGruposPorCargo(grupos, cargoInicialForm);
-    const grupoInicialSel = gruposPermitidosForm.some((g) => g.id === estadoEquipe.formGrupoId)
-      ? estadoEquipe.formGrupoId
-      : gruposPermitidosForm[0]?.id || "d1";
-
-    const selectGrupo = criarEl("select", {
-      attrs: { id: "eq-form-grupo", disabled: dadosBloqueados ? "" : undefined },
-    });
-
-    const popularOpcoesGrupo = (cargoSelecionado, grupoPreferido) => {
-      const permitidos = filtrarGruposPorCargo(grupos, cargoSelecionado);
-      const selId = permitidos.some((g) => g.id === grupoPreferido)
-        ? grupoPreferido
-        : permitidos[0]?.id || "d1";
-
-      selectGrupo.replaceChildren();
-      if (!cargoSelecionado) {
-        const opGrupos = grupos.filter((g) => (g.perfil || "operacao") === "operacao");
-        const gestGrupos = grupos.filter((g) => g.perfil === "gestao");
-        selectGrupo.append(
-          criarEl(
-            "optgroup",
-            { attrs: { label: "Operação (Prevenção Nível 1 e 2)" } },
-            opGrupos.map((g) => criarOpcaoGrupo(g, selId)),
-          ),
-          criarEl(
-            "optgroup",
-            { attrs: { label: "Gestão (Encarregado, Supervisor e Gerente)" } },
-            gestGrupos.map((g) => criarOpcaoGrupo(g, selId)),
-          ),
-        );
-      } else {
-        selectGrupo.append(...permitidos.map((g) => criarOpcaoGrupo(g, selId)));
-      }
-      selectGrupo.value = selId;
-    };
-
-    popularOpcoesGrupo(cargoInicialForm, grupoInicialSel);
-    selectCargo.addEventListener("change", () => {
-      popularOpcoesGrupo(selectCargo.value, selectGrupo.value);
-    });
-
-    const selectTurno = criarEl(
-      "select",
-      {
-        attrs: { id: "eq-form-turno", disabled: dadosBloqueados ? "" : undefined },
-      },
-      [
-        criarEl("option", {
-          text: "Não selecionado",
-          attrs: { value: "", selected: !(estadoEquipe.formTurnoPadrao || "") ? "" : undefined },
-        }),
-        ...TURNOS_VALIDOS.map((tId) =>
-          criarEl("option", {
-            text:
-              tId === "abertura"
-                ? "Abertura (07:45 às 17:39)"
-                : tId === "intermedio"
-                  ? "Intermediário (09:00 às 18:54)"
-                  : "Fechamento (11:00 às 20:54)",
-            attrs: {
-              value: tId,
-              selected: (estadoEquipe.formTurnoPadrao || "") === tId ? "" : undefined,
-            },
-          }),
-        ),
-      ],
-    );
-
-    const selectPosto = criarSelectPostosEquipe(
-      "eq-form-posto",
-      estadoEquipe.formPostoPadrao || "",
-      postosCadastrados,
-      dadosBloqueados,
-    );
-
-    const btnCancelarForm = criarEl("button", {
-      className: "btn btn-secundario",
-      text: "Cancelar",
-      attrs: { type: "button" },
-    });
-    btnCancelarForm.addEventListener("click", () => {
-      onAtualizarEstadoEquipe({ formularioAberto: false, editandoId: null, mensagem: null });
-    });
-
-    const formColab = criarEl("form", { className: "formulario" }, [
-      criarEl("h3", {
-        className: "titulo-subsecao",
-        text: editando ? "Editar colaborador" : "Novo colaborador",
-      }),
-      criarEl("div", { className: "grade-duas-colunas" }, [
-        criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", { className: "campo-rotulo", text: "Nome", attrs: { for: "eq-form-nome" } }),
-          inputNome,
-        ]),
-        criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", {
-            className: "campo-rotulo",
-            text: "Matrícula (opcional)",
-            attrs: { for: "eq-form-matricula" },
-          }),
-          inputMatricula,
-        ]),
-      ]),
-      criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Cargo", attrs: { for: "eq-form-cargo" } }),
-        criarSelectEstilizado(selectCargo),
-      ]),
-      criarEl("div", { className: "grade-duas-colunas" }, [
-        criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", { className: "campo-rotulo", text: "Grupo", attrs: { for: "eq-form-grupo" } }),
-          criarSelectEstilizado(selectGrupo),
-        ]),
-        criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", {
-            className: "campo-rotulo",
-            text: "Turno padrão",
-            attrs: { for: "eq-form-turno" },
-          }),
-          criarSelectEstilizado(selectTurno),
-        ]),
-      ]),
-      criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", {
-          className: "campo-rotulo",
-          text: "Posto mensal padrão (opcional)",
-          attrs: { for: "eq-form-posto" },
-        }),
-        criarSelectEstilizado(selectPosto),
-        criarEl("p", {
-          className: "campo-ajuda",
-          text: 'Se o turno ou posto mudar por mês, use o botão "Mês" no colaborador após salvar.',
-        }),
-      ]),
-      criarEl("div", { className: "acoes-linha" }, [
-        criarEl("button", {
-          className: "btn btn-primario",
-          text: editando ? "Salvar alterações" : "Adicionar à equipe",
-          attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
-        }),
-        btnCancelarForm,
-      ]),
-    ]);
-
-    formColab.addEventListener("submit", (evento) => {
-      evento.preventDefault();
-      if (dadosBloqueados) return;
-      const payload = {
-        nome: inputNome.value,
-        matricula: inputMatricula.value,
-        cargo: selectCargo.value,
-        grupoId: selectGrupo.value,
-        turnoPadrao: selectTurno.value,
-        postoPadrao: selectPosto.value,
-      };
-      if (editando) {
-        onAtualizarColaborador({ colaboradorId: estadoEquipe.editandoId, ...payload });
-      } else {
-        onAdicionarColaborador(payload);
-      }
-    });
-
-    container.append(criarEl("section", { className: "painel" }, [formColab]));
-  }
-
-  // 3. Busca e filtros + Lista compacta da equipe
+  // 2. Busca e filtro por grupo
   const inputBusca = criarEl("input", {
     className: "campo-input",
     attrs: {
       id: "eq-busca-nome",
       type: "search",
       value: estadoEquipe.busca || "",
-      placeholder: "Buscar por nome ou matrícula",
+      placeholder: "Buscar colaborador por nome ou matrícula",
       "aria-label": "Buscar colaborador por nome ou matrícula",
     },
   });
@@ -1867,7 +1483,7 @@ export function renderEquipe(container, contexto) {
     ),
   );
 
-  let blocoInativosCheck = null;
+  let checkInativosBloco = null;
   if (inativos.length > 0) {
     const checkInativos = criarEl("input", {
       attrs: {
@@ -1879,16 +1495,15 @@ export function renderEquipe(container, contexto) {
     checkInativos.addEventListener("change", () => {
       onAtualizarEstadoEquipe({ mostrarInativos: checkInativos.checked });
     });
-    blocoInativosCheck = criarEl("label", { className: "check-linha" }, [
+    checkInativosBloco = criarEl("label", { className: "check-linha" }, [
       checkInativos,
       criarEl("span", { text: `Mostrar inativos (${inativos.length})` }),
     ]);
   }
 
   const areaLista = criarEl("div");
-  const mesAtualISO = dataHojeISO.slice(0, 7);
 
-  const renderListaFiltrada = (termoBusca) => {
+  const renderLista = (termoBusca) => {
     const termo = (termoBusca || "").trim().toLowerCase();
     const filtrados = dadosLocais.colaboradores
       .filter((c) => (estadoEquipe.mostrarInativos ? true : c.ativo !== false))
@@ -1902,7 +1517,11 @@ export function renderEquipe(container, contexto) {
       })
       .sort((a, b) => {
         if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;
-        return a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" });
+        return encurtarNomeColaborador(a.nome).localeCompare(
+          encurtarNomeColaborador(b.nome),
+          "pt-BR",
+          { sensitivity: "base" },
+        );
       });
 
     if (filtrados.length === 0) {
@@ -1912,8 +1531,8 @@ export function renderEquipe(container, contexto) {
             className: "texto-suave",
             text:
               dadosLocais.colaboradores.length === 0
-                ? 'Nenhum colaborador cadastrado ainda. Use "+ Novo colaborador" ou "Importar Excel / CSV".'
-                : "Nenhum colaborador encontrado com os filtros atuais.",
+                ? 'Nenhum colaborador cadastrado. Clique em "+ Novo colaborador" ou em "Importar planilha".'
+                : "Nenhum colaborador encontrado com este filtro.",
           }),
         ]),
       );
@@ -1922,201 +1541,57 @@ export function renderEquipe(container, contexto) {
 
     const linhas = filtrados.map((colab) => {
       const grupo = gruposPorId.get(colab.grupoId) || null;
-      const vigenciaAte = obterVigenciaGrupo(grupo);
       const mapaExc = (dadosLocais.excecoes && dadosLocais.excecoes[colab.id]) || {};
       const totalExcFuturas = Object.keys(mapaExc).filter((d) => d >= dataHojeISO).length;
-      const mapaMensal = colab.alocacaoMensal || {};
-      const totalMeses = Object.keys(mapaMensal).length;
-      const mensalAtual = mapaMensal[mesAtualISO];
 
-      const tags = [];
-      if (colab.matricula) {
-        tags.push(criarEl("span", { className: "pill-matricula", text: `Mat. ${colab.matricula}` }));
-      }
-      const cargoCurto = obterRotuloCargo(colab.cargo, { curto: true });
-      if (cargoCurto) {
-        const ehLider = CARGOS_LIDERANCA.has(colab.cargo);
-        tags.push(
-          criarEl("span", {
-            className: ehLider ? "pill-cargo pill-cargo-lider" : "pill-cargo",
-            text: cargoCurto,
-          }),
-        );
-      }
+      const pills = [];
       if (grupo) {
-        tags.push(criarEl("span", { className: "pill-grupo", text: grupo.nome }));
+        pills.push(criarEl("span", { className: "pill-grupo", text: `Grupo ${grupo.nome}` }));
       }
-      if (vigenciaAte) {
-        tags.push(
+      const cargoTxt = obterRotuloCargo(colab.cargo, { curto: true });
+      if (cargoTxt) {
+        pills.push(
           criarEl("span", {
-            className: "pill-parcial",
-            text: `Até ${formatarDataBR(vigenciaAte).slice(0, 5)}`,
-          }),
-        );
-      }
-      if (totalMeses > 0) {
-        tags.push(
-          criarEl("span", {
-            className: "pill-mensal",
-            text: mensalAtual?.turno
-              ? `Mês: ${ROTULOS_TURNO[mensalAtual.turno]}`
-              : `${totalMeses} mês(es)`,
+            className: ehCargoGestao(colab.cargo) ? "pill-cargo pill-cargo-lider" : "pill-cargo",
+            text: cargoTxt,
           }),
         );
       }
       if (!colab.ativo) {
-        tags.push(criarEl("span", { className: "pill-inativo", text: "Inativo" }));
+        pills.push(criarEl("span", { className: "pill-inativo", text: "Inativo" }));
       }
 
-      const detalhes = [
-        `Turno: ${ROTULOS_TURNO[colab.turnoPadrao || ""] || "Não selecionado"}`,
+      const metaPartes = [
+        colab.turnoPadrao ? ROTULOS_TURNO[colab.turnoPadrao] : "Turno não selecionado",
       ];
-      if (colab.postoPadrao) detalhes.push(`Posto: ${colab.postoPadrao}`);
-      if (totalExcFuturas > 0) detalhes.push(`${totalExcFuturas} ausência(s)`);
-
-      let controlesRapidos = null;
-      if (estadoEquipe.modoEdicaoRapida && !dadosBloqueados) {
-        const gruposDoPerfil = filtrarGruposPorCargo(grupos, colab.cargo || "");
-        const selGrupoRapido = criarEl(
-          "select",
-          {
-            attrs: { "aria-label": `Grupo de ${encurtarNomeColaborador(colab.nome)}` },
-          },
-          gruposDoPerfil.map((g) =>
-            criarEl("option", {
-              text: `Grupo ${g.nome}`,
-              attrs: { value: g.id, selected: colab.grupoId === g.id ? "" : undefined },
-            }),
-          ),
-        );
-        selGrupoRapido.addEventListener("change", () => {
-          onAtualizarColaborador({
-            colaboradorId: colab.id,
-            grupoId: selGrupoRapido.value,
-            silencioso: true,
-          });
-        });
-
-        const selCargoRapido = criarEl(
-          "select",
-          {
-            attrs: { "aria-label": `Cargo de ${encurtarNomeColaborador(colab.nome)}` },
-          },
-          [
-            criarEl("option", {
-              text: "Cargo: não inf.",
-              attrs: { value: "", selected: !colab.cargo ? "" : undefined },
-            }),
-            ...CARGOS_PP.map((c) =>
-              criarEl("option", {
-                text: c.curto,
-                attrs: { value: c.id, selected: colab.cargo === c.id ? "" : undefined },
-              }),
-            ),
-          ],
-        );
-        selCargoRapido.addEventListener("change", () => {
-          const novoCargo = selCargoRapido.value;
-          const permitidos = filtrarGruposPorCargo(grupos, novoCargo);
-          const payloadRapido = {
-            colaboradorId: colab.id,
-            cargo: novoCargo,
-            silencioso: true,
-          };
-          if (!permitidos.some((g) => g.id === colab.grupoId) && permitidos[0]) {
-            payloadRapido.grupoId = permitidos[0].id;
-          }
-          onAtualizarColaborador(payloadRapido);
-        });
-
-        const selTurnoRapido = criarEl(
-          "select",
-          {
-            attrs: { "aria-label": `Turno de ${encurtarNomeColaborador(colab.nome)}` },
-          },
-          [
-            criarEl("option", {
-              text: "Turno: não sel.",
-              attrs: { value: "", selected: !(colab.turnoPadrao || "") ? "" : undefined },
-            }),
-            ...TURNOS_VALIDOS.map((tId) =>
-              criarEl("option", {
-                text: ROTULOS_TURNO[tId],
-                attrs: { value: tId, selected: (colab.turnoPadrao || "") === tId ? "" : undefined },
-              }),
-            ),
-          ],
-        );
-        selTurnoRapido.addEventListener("change", () => {
-          onAtualizarColaborador({
-            colaboradorId: colab.id,
-            turnoPadrao: selTurnoRapido.value,
-            silencioso: true,
-          });
-        });
-
-        controlesRapidos = criarEl("div", { className: "edicao-rapida-grade" }, [
-          criarSelectEstilizado(selGrupoRapido, { compacto: true }),
-          criarSelectEstilizado(selCargoRapido, { compacto: true }),
-          criarSelectEstilizado(selTurnoRapido, { compacto: true }),
-        ]);
+      if (colab.postoPadrao) metaPartes.push(colab.postoPadrao);
+      if (totalExcFuturas > 0) {
+        metaPartes.push(`${totalExcFuturas} ausência(s)`);
       }
 
-      const abrirPainelColabAusencia = (tipoInicial, usarPeriodoInicial) => {
+      const btnAusencias = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Ausências",
+        attrs: { type: "button" },
+      });
+      btnAusencias.addEventListener("click", () => {
         onAtualizarEstadoEquipe({
-          colaboradorExcecoesId: colab.id,
-          ausenciaRapidaAberta: false,
+          modalAberto: "ausencia",
+          modalAusenciaColabId: colab.id,
+          modalAusenciaGlobal: false,
+          erroModal: null,
           mensagem: null,
           excecaoForm: {
             ...estadoEquipe.excecaoForm,
-            modo: "excecao",
-            tipo: tipoInicial,
+            aba: "atestado",
+            tipo: "atestado",
             dataInicio: dataHojeISO,
-            usarPeriodo: usarPeriodoInicial,
+            usarPeriodo: false,
             dataFim: dataHojeISO,
             obs: "",
             conflitoPendente: null,
             trocaEmEdicao: null,
-            trocaDataFolga: dataHojeISO,
-            trocaDataTrabalho: "",
-            trocaObs: "",
           },
-        });
-      };
-
-      const btnAtestado = criarEl("button", {
-        className: "btn btn-secundario btn-compacto",
-        text: "Atestado",
-        attrs: { type: "button" },
-      });
-      btnAtestado.addEventListener("click", () => abrirPainelColabAusencia("atestado", false));
-
-      const btnFerias = criarEl("button", {
-        className: "btn btn-secundario btn-compacto",
-        text: "Férias",
-        attrs: { type: "button" },
-      });
-      btnFerias.addEventListener("click", () => abrirPainelColabAusencia("ferias", true));
-
-      const btnOutrasAusencias = criarEl("button", {
-        className: "btn btn-secundario btn-compacto",
-        text: "Outras ausências",
-        attrs: { type: "button" },
-      });
-      btnOutrasAusencias.addEventListener("click", () =>
-        abrirPainelColabAusencia("folga_banco_horas", false),
-      );
-
-      const btnMensal = criarEl("button", {
-        className: "btn btn-secundario btn-compacto",
-        text: "Mês",
-        attrs: { type: "button", title: "Turno e posto por mês" },
-      });
-      btnMensal.addEventListener("click", () => {
-        onAtualizarEstadoEquipe({
-          colaboradorMensalId: colab.id,
-          mesMensalSelecionado: mesAtualISO,
-          mensagem: null,
         });
       });
 
@@ -2127,93 +1602,28 @@ export function renderEquipe(container, contexto) {
       });
       btnEditar.addEventListener("click", () => {
         onAtualizarEstadoEquipe({
-          formularioAberto: true,
-          importadorAberto: false,
-          editandoId: colab.id,
-          formNome: colab.nome,
-          formMatricula: colab.matricula || "",
-          formCargo: colab.cargo || "",
-          formGrupoId: colab.grupoId,
-          formTurnoPadrao: colab.turnoPadrao,
-          formPostoPadrao: colab.postoPadrao || "",
+          modalAberto: "colaborador",
+          modalColaboradorId: colab.id,
+          mesMensalSelecionado: dataHojeISO.slice(0, 7),
+          confirmandoExclusaoId: null,
+          erroModal: null,
           mensagem: null,
         });
       });
-
-      const btnAtivo = criarEl("button", {
-        className: "btn-link-micro",
-        text: colab.ativo ? "Desativar" : "Reativar",
-        attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-      });
-      btnAtivo.addEventListener("click", () => {
-        onAlternarAtivoColaborador({ colaboradorId: colab.id, ativo: !colab.ativo });
-      });
-
-      const btnExcluir = criarEl("button", {
-        className: "btn-link-micro perigo",
-        text: "Excluir",
-        attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-      });
-      btnExcluir.addEventListener("click", () => {
-        onAtualizarEstadoEquipe({
-          confirmandoExclusaoId: colab.id,
-          mensagem: null,
-        });
-      });
-
-      let caixaExclusao = null;
-      if (estadoEquipe.confirmandoExclusaoId === colab.id) {
-        const btnConfExc = criarEl("button", {
-          className: "btn btn-perigo btn-compacto",
-          text: "Sim, excluir permanentemente",
-          attrs: { type: "button" },
-        });
-        btnConfExc.addEventListener("click", () => {
-          onExcluirColaborador({ colaboradorId: colab.id, nome: colab.nome });
-        });
-
-        const btnCancExc = criarEl("button", {
-          className: "btn btn-secundario btn-compacto",
-          text: "Cancelar",
-          attrs: { type: "button" },
-        });
-        btnCancExc.addEventListener("click", () => {
-          onAtualizarEstadoEquipe({ confirmandoExclusaoId: null });
-        });
-
-        caixaExclusao = criarEl("div", { className: "caixa-confirmacao perigo", attrs: { role: "alert" } }, [
-          criarEl("p", {
-            className: "caixa-confirmacao-texto",
-            text: `Excluir permanentemente ${colab.nome}? Isso remove o colaborador e também suas exceções e ajustes diários. Se quiser manter o histórico, use Desativar.`,
-          }),
-          criarEl("div", { className: "acoes-linha" }, [btnCancExc, btnConfExc]),
-        ]);
-      }
 
       return criarEl(
         "li",
-        { className: colab.ativo ? "colab-linha" : "colab-linha inativo" },
+        { className: colab.ativo ? "equipe-linha-limpa" : "equipe-linha-limpa inativo" },
         [
-          criarEl("div", { className: "colab-topo" }, [
-            criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-              criarEl("strong", {
-                className: "alocacao-nome",
-                text: encurtarNomeColaborador(colab.nome),
-              }),
-              criarEl("div", { className: "alocacao-identidade" }, tags),
-              criarEl("p", { className: "colab-meta", text: detalhes.join(" · ") }),
-            ]),
-            criarEl("div", { className: "alocacao-acoes-micro" }, [btnAtivo, btnExcluir]),
+          criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+            criarEl("strong", {
+              className: "alocacao-nome",
+              text: encurtarNomeColaborador(colab.nome),
+            }),
+            criarEl("div", { className: "alocacao-identidade" }, pills),
+            criarEl("p", { className: "colab-meta", text: metaPartes.join(" · ") }),
           ]),
-          controlesRapidos,
-          criarEl("div", { className: "acoes-linha" }, [
-            btnAtestado,
-            btnFerias,
-            btnOutrasAusencias,
-            btnMensal,
-            btnEditar,
-          ]),
-          caixaExclusao,
+          criarEl("div", { className: "equipe-linha-acoes" }, [btnAusencias, btnEditar]),
         ],
       );
     });
@@ -2227,19 +1637,32 @@ export function renderEquipe(container, contexto) {
 
   inputBusca.addEventListener("input", () => {
     estadoEquipe.busca = inputBusca.value;
-    renderListaFiltrada(inputBusca.value);
+    renderLista(inputBusca.value);
   });
 
   if (dadosLocais.colaboradores.length > 0) {
     container.append(
-      criarEl("section", { className: "painel" }, [
+      criarEl("section", { className: "painel equipe-busca-barra" }, [
         inputBusca,
         chipsGrupo,
-        blocoInativosCheck,
+        checkInativosBloco,
       ]),
     );
   }
 
-  renderListaFiltrada(estadoEquipe.busca || "");
+  renderLista(estadoEquipe.busca || "");
   container.append(areaLista);
+
+  // Sincroniza o modal corporativo conforme estadoEquipe.modalAberto
+  if (modalEl) {
+    if (estadoEquipe.modalAberto === "colaborador") {
+      renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fecharModal);
+    } else if (estadoEquipe.modalAberto === "ausencia") {
+      renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal);
+    } else if (estadoEquipe.modalAberto === "importar") {
+      renderModalImportacao(modalEl, contexto, grupos, fecharModal);
+    } else if (modalEl.open) {
+      modalEl.close();
+    }
+  }
 }

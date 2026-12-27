@@ -846,19 +846,51 @@ textarea {
   cursor: pointer;
 }
 
+.data-pilula-wrap.bloco {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  justify-content: flex-start;
+}
+
+.data-pilula-wrap.bloco .data-pilula-seta {
+  margin-left: auto;
+}
+
+.data-pilula-wrap.desabilitado {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.data-pilula-texto.vazio {
+  color: var(--texto-fraco);
+  font-weight: 500;
+}
+
 /* Inputs gerais estilizados */
 .campo-input,
 .campo-textarea {
   width: 100%;
-  min-height: 38px;
-  padding: 7px 11px;
+  min-height: 40px;
+  padding: 8px 12px;
   border-radius: var(--raio-md);
   background: var(--surface);
   border: 1px solid var(--hairline-strong);
   color: var(--texto);
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   box-shadow: var(--sombra-sm);
   transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.campo-input::placeholder,
+.campo-textarea::placeholder {
+  color: var(--texto-fraco);
+}
+
+.campo-select-custom {
+  min-height: 40px;
+  padding: 8px 36px 8px 12px;
+  font-size: 0.86rem;
 }
 
 .campo-input:hover:not(:disabled),
@@ -1647,6 +1679,11 @@ textarea {
   width: 100%;
 }
 
+.alternador-quatro {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+}
+
 .cal-alternador-btn {
   background: transparent;
   border: none;
@@ -1920,6 +1957,163 @@ textarea {
 :root[data-tema="escuro"] .tema-icone-lua {
   opacity: 1;
   transform: scale(1) rotate(0deg);
+}
+
+/* =========================================================
+   MODAL CORPORATIVO LIMPO (COLABORADOR, AUSÊNCIA, IMPORTAÇÃO)
+   ========================================================= */
+.modal-corporativo {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  margin: auto;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--texto);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+}
+
+.modal-corporativo::backdrop {
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(3px);
+}
+
+.modal-corporativo[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface);
+}
+
+.modal-titulo {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.modal-btn-fechar {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--raio-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--texto-secundario);
+  font-size: 1.25rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.modal-btn-fechar:hover {
+  background: var(--surface-2);
+  color: var(--texto);
+}
+
+.modal-corpo {
+  padding: 18px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal-rodape {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--hairline);
+  background: var(--bg);
+}
+
+.modal-secao-divisoria {
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-zona-perigo {
+  padding: 12px 14px;
+  border-radius: var(--raio-md);
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.equipe-topo-acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.equipe-linha-limpa {
+  padding: 12px 4px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.equipe-linha-limpa:first-child {
+  border-top: none;
+}
+
+.equipe-linha-limpa.inativo {
+  opacity: 0.6;
+}
+
+.equipe-linha-acoes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.equipe-busca-barra {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn-texto-sutil {
+  background: none;
+  border: none;
+  padding: 6px 8px;
+  font-size: 0.81rem;
+  font-weight: 600;
+  color: var(--texto-secundario);
+  cursor: pointer;
+  border-radius: var(--raio-md);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.btn-texto-sutil:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--texto);
 }
 
 /* =========================================================

@@ -85,15 +85,15 @@ test("separa Disponíveis, Ausentes (com motivos) e filtra por turno e categoria
   assert.equal(c1Item.alocadoManual, true);
   assert.equal(colaboradores[0].turnoPadrao, "abertura"); // turno padrão intacto
 
-  // Indisponíveis: c2 (Folga de banco de horas), c3 (Folga da escala), c4 (Troca de folga), c5 (Folga da escala)
+  // Indisponíveis: c2 (Folga de banco de horas), c3 (DSR), c4 (Troca de folga), c5 (DSR)
   assert.equal(dia.resumo.totalIndisponiveis, 4);
   const motivosPorId = Object.fromEntries(
     dia.indisponiveis.map((x) => [x.colaborador.id, x.motivoAusencia]),
   );
   assert.equal(motivosPorId.c2, "Folga de banco de horas");
-  assert.equal(motivosPorId.c3, "Folga da escala");
+  assert.equal(motivosPorId.c3, "DSR");
   assert.equal(motivosPorId.c4, "Troca de folga");
-  assert.equal(motivosPorId.c5, "Folga da escala");
+  assert.equal(motivosPorId.c5, "DSR");
 
   // Filtros
   const soFem = filtrarDisponibilidadeDia(dia, { turno: "todos", categoria: "Feminino" });
@@ -209,18 +209,18 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
 
   const texto = gerarTextoWhatsApp(diaDomingo);
   assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
-  assert.match(texto, /\*Abertura \(08:45 às 18:19\)\*/);
+  assert.match(texto, /\*Abertura \(07:45 às 17:39\)\*/);
   assert.match(texto, /Pessoa Um \(Portaria\)/);
   assert.match(texto, /\*Ausentes \/ Folgas \(3\):\*/);
-  assert.match(texto, /Pessoa Dois: Folga da escala/);
+  assert.match(texto, /Pessoa Dois: DSR/);
   assert.match(texto, /Pessoa Quatro: Atestado/);
   assert.match(texto, /Pessoa Três: Férias/);
 
   assert.equal(obterTextoHorarioTurno("abertura", false), "07:45 às 17:39");
-  assert.equal(obterTextoHorarioTurno("abertura", true), "08:45 às 18:19");
+  assert.equal(obterTextoHorarioTurno("abertura", true), "07:45 às 17:39");
   assert.equal(obterTextoHorarioTurno("intermedio", false), "09:00 às 18:54");
   assert.equal(obterTextoHorarioTurno("fechamento", false), "11:00 às 20:54");
-  assert.equal(obterTextoHorarioTurno("fechamento", true), "dom/fer a confirmar");
+  assert.equal(obterTextoHorarioTurno("fechamento", true), "11:00 às 20:54");
 });
 
 test("colaboradores sem turno padrão definido são contabilizados em semTurno", async () => {

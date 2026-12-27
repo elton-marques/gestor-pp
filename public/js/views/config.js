@@ -17,6 +17,15 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.6.0",
+    data: "27/12/2026",
+    itens: [
+      "Horário de Abertura corrigido para 07:45 às 17:39 em todos os dias e folga da escala exibida como DSR.",
+      "Aba Equipe redesenhada com foco em simplicidade para gestores: linhas limpas com apenas Ausências e Editar, e modais centralizados para cadastrar colaborador, registrar ausências (Atestado, Férias, Outras e Troca) e importar planilha.",
+      "Todos os campos de data, mês e seleção padronizados com componentes estilizados próprios.",
+    ],
+  },
+  {
     versao: "1.5.0",
     data: "27/12/2026",
     itens: [
