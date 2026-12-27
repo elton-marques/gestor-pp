@@ -3,6 +3,7 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
+- Corrigido erro `postoGestao is not defined` na inicialização da aba Escala do Dia (`v1.11.0-r2`).
 
 ## [1.11.0] - 2026-12-27
 - Posto Gestão promovido ao 1º lugar da Escala do Dia (antes de CFTV), obrigatório na Abertura e no Fechamento e restrito apenas a cargos de liderança (Encarregado, Supervisor e Gerente).
