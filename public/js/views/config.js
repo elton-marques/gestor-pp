@@ -18,6 +18,15 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.3.0",
+    data: "27/12/2026",
+    itens: [
+      "Reforço em qualquer posto: postos ocupados agora exibem o botão + Reforço para alocar duas ou mais pessoas no mesmo posto quando houver equipe sobrando.",
+      "Intervalo atípico flexível por colaborador no dia: defina horário de saída e retorno personalizado ao alocar ou diretamente em quem já está no posto (com sugestão automática de retorno em 1h30 de seg a sáb e 1h10 em dom/fer).",
+      "Intervalos atípicos aparecem destacados na linha do posto na Escala do Dia e substituem automaticamente o intervalo padrão no texto copiado para WhatsApp.",
+    ],
+  },
+  {
     versao: "2.2.0",
     data: "27/12/2026",
     itens: [

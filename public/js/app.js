@@ -57,7 +57,7 @@ import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
 import { criarEl, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.2.0";
+const VERSAO_APP = "2.3.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -814,6 +814,7 @@ function renderizarAbaAtiva() {
               posto: item.posto,
               obs: item.obs || "",
               horario: item.horario || "",
+              intervalo: item.intervalo || "",
               bloqueado: estado.dadosBloqueados,
             });
           }

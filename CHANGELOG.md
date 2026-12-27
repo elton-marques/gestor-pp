@@ -4,6 +4,11 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [2.3.0] - 2026-12-27
+- Destaque explícito para **reforço em qualquer posto** (`+ Reforço` na linha do posto ocupado), permitindo alocar 2 ou mais colaboradores no mesmo posto livremente quando houver equipe sobrando.
+- Adicionado suporte a **horário de intervalo atípico** por colaborador no dia (`Saída` e `Retorno` em `HH:MM`, com sugestão automática de `+1h30` de segunda a sábado e `+1h10` em domingos/feriados), editável tanto ao alocar quanto diretamente em colaboradores já alocados no posto.
+- Intervalos atípicos são exibidos em destaque na Escala do Dia e substituem o intervalo padrão automaticamente no texto exportado para WhatsApp.
+
 ## [2.2.0] - 2026-12-27
 - Postos `P6` e `P8` passaram a ser obrigatórios (essenciais) na Abertura e no Fechamento em dias de semana e sábados, permanecendo opcionais aos domingos e feriados.
 - Implementados os horários específicos de domingos e feriados (funcionamento da loja `09:00 às 19:00`, intervalo de `1h10`):

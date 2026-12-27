@@ -94,6 +94,59 @@ function obterHorarioPadraoDomFer(turnoId) {
   return "";
 }
 
+export function normalizarHoraHHMM(valor) {
+  const bruto = String(valor || "").trim();
+  if (!bruto) return "";
+  let hh = 0;
+  let mm = 0;
+  const matchColon = bruto.match(/^(\d{1,2}):(\d{2})$/);
+  const matchDigitos = bruto.match(/^(\d{2})(\d{2})$/);
+  if (matchColon) {
+    hh = Number(matchColon[1]);
+    mm = Number(matchColon[2]);
+  } else if (matchDigitos) {
+    hh = Number(matchDigitos[1]);
+    mm = Number(matchDigitos[2]);
+  } else {
+    return null;
+  }
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null;
+  }
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+
+export function somarMinutosHHMM(hhmm, minutos) {
+  const norm = normalizarHoraHHMM(hhmm);
+  if (!norm) return "";
+  const [h, m] = norm.split(":").map(Number);
+  const total = (h * 60 + m + minutos + 1440) % 1440;
+  const nh = Math.floor(total / 60);
+  const nm = total % 60;
+  return `${String(nh).padStart(2, "0")}:${String(nm).padStart(2, "0")}`;
+}
+
+function separarIntervaloTexto(texto) {
+  const m = String(texto || "").match(/(\d{1,2}:\d{2})\s*(?:às|as|a|-)\s*(\d{1,2}:\d{2})/i);
+  if (!m) return { inicio: "", fim: "" };
+  return {
+    inicio: normalizarHoraHHMM(m[1]) || "",
+    fim: normalizarHoraHHMM(m[2]) || "",
+  };
+}
+
+function montarTextoIntervaloAtipico(inicioBruto, fimBruto, duracaoPadraoMin) {
+  const ini = normalizarHoraHHMM(inicioBruto);
+  const fim = normalizarHoraHHMM(fimBruto);
+  if (!ini && !fim) return "";
+  if (ini && fim) return `${ini} às ${fim}`;
+  if (ini && !fimBruto.trim()) {
+    const fimAuto = somarMinutosHHMM(ini, duracaoPadraoMin);
+    return fimAuto ? `${ini} às ${fimAuto}` : "";
+  }
+  return null;
+}
+
 /**
  * Monta metadados limpos em texto único (ex.: "Nível 2 · I1") evitando excesso de badges.
  */
@@ -264,6 +317,10 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
   const mostrarExcecao = Boolean(mp.mostrarExcecao);
   const marcarTreinamento = mp.marcarTreinamento !== false;
   const obsDigitada = typeof mp.obs === "string" ? mp.obs : "";
+  const duracaoIntervaloMin = ehDiaEspecial ? 70 : 90;
+  const intInicioDigitado = typeof mp.intervaloInicio === "string" ? mp.intervaloInicio : "";
+  const intFimDigitado = typeof mp.intervaloFim === "string" ? mp.intervaloFim : "";
+  const editandoIntervaloId = mp.editandoIntervaloId || null;
   const opcoesHorarioDomFer = ehDiaEspecial ? obterOpcoesHorarioDomFer(turnoId) : [];
   const horarioSelecionado = ehDiaEspecial
     ? opcoesHorarioDomFer.some((op) => op.id === mp.horario)
@@ -308,13 +365,29 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       criarEl("div", { className: "modal-secao-ocupantes" }, [
         criarEl("h3", {
           className: "titulo-subsecao",
-          text: `Neste posto agora (${ocupantesAtuais.length})`,
+          text: `Neste posto agora (${ocupantesAtuais.length}) · você pode adicionar reforço abaixo`,
         }),
         criarEl(
           "ul",
           { className: "modal-lista-selecao" },
           ocupantesAtuais.map((item) => {
             const colab = item.colaborador;
+            const editandoInt = editandoIntervaloId === colab.id;
+            const btnIntervalo = criarEl("button", {
+              className: "btn-link-micro",
+              text: item.intervaloDia ? "Editar int." : "Intervalo",
+              attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+            });
+            btnIntervalo.addEventListener("click", () => {
+              onAtualizarEstadoDia({
+                modalPosto: {
+                  ...mp,
+                  editandoIntervaloId: editandoInt ? null : colab.id,
+                  erroIntervalo: null,
+                },
+              });
+            });
+
             const btnRemover = criarEl("button", {
               className: "btn-link-micro perigo",
               text: "Remover",
@@ -332,7 +405,10 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
               ehDiaEspecial && opcoesHorarioDomFer.length > 1
                 ? criarEl(
                     "div",
-                    { className: "horario-domfer-pills", attrs: { role: "group", "aria-label": "Horário do colaborador" } },
+                    {
+                      className: "horario-domfer-pills",
+                      attrs: { role: "group", "aria-label": "Horário do colaborador" },
+                    },
                     opcoesHorarioDomFer.map((op) => {
                       const ativo = item.horarioDia === op.id;
                       const bHor = criarEl("button", {
@@ -353,6 +429,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                           posto: postoAlvo,
                           obs: item.obsDia || "",
                           horario: op.id,
+                          intervalo: item.intervaloDia || "",
                         });
                       });
                       return bHor;
@@ -360,22 +437,142 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                   )
                 : null;
 
-            return criarEl("li", { className: "excecao-item" }, [
-              criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-                criarEl("strong", {
-                  className: "alocacao-nome",
-                  text: encurtarNomeColaborador(colab.nome),
-                }),
-                criarMetaPessoaLimpa(colab, item),
-                hAtualObj
-                  ? criarEl("span", { className: "tag-horario-dia", text: hAtualObj.rotuloCompleto })
+            let editorIntervaloEl = null;
+            if (editandoInt) {
+              const partesInt = separarIntervaloTexto(item.intervaloDia);
+              const inIni = criarEl("input", {
+                className: "campo-input campo-compacto",
+                attrs: {
+                  type: "text",
+                  inputmode: "numeric",
+                  maxlength: "5",
+                  value: partesInt.inicio,
+                  placeholder: ehDiaEspecial ? "12:30" : "12:00",
+                  "aria-label": "Início do intervalo atípico",
+                },
+              });
+              const inFim = criarEl("input", {
+                className: "campo-input campo-compacto",
+                attrs: {
+                  type: "text",
+                  inputmode: "numeric",
+                  maxlength: "5",
+                  value: partesInt.fim,
+                  placeholder: ehDiaEspecial ? "13:40" : "13:30",
+                  "aria-label": "Retorno do intervalo atípico",
+                },
+              });
+              inIni.addEventListener("input", () => {
+                const norm = normalizarHoraHHMM(inIni.value);
+                if (norm && !inFim.value.trim()) {
+                  inFim.value = somarMinutosHHMM(norm, duracaoIntervaloMin);
+                }
+              });
+
+              const btnSalvarInt = criarEl("button", {
+                className: "btn btn-primario btn-compacto",
+                text: "Salvar",
+                attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+              });
+              btnSalvarInt.addEventListener("click", () => {
+                const montado = montarTextoIntervaloAtipico(
+                  inIni.value,
+                  inFim.value,
+                  duracaoIntervaloMin,
+                );
+                if (montado === null) {
+                  onAtualizarEstadoDia({
+                    modalPosto: {
+                      ...mp,
+                      erroIntervalo: "Informe horários válidos no formato HH:MM (ex.: 12:00 e 13:30).",
+                    },
+                  });
+                  return;
+                }
+                onAtualizarEstadoDia({
+                  modalPosto: { ...mp, editandoIntervaloId: null, erroIntervalo: null },
+                });
+                onSalvarAlocacao({
+                  dataISO,
+                  colaboradorId: colab.id,
+                  turno: turnoId,
+                  posto: postoAlvo,
+                  obs: item.obsDia || "",
+                  horario: item.horarioDia || "",
+                  intervalo: montado,
+                });
+              });
+
+              const btnPadraoInt = item.intervaloDia
+                ? criarEl("button", {
+                    className: "btn btn-secundario btn-compacto",
+                    text: "Usar padrão",
+                    attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+                  })
+                : null;
+              if (btnPadraoInt) {
+                btnPadraoInt.addEventListener("click", () => {
+                  onAtualizarEstadoDia({
+                    modalPosto: { ...mp, editandoIntervaloId: null, erroIntervalo: null },
+                  });
+                  onSalvarAlocacao({
+                    dataISO,
+                    colaboradorId: colab.id,
+                    turno: turnoId,
+                    posto: postoAlvo,
+                    obs: item.obsDia || "",
+                    horario: item.horarioDia || "",
+                    intervalo: "",
+                  });
+                });
+              }
+
+              editorIntervaloEl = criarEl("div", { className: "ocupante-intervalo-editor" }, [
+                criarEl("div", { className: "intervalo-atipico-grade" }, [
+                  criarEl("div", { className: "campo-grupo" }, [
+                    criarEl("span", { className: "campo-ajuda", text: "Saída (HH:MM)" }),
+                    inIni,
+                  ]),
+                  criarEl("div", { className: "campo-grupo" }, [
+                    criarEl("span", { className: "campo-ajuda", text: "Retorno (HH:MM)" }),
+                    inFim,
+                  ]),
+                ]),
+                mp.erroIntervalo
+                  ? criarEl("span", { className: "ausente-obs", text: mp.erroIntervalo })
                   : null,
-                seletorHorarioOcupante,
-                item.obsDia
-                  ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
-                  : null,
+                criarEl("div", { className: "acoes-linha" }, [btnSalvarInt, btnPadraoInt]),
+              ]);
+            }
+
+            return criarEl("li", { className: "excecao-item ocupante-modal-item" }, [
+              criarEl("div", { className: "ocupante-modal-topo" }, [
+                criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+                  criarEl("strong", {
+                    className: "alocacao-nome",
+                    text: encurtarNomeColaborador(colab.nome),
+                  }),
+                  criarMetaPessoaLimpa(colab, item),
+                  hAtualObj
+                    ? criarEl("span", {
+                        className: "tag-horario-dia",
+                        text: item.intervaloDia ? hAtualObj.rotuloCurto : hAtualObj.rotuloCompleto,
+                      })
+                    : null,
+                  item.intervaloDia
+                    ? criarEl("span", {
+                        className: "tag-intervalo-atipico",
+                        text: `Int. ${item.intervaloDia}`,
+                      })
+                    : null,
+                  seletorHorarioOcupante,
+                  item.obsDia
+                    ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
+                    : null,
+                ]),
+                criarEl("div", { className: "ocupante-acoes-modal" }, [btnIntervalo, btnRemover]),
               ]),
-              btnRemover,
+              editorIntervaloEl,
             ]);
           }),
         ),
@@ -399,8 +596,62 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     mp.obs = inputObs.value;
   });
 
+  const inputIntInicio = criarEl("input", {
+    className: "campo-input campo-compacto",
+    attrs: {
+      id: "modal-posto-int-inicio",
+      type: "text",
+      inputmode: "numeric",
+      maxlength: "5",
+      value: intInicioDigitado,
+      placeholder: ehDiaEspecial ? "Ex.: 12:30" : "Ex.: 12:00",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+  const inputIntFim = criarEl("input", {
+    className: "campo-input campo-compacto",
+    attrs: {
+      id: "modal-posto-int-fim",
+      type: "text",
+      inputmode: "numeric",
+      maxlength: "5",
+      value: intFimDigitado,
+      placeholder: ehDiaEspecial ? "Ex.: 13:40" : "Ex.: 13:30",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+  inputIntInicio.addEventListener("input", () => {
+    mp.intervaloInicio = inputIntInicio.value;
+    const norm = normalizarHoraHHMM(inputIntInicio.value);
+    if (norm && !inputIntFim.value.trim()) {
+      const autoFim = somarMinutosHHMM(norm, duracaoIntervaloMin);
+      inputIntFim.value = autoFim;
+      mp.intervaloFim = autoFim;
+    }
+  });
+  inputIntFim.addEventListener("input", () => {
+    mp.intervaloFim = inputIntFim.value;
+  });
+
   const alocarPessoa = (item, obsPadrao = "") => {
     const textoObs = inputObs.value.trim() || obsPadrao;
+    const intervaloMontado = montarTextoIntervaloAtipico(
+      inputIntInicio.value,
+      inputIntFim.value,
+      duracaoIntervaloMin,
+    );
+    if (intervaloMontado === null) {
+      onAtualizarEstadoDia({
+        modalPosto: {
+          ...mp,
+          obs: inputObs.value,
+          intervaloInicio: inputIntInicio.value,
+          intervaloFim: inputIntFim.value,
+          erroIntervaloNovo: "Informe o intervalo atípico no formato HH:MM (ex.: 12:00 e 13:30).",
+        },
+      });
+      return;
+    }
     onSalvarAlocacao({
       dataISO,
       colaboradorId: item.colaborador.id,
@@ -408,6 +659,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       posto: postoAlvo,
       obs: textoObs,
       horario: ehDiaEspecial ? horarioSelecionado : "",
+      intervalo: intervaloMontado,
     });
     fecharModal();
   };
@@ -796,13 +1048,38 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
   }
 
   corpoFilhos.push(
-    criarEl("div", { className: "modal-secao-divisoria campo-grupo" }, [
-      criarEl("label", {
-        className: "campo-rotulo",
-        text: "Observação pontual (opcional)",
-        attrs: { for: "modal-posto-obs" },
-      }),
-      inputObs,
+    criarEl("div", { className: "modal-secao-divisoria formulario" }, [
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: `Intervalo atípico para esta pessoa (opcional · padrão ${ehDiaEspecial ? "1h10" : "1h30"})`,
+          attrs: { for: "modal-posto-int-inicio" },
+        }),
+        criarEl("div", { className: "intervalo-atipico-grade" }, [
+          criarEl("div", { className: "campo-grupo" }, [
+            criarEl("span", { className: "campo-ajuda", text: "Saída (HH:MM)" }),
+            inputIntInicio,
+          ]),
+          criarEl("div", { className: "campo-grupo" }, [
+            criarEl("span", { className: "campo-ajuda", text: "Retorno (HH:MM)" }),
+            inputIntFim,
+          ]),
+        ]),
+        mp.erroIntervaloNovo
+          ? criarEl("span", { className: "ausente-obs", text: mp.erroIntervaloNovo })
+          : criarEl("span", {
+              className: "campo-ajuda",
+              text: "Deixe em branco para usar o intervalo normal do turno. Ao digitar a saída, o retorno é sugerido automaticamente.",
+            }),
+      ]),
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Observação pontual (opcional)",
+          attrs: { for: "modal-posto-obs" },
+        }),
+        inputObs,
+      ]),
     ]),
   );
 
@@ -1275,11 +1552,11 @@ export function renderDia(container, contexto) {
             : essencialSemCobertura
               ? "btn-posto-alocar alerta"
               : "btn-posto-alocar",
-          text: ocupado ? "+" : "Alocar",
+          text: ocupado ? "+ Reforço" : "Alocar",
           attrs: {
             type: "button",
             "aria-label": ocupado
-              ? `Adicionar outra pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`
+              ? `Adicionar reforço ou editar intervalo em ${posto} (${ROTULOS_TURNO[turnoId]})`
               : `Alocar pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`,
             disabled: dadosBloqueados ? "" : undefined,
           },
@@ -1334,7 +1611,13 @@ export function renderDia(container, contexto) {
                     hDiaObj
                       ? criarEl("span", {
                           className: "tag-horario-dia",
-                          text: hDiaObj.rotuloCompleto,
+                          text: item.intervaloDia ? hDiaObj.rotuloCurto : hDiaObj.rotuloCompleto,
+                        })
+                      : null,
+                    item.intervaloDia
+                      ? criarEl("span", {
+                          className: "tag-intervalo-atipico",
+                          text: `Int. ${item.intervaloDia}`,
                         })
                       : null,
                   ]),

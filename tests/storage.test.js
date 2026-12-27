@@ -251,7 +251,7 @@ test("alocação diária, postos, mínimo semanal e remoção de período funcio
     obs: "",
   });
 
-  // Alocação explícita com horário especial de domingo/feriado
+  // Alocação explícita com horário especial de domingo/feriado e intervalo atípico
   dados = salvarAlocacaoDia(storage, dados, {
     dataISO: "2026-12-27",
     colaboradorId: colaborador.id,
@@ -259,8 +259,13 @@ test("alocação diária, postos, mínimo semanal e remoção de período funcio
     posto: "P1",
     obs: "",
     horario: "dom_1030",
+    intervalo: "13:30 às 14:40",
   });
   assert.equal(dados.escalaDiaria["2026-12-27"].alocacoes[colaborador.id].horario, "dom_1030");
+  assert.equal(
+    dados.escalaDiaria["2026-12-27"].alocacoes[colaborador.id].intervalo,
+    "13:30 às 14:40",
+  );
 
   // Remover alocação limpa explicitamente do dia
   dados = limparAlocacaoDia(storage, dados, {

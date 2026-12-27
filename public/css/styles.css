@@ -3733,3 +3733,52 @@ textarea {
   background: var(--acento-fundo);
   color: var(--acento-texto);
 }
+
+/* Intervalo atípico e reforço no modal */
+.tag-intervalo-atipico {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: var(--aviso-fundo);
+  border: 1px solid var(--aviso-borda);
+  color: var(--aviso-texto);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ocupante-modal-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.ocupante-modal-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ocupante-acoes-modal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ocupante-intervalo-editor {
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.intervalo-atipico-grade {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}

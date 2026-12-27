@@ -288,6 +288,10 @@ export function classificarColaboradorNoDia(
       HORARIOS_ESPECIAIS_IDS.includes(alocacaoDia.horario)
         ? alocacaoDia.horario
         : "";
+    const intervaloDia =
+      alocacaoDia && typeof alocacaoDia.intervalo === "string"
+        ? alocacaoDia.intervalo.trim()
+        : "";
     const alocadoManual = Boolean(alocacaoDia);
 
     return {
@@ -309,6 +313,7 @@ export function classificarColaboradorNoDia(
       turnoAlocadoDia,
       postoAlocadoDia,
       horarioDia,
+      intervaloDia,
       alocadoNoDia,
       turnoEfetivo,
       postoEfetivo,
@@ -845,11 +850,17 @@ export function gerarTextoWhatsApp(resultadoDia) {
         const postoUsado = temAlocacaoExplicita ? item.postoAlocadoDia : item.postoEfetivo;
         const postoTxt = postoUsado && postoUsado.trim() ? ` (${postoUsado.trim()})` : "";
         const extras = [];
+        const intAtipico = item.intervaloDia && item.intervaloDia.trim() ? item.intervaloDia.trim() : "";
         if (resultadoDia.ehDiaEspecial && item.horarioDia) {
           const hEsp = obterHorarioEspecial(item.horarioDia);
           if (hEsp) {
-            extras.push(`${hEsp.rotuloCurto} | Int. ${hEsp.intervalo[0]} às ${hEsp.intervalo[1]}`);
+            const intTexto = intAtipico || `${hEsp.intervalo[0]} às ${hEsp.intervalo[1]}`;
+            extras.push(`${hEsp.rotuloCurto} | Int. ${intTexto}`);
+          } else if (intAtipico) {
+            extras.push(`Int. ${intAtipico}`);
           }
+        } else if (intAtipico) {
+          extras.push(`Int. ${intAtipico}`);
         }
         if (item.tagDisponivel) extras.push(item.tagDisponivel);
         if (item.obsDia && item.obsDia.trim()) extras.push(item.obsDia.trim());

@@ -17,6 +17,7 @@ export const VERSAO_SCHEMA = 1;
 export const MAX_NOME_LENGTH = 80;
 export const MAX_MATRICULA_LENGTH = 20;
 export const MAX_POSTO_LENGTH = 60;
+export const MAX_INTERVALO_LENGTH = 40;
 export const MAX_OBS_LENGTH = 140;
 export const MAX_OBS_GERAL_LENGTH = 280;
 
@@ -295,6 +296,11 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
               throw new Error(`Horário inválido na alocação de ${dataISO}: "${String(aloc.horario)}".`);
             }
           }
+          if (aloc.intervalo !== undefined && aloc.intervalo !== null && aloc.intervalo !== "") {
+            if (typeof aloc.intervalo !== "string" || aloc.intervalo.length > MAX_INTERVALO_LENGTH) {
+              throw new Error(`Intervalo inválido na alocação de ${dataISO}.`);
+            }
+          }
         }
       }
       if (registroDia.observacaoGeral !== undefined && registroDia.observacaoGeral !== null) {
@@ -393,6 +399,9 @@ function normalizarDados(dados) {
         };
         if (typeof aloc.horario === "string" && HORARIOS_ESPECIAIS_IDS.includes(aloc.horario)) {
           regLimpo.horario = aloc.horario;
+        }
+        if (typeof aloc.intervalo === "string" && aloc.intervalo.trim().length > 0) {
+          regLimpo.intervalo = aloc.intervalo.trim().slice(0, MAX_INTERVALO_LENGTH);
         }
         alocacoesLimpas[cId] = regLimpo;
       }
@@ -1167,7 +1176,16 @@ export function removerPeriodoExcecoes(
 export function salvarAlocacaoDia(
   storage,
   dadosAtuais,
-  { dataISO, colaboradorId, turno = "", posto = "", obs = "", horario = "", bloqueado = false },
+  {
+    dataISO,
+    colaboradorId,
+    turno = "",
+    posto = "",
+    obs = "",
+    horario = "",
+    intervalo = "",
+    bloqueado = false,
+  },
 ) {
   paraTimestampUTC(dataISO);
   const turnoLimpo = String(turno || "").trim();
@@ -1186,6 +1204,10 @@ export function salvarAlocacaoDia(
   if (horarioLimpo !== "" && !HORARIOS_ESPECIAIS_IDS.includes(horarioLimpo)) {
     throw new Error("Horário de domingo/feriado inválido para alocação.");
   }
+  const intervaloLimpo = String(intervalo || "").trim();
+  if (intervaloLimpo.length > MAX_INTERVALO_LENGTH) {
+    throw new Error(`Intervalo deve ter no máximo ${MAX_INTERVALO_LENGTH} caracteres.`);
+  }
 
   const colab = dadosAtuais.colaboradores.find((c) => c.id === colaboradorId);
   if (!colab) {
@@ -1198,7 +1220,11 @@ export function salvarAlocacaoDia(
   }
 
   const vazio =
-    turnoLimpo === "" && postoLimpo === "" && obsLimpa.length === 0 && horarioLimpo === "";
+    turnoLimpo === "" &&
+    postoLimpo === "" &&
+    obsLimpa.length === 0 &&
+    horarioLimpo === "" &&
+    intervaloLimpo === "";
 
   if (vazio) {
     delete proximo.escalaDiaria[dataISO].alocacoes[colaboradorId];
@@ -1210,6 +1236,9 @@ export function salvarAlocacaoDia(
     };
     if (horarioLimpo) {
       regNovo.horario = horarioLimpo;
+    }
+    if (intervaloLimpo) {
+      regNovo.intervalo = intervaloLimpo;
     }
     proximo.escalaDiaria[dataISO].alocacoes[colaboradorId] = regNovo;
   }
