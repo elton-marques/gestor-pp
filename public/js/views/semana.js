@@ -80,8 +80,8 @@ export function renderSemana(container, contexto) {
   const tituloPeriodo = `${formatarDiaMes(resumoSemana.inicioSemanaISO)} a ${formatarDataBR(resumoSemana.fimSemanaISO)}`;
   const notaMinimo =
     resumoSemana.minimoEquipeDia !== null
-      ? `Alerta ativo para dias com menos de ${resumoSemana.minimoEquipeDia} na operação.`
-      : "Clique em qualquer dia para abrir a lista completa de disponíveis e folgas.";
+      ? `Alerta ativo para dias com menos de ${resumoSemana.minimoEquipeDia} auxiliares.`
+      : "Clique em qualquer dia para abrir a escala por posto e folgas.";
 
   container.append(
     criarEl("section", { className: "barra-comando-dia" }, [
@@ -161,17 +161,11 @@ export function renderSemana(container, contexto) {
         );
       }
 
-      const temGestao =
-        dia.resumo.totalGestaoAtivos > 0 || dia.resumo.totalGestaoDisponiveis > 0;
-      const numPrincipal = temGestao
-        ? dia.resumo.totalOperacaoDisponiveis
-        : dia.resumo.totalDisponiveis;
-      const rotuloPrincipal = temGestao
-        ? "operação"
-        : numPrincipal === 1
-          ? "disponível"
-          : "disponíveis";
-      const turnosFonte = temGestao ? dia.resumo.porTurnoOperacao : dia.resumo.porTurno;
+      const totalDisp = dia.resumo.totalDisponiveis;
+      const totalAux = dia.resumo.totalOperacaoDisponiveis;
+      const totalGest = dia.resumo.totalGestaoDisponiveis;
+      const rotuloPrincipal = totalDisp === 1 ? "disponível" : "disponíveis";
+      const turnosFonte = dia.resumo.porTurno;
 
       const btn = criarEl(
         "button",
@@ -180,7 +174,7 @@ export function renderSemana(container, contexto) {
           attrs: {
             type: "button",
             role: "listitem",
-            "aria-label": `Abrir ${NOMES_DIAS_SEMANA_CURTOS[dia.diaSemana - 1]}, ${formatarDataBR(dia.data)}, ${numPrincipal} ${rotuloPrincipal}${dia.resumo.totalGestaoDisponiveis > 0 ? ` e ${dia.resumo.totalGestaoDisponiveis} gestão` : ""}`,
+            "aria-label": `Abrir ${NOMES_DIAS_SEMANA_CURTOS[dia.diaSemana - 1]}, ${formatarDataBR(dia.data)}, ${totalDisp} ${rotuloPrincipal}: ${totalAux} auxiliares e ${totalGest} gestores`,
           },
         },
         [
@@ -200,7 +194,7 @@ export function renderSemana(container, contexto) {
                 className: dia.equipeReduzida
                   ? "semana-total-num reduzido"
                   : "semana-total-num",
-                text: String(numPrincipal),
+                text: String(totalDisp),
               }),
               criarEl("span", {
                 className: "semana-total-rotulo",
@@ -210,6 +204,14 @@ export function renderSemana(container, contexto) {
           ]),
           tags.length > 0 ? criarEl("div", { className: "tags-linha" }, tags) : null,
           criarEl("div", { className: "semana-turnos-linha" }, [
+            criarEl("span", {
+              className: "semana-turno-pill auxiliares",
+              text: `Auxiliares: ${totalAux}`,
+            }),
+            criarEl("span", {
+              className: "semana-turno-pill gestao",
+              text: `Gestores: ${totalGest}`,
+            }),
             criarEl("span", {
               className: "semana-turno-pill",
               text: `Ab: ${turnosFonte.abertura}`,
@@ -226,12 +228,6 @@ export function renderSemana(container, contexto) {
               ? criarEl("span", {
                   className: "semana-turno-pill",
                   text: `Sem turno: ${turnosFonte.semTurno}`,
-                })
-              : null,
-            temGestao
-              ? criarEl("span", {
-                  className: "semana-turno-pill gestao",
-                  text: `Gestão: ${dia.resumo.totalGestaoDisponiveis}`,
                 })
               : null,
             criarEl("span", {

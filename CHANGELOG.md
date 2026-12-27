@@ -4,6 +4,14 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.9.0] - 2026-12-27
+- Escala do Dia redesenhada para montagem orientada por posto: cada slot (CFTV, P1 a P8, Móveis, Self Checkout e Gestão) abre modal corporativo para alocar pessoas, com filtro padrão de habilitados para CFTV e opção de exceção/treinamento.
+- Badges mais limpas com rótulos curtos Nível 1 e Nível 2 em tons sutis próximos, remoção da badge Ajustado, identificação visual colorida para os 10 grupos e faixa DSR exibindo os grupos em folga de escala ao lado de Folga / Ausentes.
+- Rótulo do turno corrigido para Intermédio em todo o aplicativo.
+- Visão semanal exibe total de disponíveis com detalhamento explícito de Auxiliares e Gestores.
+- Aba Equipe agora agrupa os colaboradores por cargo.
+- Substituídos todos os seletores nativos (`<select>`, `<input type="date">` e `<input type="month">`) por dropdown, calendário e seletor de mês 100% customizados no padrão visual corporativo.
+
 ## [1.8.0] - 2026-12-27
 - Separação de Operação e Gestão na contagem de disponíveis em toda a interface: indicadores do topo, chips de turno, cabeçalhos da Escala do Dia, visão Semana, alerta de mínimo operacional e texto do WhatsApp.
 - Paleta de cores distinta para cada cargo (Prevenção Nível 1, Prevenção Nível 2, Encarregado, Supervisor e Gerente) e para cada posto (CFTV, P1 a P8, Móvel Geral, Móvel Construção, Móvel Não Construção, Móvel Cinefoto, Self Checkout e Gestão), compatível com tema claro e escuro.

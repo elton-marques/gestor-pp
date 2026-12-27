@@ -151,5 +151,22 @@ test("versões sincronizadas e integridade de CSP, prefixo de storage e ausênci
       false,
       `Chave de localStorage do Escala FC encontrada em ${path.relative(rootDir, arquivo)}`,
     );
+    if (arquivo.endsWith(".js")) {
+      assert.equal(
+        /\.style\./.test(conteudo),
+        false,
+        `Uso proibido de .style.* (CSP) em ${path.relative(rootDir, arquivo)}`,
+      );
+      assert.equal(
+        /createElement\(\s*["']select["']\s*\)|criarEl\(\s*["']select["']/.test(conteudo),
+        false,
+        `Uso de <select> nativo sem estilo em ${path.relative(rootDir, arquivo)}`,
+      );
+      assert.equal(
+        /type:\s*["'](?:date|month)["']/.test(conteudo),
+        false,
+        `Uso de input date/month nativo sem estilo em ${path.relative(rootDir, arquivo)}`,
+      );
+    }
   }
 });

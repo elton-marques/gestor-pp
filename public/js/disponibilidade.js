@@ -34,7 +34,7 @@ export const TURNOS_REFERENCIA = Object.freeze({
   }),
   intermedio: Object.freeze({
     id: "intermedio",
-    nome: "Intermediário",
+    nome: "Intermédio",
     semana: Object.freeze({
       entrada: "09:00",
       saida: "18:54",
@@ -440,6 +440,18 @@ export function calcularDisponibilidadeDia(
     disponiveis.some((d) => d.alocadoManual) || observacaoGeral.trim().length > 0,
   );
 
+  const gruposEmDsr = [];
+  for (const grupo of gruposLista) {
+    const infoGrupo = resolverDia(dataISO, grupo, feriados, {});
+    if (infoGrupo && infoGrupo.situacao === "folga") {
+      gruposEmDsr.push({
+        id: grupo.id,
+        nome: grupo.nome,
+        perfil: grupo.perfil || "operacao",
+      });
+    }
+  }
+
   return {
     data: dataISO,
     diaSemana,
@@ -450,6 +462,7 @@ export function calcularDisponibilidadeDia(
     ehLojaFechadaPrevista,
     observacaoGeral,
     temAjusteManual,
+    gruposEmDsr,
     disponiveis,
     indisponiveis,
     semConfirmacao,

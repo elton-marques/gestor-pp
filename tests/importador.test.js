@@ -14,8 +14,10 @@ test("interpreta corretamente os 5 cargos de Prevenção de Perdas, grupos (incl
   assert.equal(encurtarNomeColaborador("Pessoa da Silva Oliveira"), "Pessoa da Silva");
   assert.equal(encurtarNomeColaborador("Unico"), "Unico");
 
-  assert.equal(obterRotuloCargo("auxiliar_1", { curto: true }), "Prevenção Nível 1");
-  assert.equal(obterRotuloCargo("auxiliar_2", { curto: true }), "Prevenção Nível 2");
+  assert.equal(obterRotuloCargo("auxiliar_1", { curto: true }), "Nível 1");
+  assert.equal(obterRotuloCargo("auxiliar_2", { curto: true }), "Nível 2");
+  assert.equal(obterRotuloCargo("auxiliar_1"), "Prevenção Nível 1");
+  assert.equal(obterRotuloCargo("auxiliar_2"), "Prevenção Nível 2");
   assert.equal(interpretarCargo("Prevenção Nível 1"), "auxiliar_1");
   assert.equal(interpretarCargo("Prevenção Nível 2"), "auxiliar_2");
   assert.equal(interpretarCargo("Auxiliar de Prevenção de Perdas Nível 1"), "auxiliar_1");
@@ -35,6 +37,7 @@ test("interpreta corretamente os 5 cargos de Prevenção de Perdas, grupos (incl
   assert.equal(interpretarGrupo("N1"), null);
 
   assert.equal(interpretarTurno("Abertura"), "abertura");
+  assert.equal(interpretarTurno("Intermédio"), "intermedio");
   assert.equal(interpretarTurno("Intermediário"), "intermedio");
   assert.equal(interpretarTurno("Fechamento"), "fechamento");
   assert.equal(interpretarTurno("Tarde"), "fechamento");

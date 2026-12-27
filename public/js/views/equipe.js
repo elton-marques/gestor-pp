@@ -19,14 +19,15 @@ import {
   NOMES_MESES_CURTOS,
   ROTULOS_EXCECAO,
   ROTULOS_TURNO,
+  criarDropdownCorporativo,
   criarEl,
-  criarSelectEstilizado,
   criarSeletorDataEstilizado,
   criarSeletorMesEstilizado,
   ehCargoGestao,
   encurtarNomeColaborador,
   formatarDataBR,
   obterClasseCargo,
+  obterClasseGrupo,
   obterClassePosto,
   obterRotuloCargo,
 } from "../ui.js";
@@ -156,27 +157,26 @@ function formatarMesCurto(mesISO) {
   return `${nome}/${ano}`;
 }
 
-function criarSelectPostosEquipe(id, valorAtual, postosCadastrados, disabled = false) {
-  const opcoes = [
-    criarEl("option", {
-      text: "Sem posto definido",
-      attrs: { value: "", selected: !valorAtual ? "" : undefined },
-    }),
-  ];
+function criarOpcoesPostosEquipe(valorAtual, postosCadastrados) {
+  const opcoes = [{ valor: "", rotulo: "Sem posto definido" }];
   const lista = [...postosCadastrados];
   if (valorAtual && !lista.some((p) => p.toLowerCase() === valorAtual.toLowerCase())) {
     lista.unshift(valorAtual);
   }
   for (const posto of lista) {
-    opcoes.push(
-      criarEl("option", {
-        text: posto,
-        attrs: { value: posto, selected: valorAtual === posto ? "" : undefined },
-      }),
-    );
+    opcoes.push({ valor: posto, rotulo: posto });
   }
-  return criarEl("select", { attrs: { id, disabled: disabled ? "" : undefined } }, opcoes);
+  return opcoes;
 }
+
+const ORDEM_CARGOS_EQUIPE = Object.freeze([
+  { id: "gerente", titulo: "Gerente" },
+  { id: "supervisor", titulo: "Supervisor" },
+  { id: "encarregado", titulo: "Encarregado" },
+  { id: "auxiliar_2", titulo: "Prevenção Nível 2" },
+  { id: "auxiliar_1", titulo: "Prevenção Nível 1" },
+  { id: "", titulo: "Sem cargo informado" },
+]);
 
 function montarEstruturaModal(modalEl, titulo, corpoFilhos, rodapeFilhos, onFechar) {
   const btnFechar = criarEl("button", {
@@ -257,97 +257,95 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
   });
 
   const cargoInicial = colabEditando ? colabEditando.cargo || "" : "auxiliar_1";
-  const selectCargo = criarEl(
-    "select",
-    { attrs: { id: "modal-colab-cargo", disabled: dadosBloqueados ? "" : undefined } },
-    [
-      criarEl("option", {
-        text: "Não informado",
-        attrs: { value: "", selected: !cargoInicial ? "" : undefined },
-      }),
-      ...CARGOS_PP.map((c) =>
-        criarEl("option", {
-          text: c.nome,
-          attrs: { value: c.id, selected: cargoInicial === c.id ? "" : undefined },
-        }),
-      ),
-    ],
-  );
 
-  const selectGrupo = criarEl("select", {
-    attrs: { id: "modal-colab-grupo", disabled: dadosBloqueados ? "" : undefined },
-  });
-
-  const criarOpcaoGrupo = (g, selId) => {
+  const criarOpcaoGrupo = (g) => {
     const ate = obterVigenciaGrupo(g);
     const rotulo = ate ? `Grupo ${g.nome} (até ${formatarDataBR(ate)})` : `Grupo ${g.nome}`;
-    return criarEl("option", {
-      text: rotulo,
-      attrs: { value: g.id, selected: selId === g.id ? "" : undefined },
-    });
+    return { valor: g.id, rotulo };
   };
 
-  const popularGrupos = (cargoId, grupoPreferido) => {
+  const montarOpcoesGrupos = (cargoId, grupoPreferido) => {
     const permitidos = filtrarGruposPorCargo(grupos, cargoId);
     const selId = permitidos.some((g) => g.id === grupoPreferido)
       ? grupoPreferido
       : permitidos[0]?.id || "d1";
-    selectGrupo.replaceChildren();
+    let opcoes;
     if (!cargoId) {
       const op = grupos.filter((g) => (g.perfil || "operacao") === "operacao");
       const gest = grupos.filter((g) => g.perfil === "gestao");
-      selectGrupo.append(
-        criarEl("optgroup", { attrs: { label: "Operação" } }, op.map((g) => criarOpcaoGrupo(g, selId))),
-        criarEl("optgroup", { attrs: { label: "Gestão" } }, gest.map((g) => criarOpcaoGrupo(g, selId))),
-      );
+      opcoes = [
+        ...op.map((g) => ({ ...criarOpcaoGrupo(g), grupo: "Operação" })),
+        ...gest.map((g) => ({ ...criarOpcaoGrupo(g), grupo: "Gestão" })),
+      ];
     } else {
-      selectGrupo.append(...permitidos.map((g) => criarOpcaoGrupo(g, selId)));
+      opcoes = permitidos.map((g) => criarOpcaoGrupo(g));
     }
-    selectGrupo.value = selId;
+    return { opcoes, selId };
   };
 
-  popularGrupos(cargoInicial, colabEditando ? colabEditando.grupoId : "d1");
+  const gruposIniciais = montarOpcoesGrupos(
+    cargoInicial,
+    colabEditando ? colabEditando.grupoId : "d1",
+  );
+
+  const dropGrupo = criarDropdownCorporativo({
+    id: "modal-colab-grupo",
+    ariaLabel: "Grupo",
+    larguraTotal: true,
+    disabled: dadosBloqueados,
+    opcoes: gruposIniciais.opcoes,
+    value: gruposIniciais.selId,
+  });
 
   const turnoInicial = colabEditando ? colabEditando.turnoPadrao || "" : "";
-  const selectTurno = criarEl(
-    "select",
-    { attrs: { id: "modal-colab-turno", disabled: dadosBloqueados ? "" : undefined } },
-    [
-      criarEl("option", {
-        text: "Não selecionado",
-        attrs: { value: "", selected: !turnoInicial ? "" : undefined },
-      }),
-      criarEl("option", {
-        text: "Abertura (07:45 às 17:39)",
-        attrs: { value: "abertura", selected: turnoInicial === "abertura" ? "" : undefined },
-      }),
-      criarEl("option", {
-        text: "Intermediário (09:00 às 18:54)",
-        attrs: { value: "intermedio", selected: turnoInicial === "intermedio" ? "" : undefined },
-      }),
-      criarEl("option", {
-        text: "Fechamento (11:00 às 20:54)",
-        attrs: { value: "fechamento", selected: turnoInicial === "fechamento" ? "" : undefined },
-      }),
+  const dropTurno = criarDropdownCorporativo({
+    id: "modal-colab-turno",
+    ariaLabel: "Turno padrão",
+    larguraTotal: true,
+    disabled: dadosBloqueados,
+    value: turnoInicial,
+    opcoes: [
+      { valor: "", rotulo: "Não selecionado" },
+      { valor: "abertura", rotulo: "Abertura (07:45 às 17:39)" },
+      { valor: "intermedio", rotulo: "Intermédio (09:00 às 18:54)" },
+      { valor: "fechamento", rotulo: "Fechamento (11:00 às 20:54)" },
     ],
-  );
+  });
 
-  const selectPosto = criarSelectPostosEquipe(
-    "modal-colab-posto",
+  const opcoesPosto = criarOpcoesPostosEquipe(
     colabEditando ? colabEditando.postoPadrao || "" : "",
     postosCadastrados,
-    dadosBloqueados,
   );
+  const dropPosto = criarDropdownCorporativo({
+    id: "modal-colab-posto",
+    ariaLabel: "Posto mensal",
+    larguraTotal: true,
+    disabled: dadosBloqueados,
+    opcoes: opcoesPosto,
+    value: colabEditando ? colabEditando.postoPadrao || "" : "",
+  });
 
-  selectCargo.addEventListener("change", () => {
-    popularGrupos(selectCargo.value, selectGrupo.value);
-    const ehGestao = ehCargoGestao(selectCargo.value);
-    const temOpcaoGestao = Array.from(selectPosto.options).some((opt) => opt.value === "Gestão");
-    if (ehGestao && !selectPosto.value && temOpcaoGestao) {
-      selectPosto.value = "Gestão";
-    } else if (!ehGestao && selectPosto.value === "Gestão") {
-      selectPosto.value = "";
-    }
+  const dropCargo = criarDropdownCorporativo({
+    id: "modal-colab-cargo",
+    ariaLabel: "Cargo",
+    larguraTotal: true,
+    disabled: dadosBloqueados,
+    value: cargoInicial,
+    opcoes: [
+      { valor: "", rotulo: "Não informado" },
+      ...CARGOS_PP.map((c) => ({ valor: c.id, rotulo: c.nome })),
+    ],
+    onChange: (novoCargo) => {
+      const next = montarOpcoesGrupos(novoCargo, dropGrupo.value);
+      dropGrupo.setOpcoes(next.opcoes, next.selId);
+      const ehGestao = ehCargoGestao(novoCargo);
+      const temOpcaoGestao = opcoesPosto.some((opt) => opt.valor === "Gestão");
+      if (ehGestao && !dropPosto.value && temOpcaoGestao) {
+        dropPosto.setValue("Gestão");
+      } else if (!ehGestao && dropPosto.value === "Gestão") {
+        dropPosto.setValue("");
+      }
+    },
   });
 
   const checkCftv = criarEl("input", {
@@ -378,11 +376,11 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
     criarEl("div", { className: "grade-duas-colunas" }, [
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", { className: "campo-rotulo", text: "Cargo", attrs: { for: "modal-colab-cargo" } }),
-        criarSelectEstilizado(selectCargo),
+        dropCargo.wrap,
       ]),
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", { className: "campo-rotulo", text: "Grupo", attrs: { for: "modal-colab-grupo" } }),
-        criarSelectEstilizado(selectGrupo),
+        dropGrupo.wrap,
       ]),
     ]),
     criarEl("div", { className: "grade-duas-colunas" }, [
@@ -392,7 +390,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
           text: "Turno padrão",
           attrs: { for: "modal-colab-turno" },
         }),
-        criarSelectEstilizado(selectTurno),
+        dropTurno.wrap,
       ]),
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", {
@@ -400,7 +398,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
           text: "Posto mensal (opcional)",
           attrs: { for: "modal-colab-posto" },
         }),
-        criarSelectEstilizado(selectPosto),
+        dropPosto.wrap,
       ]),
     ]),
     criarEl("div", { className: "campo-grupo" }, [
@@ -421,10 +419,10 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
     const payload = {
       nome: inputNome.value,
       matricula: inputMatricula.value,
-      cargo: selectCargo.value,
-      grupoId: selectGrupo.value,
-      turnoPadrao: selectTurno.value,
-      postoPadrao: selectPosto.value,
+      cargo: dropCargo.value,
+      grupoId: dropGrupo.value,
+      turnoPadrao: dropTurno.value,
+      postoPadrao: dropPosto.value,
       habilitadoCftv: checkCftv.checked,
     };
     if (editando) {
@@ -460,29 +458,28 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
       },
     });
 
-    const selectTurnoMes = criarEl(
-      "select",
-      { attrs: { id: "modal-mensal-turno", disabled: dadosBloqueados ? "" : undefined } },
-      [
-        criarEl("option", {
-          text: "Usar padrão",
-          attrs: { value: "", selected: !regMes.turno ? "" : undefined },
-        }),
-        ...TURNOS_VALIDOS.map((tId) =>
-          criarEl("option", {
-            text: ROTULOS_TURNO[tId],
-            attrs: { value: tId, selected: regMes.turno === tId ? "" : undefined },
-          }),
-        ),
+    const dropTurnoMes = criarDropdownCorporativo({
+      id: "modal-mensal-turno",
+      ariaLabel: "Turno no mês",
+      compacto: true,
+      larguraTotal: true,
+      disabled: dadosBloqueados,
+      value: regMes.turno || "",
+      opcoes: [
+        { valor: "", rotulo: "Usar padrão" },
+        ...TURNOS_VALIDOS.map((tId) => ({ valor: tId, rotulo: ROTULOS_TURNO[tId] })),
       ],
-    );
+    });
 
-    const selectPostoMes = criarSelectPostosEquipe(
-      "modal-mensal-posto",
-      regMes.posto || "",
-      postosCadastrados,
-      dadosBloqueados,
-    );
+    const dropPostoMes = criarDropdownCorporativo({
+      id: "modal-mensal-posto",
+      ariaLabel: "Posto no mês",
+      compacto: true,
+      larguraTotal: true,
+      disabled: dadosBloqueados,
+      value: regMes.posto || "",
+      opcoes: criarOpcoesPostosEquipe(regMes.posto || "", postosCadastrados),
+    });
 
     const btnSalvarMes = criarEl("button", {
       className: "btn btn-secundario btn-compacto",
@@ -493,8 +490,8 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
       onSalvarAlocacaoMensal({
         colaboradorId: colabEditando.id,
         mesISO: inputMes.value,
-        turno: selectTurnoMes.value,
-        posto: selectPostoMes.value,
+        turno: dropTurnoMes.value,
+        posto: dropPostoMes.value,
       });
     });
 
@@ -541,7 +538,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
                 text: "Turno no mês",
                 attrs: { for: "modal-mensal-turno" },
               }),
-              criarSelectEstilizado(selectTurnoMes, { compacto: true }),
+              dropTurnoMes.wrap,
             ]),
             criarEl("div", { className: "campo-grupo" }, [
               criarEl("label", {
@@ -549,7 +546,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
                 text: "Posto no mês",
                 attrs: { for: "modal-mensal-posto" },
               }),
-              criarSelectEstilizado(selectPostoMes, { compacto: true }),
+              dropPostoMes.wrap,
             ]),
           ]),
           criarEl("div", { className: "acoes-linha" }, [btnSalvarMes]),
@@ -698,28 +695,28 @@ function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
 
   // Se abriu pelo botão global "+ Registrar ausência", permite escolher o colaborador no topo
   if (estadoEquipe.modalAusenciaGlobal && ativosOrdenados.length > 1) {
-    const selectColab = criarEl(
-      "select",
-      { attrs: { id: "modal-aus-colab" } },
-      ativosOrdenados.map((c) =>
-        criarEl("option", {
-          text: `${encurtarNomeColaborador(c.nome)}${c.matricula ? ` (${c.matricula})` : ""}`,
-          attrs: { value: c.id, selected: c.id === colabAlvo.id ? "" : undefined },
-        }),
-      ),
-    );
-    selectColab.addEventListener("change", () => {
-      onAtualizarEstadoEquipe({
-        modalAusenciaColabId: selectColab.value,
-        erroModal: null,
-        excecaoForm: { ...exc, conflitoPendente: null, trocaEmEdicao: null },
-      });
+    const dropColab = criarDropdownCorporativo({
+      id: "modal-aus-colab",
+      ariaLabel: "Colaborador",
+      larguraTotal: true,
+      value: colabAlvo.id,
+      opcoes: ativosOrdenados.map((c) => ({
+        valor: c.id,
+        rotulo: `${encurtarNomeColaborador(c.nome)}${c.matricula ? ` (${c.matricula})` : ""}`,
+      })),
+      onChange: (novoId) => {
+        onAtualizarEstadoEquipe({
+          modalAusenciaColabId: novoId,
+          erroModal: null,
+          excecaoForm: { ...exc, conflitoPendente: null, trocaEmEdicao: null },
+        });
+      },
     });
 
     corpoFilhos.push(
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", { className: "campo-rotulo", text: "Colaborador", attrs: { for: "modal-aus-colab" } }),
-        criarSelectEstilizado(selectColab),
+        dropColab.wrap,
       ]),
     );
   }
@@ -783,22 +780,20 @@ function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
             : "folga_banco_horas";
 
     let campoTipoOutras = null;
-    let selectTipoOutras = null;
+    let dropTipoOutras = null;
     if (abaAus === "outras") {
-      selectTipoOutras = criarEl(
-        "select",
-        { attrs: { id: "modal-aus-tipo-outro", disabled: dadosBloqueados ? "" : undefined } },
-        OPCOES_OUTRAS_AUSENCIAS.map((op) =>
-          criarEl("option", {
-            text: op.rotulo,
-            attrs: { value: op.valor, selected: tipoEfetivo === op.valor ? "" : undefined },
-          }),
-        ),
-      );
-      selectTipoOutras.addEventListener("change", () => {
-        onAtualizarEstadoEquipe({
-          excecaoForm: { ...exc, tipo: selectTipoOutras.value, conflitoPendente: null },
-        });
+      dropTipoOutras = criarDropdownCorporativo({
+        id: "modal-aus-tipo-outro",
+        ariaLabel: "Motivo",
+        larguraTotal: true,
+        disabled: dadosBloqueados,
+        value: tipoEfetivo,
+        opcoes: OPCOES_OUTRAS_AUSENCIAS,
+        onChange: (novoTipo) => {
+          onAtualizarEstadoEquipe({
+            excecaoForm: { ...exc, tipo: novoTipo, conflitoPendente: null },
+          });
+        },
       });
       campoTipoOutras = criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", {
@@ -806,7 +801,7 @@ function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
           text: "Motivo",
           attrs: { for: "modal-aus-tipo-outro" },
         }),
-        criarSelectEstilizado(selectTipoOutras),
+        dropTipoOutras.wrap,
       ]);
     }
 
@@ -816,6 +811,7 @@ function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
     const { wrap: wrapInicio, input: inputInicio } = criarSeletorDataEstilizado({
       id: "modal-aus-inicio",
       value: dataIniVal,
+      dataHojeISO,
       larguraTotal: true,
       disabled: dadosBloqueados,
       onChange: (novaIni) => {
@@ -831,6 +827,7 @@ function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
       id: "modal-aus-fim",
       value: dataFimVal,
       min: dataIniVal,
+      dataHojeISO,
       larguraTotal: true,
       disabled: dadosBloqueados,
       onChange: (novaFim) => {
@@ -916,7 +913,7 @@ function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
       if (dadosBloqueados) return;
       const inicioISO = inputInicio.value;
       const fimISO = exc.usarPeriodo ? inputFim.value : inicioISO;
-      const tipoFinal = selectTipoOutras ? selectTipoOutras.value : tipoEfetivo;
+      const tipoFinal = dropTipoOutras ? dropTipoOutras.value : tipoEfetivo;
 
       if (!inicioISO || !fimISO) {
         onAtualizarEstadoEquipe({ erroModal: "Selecione as datas do registro." });
@@ -1012,6 +1009,7 @@ function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
     const { wrap: wrapFolga, input: inputFolga } = criarSeletorDataEstilizado({
       id: "modal-troca-folga",
       value: exc.trocaDataFolga || dataHojeISO,
+      dataHojeISO,
       larguraTotal: true,
       disabled: dadosBloqueados,
       onChange: (v) => onAtualizarEstadoEquipe({ erroModal: null, excecaoForm: { ...exc, trocaDataFolga: v } }),
@@ -1021,6 +1019,7 @@ function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
       id: "modal-troca-trab",
       value: exc.trocaDataTrabalho || "",
       placeholder: "Selecionar dia",
+      dataHojeISO,
       larguraTotal: true,
       disabled: dadosBloqueados,
       onChange: (v) =>
@@ -1252,24 +1251,22 @@ function renderModalImportacao(modalEl, contexto, grupos, fecharModal) {
     }
   });
 
-  const selectModo = criarEl(
-    "select",
-    { attrs: { id: "modal-import-modo", disabled: dadosBloqueados ? "" : undefined } },
-    [
-      criarEl("option", {
-        text: "Atualizar existentes e adicionar novos",
-        attrs: { value: "mesclar", selected: imp.modo === "mesclar" ? "" : undefined },
-      }),
-      criarEl("option", {
-        text: "Apenas adicionar novos",
-        attrs: { value: "apenas_novos", selected: imp.modo === "apenas_novos" ? "" : undefined },
-      }),
+  const dropModo = criarDropdownCorporativo({
+    id: "modal-import-modo",
+    ariaLabel: "Modo de importação",
+    compacto: true,
+    larguraTotal: true,
+    disabled: dadosBloqueados,
+    value: imp.modo || "mesclar",
+    opcoes: [
+      { valor: "mesclar", rotulo: "Atualizar existentes e adicionar novos" },
+      { valor: "apenas_novos", rotulo: "Apenas adicionar novos" },
     ],
-  );
-  selectModo.addEventListener("change", () => {
-    onAtualizarEstadoEquipe({
-      importacao: { ...imp, texto: textarea.value, modo: selectModo.value },
-    });
+    onChange: (novoModo) => {
+      onAtualizarEstadoEquipe({
+        importacao: { ...imp, texto: textarea.value, modo: novoModo },
+      });
+    },
   });
 
   const btnAnalisar = criarEl("button", {
@@ -1319,7 +1316,7 @@ function renderModalImportacao(modalEl, contexto, grupos, fecharModal) {
         text: "Se encontrar colaborador já cadastrado",
         attrs: { for: "modal-import-modo" },
       }),
-      criarSelectEstilizado(selectModo, { compacto: true }),
+      dropModo.wrap,
     ]),
   ];
 
@@ -1377,7 +1374,7 @@ function renderModalImportacao(modalEl, contexto, grupos, fecharModal) {
       attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
     });
     btnImportarConf.addEventListener("click", () => {
-      onImportarListaColaboradores({ itens, modo: selectModo.value });
+      onImportarListaColaboradores({ itens, modo: dropModo.value });
     });
     rodapeFilhos.push(btnImportarConf);
   }
@@ -1579,41 +1576,27 @@ export function renderEquipe(container, contexto) {
     }),
   );
 
-  const selectFiltroTurno = criarEl(
-    "select",
-    {
-      attrs: { id: "eq-filtro-turno", "aria-label": "Filtrar por horário padrão" },
-    },
-    [
-      criarEl("option", {
-        text: "Todos os horários",
-        attrs: { value: "todos", selected: turnoFiltroAtivo === "todos" ? "" : undefined },
-      }),
-      criarEl("option", {
-        text: "Abertura (07:45 às 17:39)",
-        attrs: { value: "abertura", selected: turnoFiltroAtivo === "abertura" ? "" : undefined },
-      }),
-      criarEl("option", {
-        text: "Intermediário (09:00 às 18:54)",
-        attrs: { value: "intermedio", selected: turnoFiltroAtivo === "intermedio" ? "" : undefined },
-      }),
-      criarEl("option", {
-        text: "Fechamento (11:00 às 20:54)",
-        attrs: { value: "fechamento", selected: turnoFiltroAtivo === "fechamento" ? "" : undefined },
-      }),
-      criarEl("option", {
-        text: "Sem horário definido",
-        attrs: { value: "sem_turno", selected: turnoFiltroAtivo === "sem_turno" ? "" : undefined },
-      }),
+  const dropFiltroTurno = criarDropdownCorporativo({
+    id: "eq-filtro-turno",
+    ariaLabel: "Filtrar por horário padrão",
+    compacto: true,
+    className: "filtro-cargo-select",
+    value: turnoFiltroAtivo,
+    opcoes: [
+      { valor: "todos", rotulo: "Todos os horários" },
+      { valor: "abertura", rotulo: "Abertura (07:45 às 17:39)" },
+      { valor: "intermedio", rotulo: "Intermédio (09:00 às 18:54)" },
+      { valor: "fechamento", rotulo: "Fechamento (11:00 às 20:54)" },
+      { valor: "sem_turno", rotulo: "Sem horário definido" },
     ],
-  );
-  selectFiltroTurno.addEventListener("change", () => {
-    onAtualizarEstadoEquipe({ filtroTurno: selectFiltroTurno.value });
+    onChange: (novoTurno) => {
+      onAtualizarEstadoEquipe({ filtroTurno: novoTurno });
+    },
   });
 
   const linhaFiltrosPerfilTurno = criarEl("div", { className: "equipe-filtros-linha" }, [
     chipsPerfil,
-    criarSelectEstilizado(selectFiltroTurno, { compacto: true, className: "filtro-cargo-select" }),
+    dropFiltroTurno.wrap,
   ]);
 
   const chipsGrupo = criarEl(
@@ -1679,23 +1662,14 @@ export function renderEquipe(container, contexto) {
       return;
     }
 
-    const linhas = filtrados.map((colab) => {
+    const montarLinhaColaborador = (colab) => {
       const grupo = gruposPorId.get(colab.grupoId) || null;
       const mapaExc = (dadosLocais.excecoes && dadosLocais.excecoes[colab.id]) || {};
       const totalExcFuturas = Object.keys(mapaExc).filter((d) => d >= dataHojeISO).length;
 
       const pills = [];
       if (grupo) {
-        pills.push(criarEl("span", { className: "pill-grupo", text: `Grupo ${grupo.nome}` }));
-      }
-      const cargoTxt = obterRotuloCargo(colab.cargo, { curto: true });
-      if (cargoTxt) {
-        pills.push(
-          criarEl("span", {
-            className: obterClasseCargo(colab.cargo),
-            text: cargoTxt,
-          }),
-        );
+        pills.push(criarEl("span", { className: obterClasseGrupo(grupo.id), text: `Grupo ${grupo.nome}` }));
       }
       if (colab.postoPadrao) {
         pills.push(
@@ -1776,13 +1750,30 @@ export function renderEquipe(container, contexto) {
           criarEl("div", { className: "equipe-linha-acoes" }, [btnAusencias, btnEditar]),
         ],
       );
-    });
+    };
 
-    areaLista.replaceChildren(
-      criarEl("section", { className: "painel" }, [
-        criarEl("ul", { className: "lista-linhas" }, linhas),
-      ]),
-    );
+    const secoesCargos = [];
+    for (const defCargo of ORDEM_CARGOS_EQUIPE) {
+      const doCargo = filtrados.filter((c) => (c.cargo || "") === defCargo.id);
+      if (doCargo.length === 0) continue;
+      secoesCargos.push(
+        criarEl("section", { className: "painel equipe-secao-cargo" }, [
+          criarEl("div", { className: "equipe-secao-cargo-topo" }, [
+            criarEl("span", {
+              className: defCargo.id ? obterClasseCargo(defCargo.id) : "pill-cargo",
+              text: defCargo.titulo,
+            }),
+            criarEl("span", {
+              className: "campo-ajuda",
+              text: `${doCargo.length} ${doCargo.length === 1 ? "pessoa" : "pessoas"}`,
+            }),
+          ]),
+          criarEl("ul", { className: "lista-linhas" }, doCargo.map(montarLinhaColaborador)),
+        ]),
+      );
+    }
+
+    areaLista.replaceChildren(...secoesCargos);
   };
 
   inputBusca.addEventListener("input", () => {

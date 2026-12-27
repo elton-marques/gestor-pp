@@ -74,14 +74,14 @@ export const ROTULOS_EXCECAO = Object.freeze({
 
 export const ROTULOS_TURNO = Object.freeze({
   abertura: "Abertura",
-  intermedio: "Intermediário",
+  intermedio: "Intermédio",
   fechamento: "Fechamento",
   "": "Não selecionado",
 });
 
 export const CARGOS_PP = Object.freeze([
-  { id: "auxiliar_1", nome: "Prevenção Nível 1", curto: "Prevenção Nível 1", perfil: "operacao" },
-  { id: "auxiliar_2", nome: "Prevenção Nível 2", curto: "Prevenção Nível 2", perfil: "operacao" },
+  { id: "auxiliar_1", nome: "Prevenção Nível 1", curto: "Nível 1", perfil: "operacao" },
+  { id: "auxiliar_2", nome: "Prevenção Nível 2", curto: "Nível 2", perfil: "operacao" },
   { id: "encarregado", nome: "Encarregado", curto: "Encarregado", perfil: "gestao" },
   { id: "supervisor", nome: "Supervisor", curto: "Supervisor", perfil: "gestao" },
   { id: "gerente", nome: "Gerente", curto: "Gerente", perfil: "gestao" },
@@ -100,6 +100,16 @@ export function ehColaboradorGestao(colab, grupo = null) {
     return ehCargoGestao(colab.cargo);
   }
   return Boolean(grupo && grupo.perfil === "gestao");
+}
+
+const GRUPOS_CONHECIDOS = new Set(["d1", "d2", "d3", "d4", "hp1", "hp2", "i1", "x", "y", "z"]);
+
+export function obterClasseGrupo(grupoId) {
+  const limpo = String(grupoId || "").trim().toLowerCase();
+  if (GRUPOS_CONHECIDOS.has(limpo)) {
+    return `pill-grupo pill-grupo-${limpo}`;
+  }
+  return "pill-grupo";
 }
 
 export function obterClasseCargo(cargoId) {
@@ -219,29 +229,275 @@ function criarSvgIcone(viewBox, paths, className) {
   return svg;
 }
 
-/**
- * Envolve um <select> com estrutura visual corporativa e seta SVG própria (100% CSP).
- */
-export function criarSelectEstilizado(selectEl, { compacto = false, className = "" } = {}) {
-  selectEl.classList.add("campo-select-custom");
-  if (compacto) selectEl.classList.add("compacto");
+/* =========================================================
+   POPOVERS CORPORATIVOS (DROPDOWN, CALENDÁRIO E MÊS)
+   Zero <select>, <input type="date"> ou <input type="month"> nativos.
+   ========================================================= */
+let listenersPopoverRegistrados = false;
+const popoversAbertos = new Set();
 
-  const iconeSeta = criarSvgIcone(
-    "0 0 20 20",
-    [{ tag: "path", attrs: { d: "M6 8l4 4 4-4" } }],
-    "select-chevron-svg",
-  );
+function fecharPopoversAbertos(excetoWrap = null) {
+  for (const item of Array.from(popoversAbertos)) {
+    if (excetoWrap && item.wrap === excetoWrap) continue;
+    item.fechar();
+  }
+}
 
-  const classes = ["select-wrap"];
-  if (compacto) classes.push("compacto");
-  if (className) classes.push(className);
+function registrarListenersPopovers() {
+  if (listenersPopoverRegistrados || typeof document === "undefined") return;
+  listenersPopoverRegistrados = true;
 
-  return criarEl("div", { className: classes.join(" ") }, [selectEl, iconeSeta]);
+  document.addEventListener("click", (evento) => {
+    for (const item of Array.from(popoversAbertos)) {
+      if (!item.wrap.isConnected) {
+        popoversAbertos.delete(item);
+        continue;
+      }
+      if (!item.wrap.contains(evento.target)) {
+        item.fechar();
+      }
+    }
+  });
+
+  document.addEventListener("keydown", (evento) => {
+    if (evento.key === "Escape") {
+      fecharPopoversAbertos();
+    }
+  });
+}
+
+function posicionarPopover(wrap, menuEl) {
+  menuEl.classList.remove("acima", "alinhar-direita");
+  if (typeof window === "undefined") return;
+
+  const rectWrap = wrap.getBoundingClientRect();
+  const rectMenu = menuEl.getBoundingClientRect();
+  const containerModal = wrap.closest ? wrap.closest(".modal-corpo") : null;
+  const limiteInferior = containerModal
+    ? containerModal.getBoundingClientRect().bottom
+    : window.innerHeight;
+  const limiteSuperior = containerModal
+    ? containerModal.getBoundingClientRect().top
+    : 0;
+  const limiteDireito = containerModal
+    ? containerModal.getBoundingClientRect().right
+    : window.innerWidth;
+
+  const espacoAbaixo = limiteInferior - rectWrap.bottom;
+  const espacoAcima = rectWrap.top - limiteSuperior;
+  if (espacoAbaixo < rectMenu.height + 10 && espacoAcima > espacoAbaixo) {
+    menuEl.classList.add("acima");
+  }
+
+  if (rectWrap.left + rectMenu.width > limiteDireito - 8) {
+    menuEl.classList.add("alinhar-direita");
+  }
 }
 
 /**
- * Cria um seletor de data estilizado com ícone de calendário, disparando o picker nativo
- * sem expor o visual padrão do navegador.
+ * Dropdown corporativo 100% customizado (DOM + CSS, sem <select> nativo e sem inline style).
+ * opcoes: [{ valor, rotulo, grupo? }]
+ */
+export function criarDropdownCorporativo({
+  id,
+  opcoes = [],
+  value = "",
+  ariaLabel,
+  placeholder = "Selecionar",
+  compacto = false,
+  larguraTotal = false,
+  className = "",
+  disabled = false,
+  onChange,
+} = {}) {
+  registrarListenersPopovers();
+
+  let listaOpcoes = Array.isArray(opcoes) ? [...opcoes] : [];
+  let valorAtual = value !== undefined && value !== null ? String(value) : "";
+  let aberto = false;
+
+  const textoBtn = criarEl("span", { className: "dropdown-corp-texto" });
+  const iconeSeta = criarSvgIcone(
+    "0 0 20 20",
+    [{ tag: "path", attrs: { d: "M6 8l4 4 4-4" } }],
+    "dropdown-corp-chevron",
+  );
+
+  const button = criarEl(
+    "button",
+    {
+      className: compacto ? "dropdown-corp-btn compacto" : "dropdown-corp-btn",
+      attrs: {
+        id: id || undefined,
+        type: "button",
+        "aria-haspopup": "listbox",
+        "aria-expanded": "false",
+        "aria-label": ariaLabel || undefined,
+        disabled: disabled ? "" : undefined,
+      },
+    },
+    [textoBtn, iconeSeta],
+  );
+
+  const menu = criarEl("div", {
+    className: "dropdown-corp-menu",
+    attrs: { role: "listbox", hidden: "" },
+  });
+
+  const classes = ["dropdown-corp"];
+  if (compacto) classes.push("compacto");
+  if (larguraTotal) classes.push("bloco");
+  if (disabled) classes.push("desabilitado");
+  if (className) classes.push(className);
+
+  const wrap = criarEl("div", { className: classes.join(" ") }, [button, menu]);
+
+  const atualizarRotulo = () => {
+    const encontrada = listaOpcoes.find((op) => String(op.valor) === valorAtual);
+    if (encontrada) {
+      textoBtn.textContent = encontrada.rotulo;
+      textoBtn.classList.remove("vazio");
+    } else if (listaOpcoes.length > 0 && !valorAtual) {
+      textoBtn.textContent = placeholder;
+      textoBtn.classList.add("vazio");
+    } else {
+      textoBtn.textContent = valorAtual || placeholder;
+      textoBtn.classList.toggle("vazio", !valorAtual);
+    }
+  };
+
+  const fechar = () => {
+    if (!aberto) return;
+    aberto = false;
+    menu.hidden = true;
+    menu.classList.remove("acima", "alinhar-direita");
+    button.setAttribute("aria-expanded", "false");
+    wrap.classList.remove("aberto");
+    popoversAbertos.delete(registroPopover);
+  };
+
+  const registroPopover = { wrap, fechar };
+
+  const renderOpcoes = () => {
+    const filhos = [];
+    let ultimoGrupo = null;
+    for (const op of listaOpcoes) {
+      const grupoNome = op.grupo || null;
+      if (grupoNome && grupoNome !== ultimoGrupo) {
+        filhos.push(
+          criarEl("div", {
+            className: "dropdown-corp-grupo",
+            text: grupoNome,
+            attrs: { role: "presentation" },
+          }),
+        );
+        ultimoGrupo = grupoNome;
+      }
+      const valStr = String(op.valor);
+      const sel = valStr === valorAtual;
+      const btnOp = criarEl("button", {
+        className: sel ? "dropdown-corp-opcao selecionada" : "dropdown-corp-opcao",
+        text: op.rotulo,
+        attrs: {
+          type: "button",
+          role: "option",
+          "aria-selected": sel ? "true" : "false",
+          disabled: op.disabled ? "" : undefined,
+        },
+      });
+      btnOp.addEventListener("click", (evento) => {
+        evento.stopPropagation();
+        if (op.disabled) return;
+        const mudou = valStr !== valorAtual;
+        valorAtual = valStr;
+        atualizarRotulo();
+        renderOpcoes();
+        fechar();
+        button.focus();
+        if (mudou && typeof onChange === "function") {
+          onChange(valorAtual);
+        }
+      });
+      filhos.push(btnOp);
+    }
+    menu.replaceChildren(...filhos);
+  };
+
+  const abrir = () => {
+    if (disabled || aberto) return;
+    fecharPopoversAbertos(wrap);
+    renderOpcoes();
+    menu.hidden = false;
+    aberto = true;
+    button.setAttribute("aria-expanded", "true");
+    wrap.classList.add("aberto");
+    popoversAbertos.add(registroPopover);
+    posicionarPopover(wrap, menu);
+  };
+
+  button.addEventListener("click", (evento) => {
+    evento.stopPropagation();
+    if (aberto) fechar();
+    else abrir();
+  });
+
+  atualizarRotulo();
+  renderOpcoes();
+
+  const api = {
+    wrap,
+    button,
+    getValue: () => valorAtual,
+    setValue: (novoValor, disparar = false) => {
+      const valStr = novoValor !== undefined && novoValor !== null ? String(novoValor) : "";
+      const mudou = valStr !== valorAtual;
+      valorAtual = valStr;
+      atualizarRotulo();
+      renderOpcoes();
+      if (mudou && disparar && typeof onChange === "function") {
+        onChange(valorAtual);
+      }
+    },
+    setOpcoes: (novasOpcoes, novoValor) => {
+      listaOpcoes = Array.isArray(novasOpcoes) ? [...novasOpcoes] : [];
+      if (novoValor !== undefined) {
+        valorAtual = novoValor !== null ? String(novoValor) : "";
+      } else if (!listaOpcoes.some((op) => String(op.valor) === valorAtual)) {
+        valorAtual = listaOpcoes[0] ? String(listaOpcoes[0].valor) : "";
+      }
+      atualizarRotulo();
+      renderOpcoes();
+    },
+    get value() {
+      return valorAtual;
+    },
+    set value(v) {
+      api.setValue(v, false);
+    },
+  };
+
+  return api;
+}
+
+function obterHojeLocalFallback() {
+  const agora = new Date();
+  const y = agora.getFullYear();
+  const m = String(agora.getMonth() + 1).padStart(2, "0");
+  const d = String(agora.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function paraDataISOPartes(ano, mesZeroBased, dia) {
+  const dt = new Date(Date.UTC(ano, mesZeroBased, dia));
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(dt.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Seletor de data 100% customizado (sem <input type="date"> nativo).
+ * Clicar em qualquer ponto da pílula abre o calendário corporativo imediatamente.
  */
 export function criarSeletorDataEstilizado({
   id,
@@ -251,23 +507,24 @@ export function criarSeletorDataEstilizado({
   placeholder = "Selecionar data",
   larguraTotal = false,
   disabled = false,
+  dataHojeISO = null,
   onChange,
 }) {
-  const input = criarEl("input", {
-    className: "data-pilula-input",
-    attrs: {
-      id,
-      type: "date",
-      value,
-      min: min || undefined,
-      disabled: disabled ? "" : undefined,
-      "aria-label": ariaLabel || "Escolher data",
-    },
-  });
+  registrarListenersPopovers();
+
+  const hojeISO =
+    dataHojeISO && REGEX_DATA_ISO_SIMPLES.test(dataHojeISO)
+      ? dataHojeISO
+      : obterHojeLocalFallback();
+  let valorAtual = value && REGEX_DATA_ISO_SIMPLES.test(value) ? value : "";
+  const refInicial = valorAtual || hojeISO;
+  let anoVisivel = Number(refInicial.slice(0, 4));
+  let mesVisivel = Number(refInicial.slice(5, 7)) - 1;
+  let aberto = false;
 
   const textoData = criarEl("span", {
-    className: value ? "data-pilula-texto" : "data-pilula-texto vazio",
-    text: value ? formatarDataBR(value) : placeholder,
+    className: valorAtual ? "data-pilula-texto" : "data-pilula-texto vazio",
+    text: valorAtual ? formatarDataBR(valorAtual) : placeholder,
   });
 
   const iconeCal = criarSvgIcone(
@@ -285,44 +542,211 @@ export function criarSeletorDataEstilizado({
     "data-pilula-seta",
   );
 
-  input.addEventListener("change", () => {
-    if (input.value) {
-      textoData.textContent = formatarDataBR(input.value);
+  const classesBtn = ["data-pilula-btn"];
+  if (larguraTotal) classesBtn.push("bloco");
+
+  const btnTrigger = criarEl(
+    "button",
+    {
+      className: classesBtn.join(" "),
+      attrs: {
+        id: id || undefined,
+        type: "button",
+        "aria-haspopup": "dialog",
+        "aria-expanded": "false",
+        "aria-label": ariaLabel || "Escolher data",
+        disabled: disabled ? "" : undefined,
+      },
+    },
+    [iconeCal, textoData, iconeSeta],
+  );
+
+  const popover = criarEl("div", {
+    className: "cal-popover",
+    attrs: { role: "dialog", "aria-label": "Calendário", hidden: "" },
+  });
+
+  const classesWrap = ["data-pilula-wrap"];
+  if (larguraTotal) classesWrap.push("bloco");
+  if (disabled) classesWrap.push("desabilitado");
+
+  const wrap = criarEl("div", { className: classesWrap.join(" ") }, [btnTrigger, popover]);
+
+  const atualizarTexto = () => {
+    if (valorAtual) {
+      textoData.textContent = formatarDataBR(valorAtual);
       textoData.classList.remove("vazio");
     } else {
       textoData.textContent = placeholder;
       textoData.classList.add("vazio");
     }
-    if (typeof onChange === "function") onChange(input.value);
-  });
+  };
 
-  const classes = ["data-pilula-wrap"];
-  if (larguraTotal) classes.push("bloco");
-  if (disabled) classes.push("desabilitado");
+  const fechar = () => {
+    if (!aberto) return;
+    aberto = false;
+    popover.hidden = true;
+    popover.classList.remove("acima", "alinhar-direita");
+    btnTrigger.setAttribute("aria-expanded", "false");
+    wrap.classList.remove("aberto");
+    popoversAbertos.delete(registroPopover);
+  };
 
-  const wrap = criarEl("div", { className: classes.join(" ") }, [
-    iconeCal,
-    textoData,
-    iconeSeta,
-    input,
-  ]);
+  const registroPopover = { wrap, fechar };
 
-  wrap.addEventListener("click", (evento) => {
-    if (disabled) return;
-    if (evento.target !== input && typeof input.showPicker === "function") {
-      try {
-        input.showPicker();
-      } catch {
-        input.focus();
+  const selecionarData = (novaDataISO) => {
+    if (min && novaDataISO < min) return;
+    valorAtual = novaDataISO;
+    atualizarTexto();
+    fechar();
+    if (typeof onChange === "function") onChange(valorAtual);
+  };
+
+  const renderCalendario = () => {
+    const btnMesAnt = criarEl("button", {
+      className: "cal-nav-btn",
+      text: "‹",
+      attrs: { type: "button", "aria-label": "Mês anterior" },
+    });
+    btnMesAnt.addEventListener("click", (evento) => {
+      evento.stopPropagation();
+      mesVisivel -= 1;
+      if (mesVisivel < 0) {
+        mesVisivel = 11;
+        anoVisivel -= 1;
       }
+      renderCalendario();
+    });
+
+    const btnMesProx = criarEl("button", {
+      className: "cal-nav-btn",
+      text: "›",
+      attrs: { type: "button", "aria-label": "Próximo mês" },
+    });
+    btnMesProx.addEventListener("click", (evento) => {
+      evento.stopPropagation();
+      mesVisivel += 1;
+      if (mesVisivel > 11) {
+        mesVisivel = 0;
+        anoVisivel += 1;
+      }
+      renderCalendario();
+    });
+
+    const cabecalho = criarEl("div", { className: "cal-cabecalho" }, [
+      btnMesAnt,
+      criarEl("span", {
+        className: "cal-titulo-mes",
+        text: `${NOMES_MESES[mesVisivel]} ${anoVisivel}`,
+      }),
+      btnMesProx,
+    ]);
+
+    const semanaCab = criarEl(
+      "div",
+      { className: "cal-grid-semana", attrs: { "aria-hidden": "true" } },
+      NOMES_DIAS_SEMANA_CURTOS.map((d) => criarEl("span", { text: d })),
+    );
+
+    const primeiroDiaSemanaUTC = new Date(Date.UTC(anoVisivel, mesVisivel, 1)).getUTCDay();
+    const offsetSeg = primeiroDiaSemanaUTC === 0 ? 6 : primeiroDiaSemanaUTC - 1;
+    const diasNoMes = new Date(Date.UTC(anoVisivel, mesVisivel + 1, 0)).getUTCDate();
+    const totalCelulas = Math.ceil((offsetSeg + diasNoMes) / 7) * 7;
+
+    const botoesDias = [];
+    for (let i = 0; i < totalCelulas; i += 1) {
+      const diaOffset = i - offsetSeg + 1;
+      const dataISO = paraDataISOPartes(anoVisivel, mesVisivel, diaOffset);
+      const outroMes = diaOffset < 1 || diaOffset > diasNoMes;
+      const diaNumero = Number(dataISO.slice(8, 10));
+      const desabilitadoDia = Boolean(min && dataISO < min);
+
+      const classesDia = ["cal-dia"];
+      if (outroMes) classesDia.push("outro-mes");
+      if (dataISO === hojeISO) classesDia.push("hoje");
+      if (dataISO === valorAtual) classesDia.push("selecionado");
+      if (desabilitadoDia) classesDia.push("desabilitado");
+
+      const btnDia = criarEl("button", {
+        className: classesDia.join(" "),
+        text: String(diaNumero),
+        attrs: {
+          type: "button",
+          disabled: desabilitadoDia ? "" : undefined,
+          "aria-label": formatarDataBR(dataISO),
+          "aria-pressed": dataISO === valorAtual ? "true" : "false",
+        },
+      });
+      btnDia.addEventListener("click", (evento) => {
+        evento.stopPropagation();
+        selecionarData(dataISO);
+      });
+      botoesDias.push(btnDia);
     }
+
+    const gradeDias = criarEl("div", { className: "cal-grid-dias" }, botoesDias);
+
+    const hojePermitido = !min || hojeISO >= min;
+    const btnHoje = criarEl("button", {
+      className: "cal-rodape-btn",
+      text: "Hoje",
+      attrs: { type: "button", disabled: hojePermitido ? undefined : "" },
+    });
+    btnHoje.addEventListener("click", (evento) => {
+      evento.stopPropagation();
+      selecionarData(hojeISO);
+    });
+
+    const btnFechar = criarEl("button", {
+      className: "cal-rodape-btn secundario",
+      text: "Fechar",
+      attrs: { type: "button" },
+    });
+    btnFechar.addEventListener("click", (evento) => {
+      evento.stopPropagation();
+      fechar();
+    });
+
+    const rodape = criarEl("div", { className: "cal-rodape" }, [btnHoje, btnFechar]);
+    popover.replaceChildren(cabecalho, semanaCab, gradeDias, rodape);
+  };
+
+  const abrir = () => {
+    if (disabled || aberto) return;
+    fecharPopoversAbertos(wrap);
+    const base = valorAtual || hojeISO;
+    anoVisivel = Number(base.slice(0, 4));
+    mesVisivel = Number(base.slice(5, 7)) - 1;
+    renderCalendario();
+    popover.hidden = false;
+    aberto = true;
+    btnTrigger.setAttribute("aria-expanded", "true");
+    wrap.classList.add("aberto");
+    popoversAbertos.add(registroPopover);
+    posicionarPopover(wrap, popover);
+  };
+
+  btnTrigger.addEventListener("click", (evento) => {
+    evento.stopPropagation();
+    if (aberto) fechar();
+    else abrir();
   });
+
+  const input = {
+    get value() {
+      return valorAtual;
+    },
+    set value(v) {
+      valorAtual = v && REGEX_DATA_ISO_SIMPLES.test(v) ? v : "";
+      atualizarTexto();
+    },
+  };
 
   return { wrap, input };
 }
 
 /**
- * Cria um seletor de mês (AAAA-MM) estilizado com ícone de calendário.
+ * Seletor de mês (AAAA-MM) 100% customizado (sem <input type="month"> nativo).
  */
 export function criarSeletorMesEstilizado({
   id,
@@ -331,6 +755,8 @@ export function criarSeletorMesEstilizado({
   disabled = false,
   onChange,
 }) {
+  registrarListenersPopovers();
+
   const formatarMes = (mesISO) => {
     if (!mesISO || !mesISO.includes("-")) return "Selecionar mês";
     const [ano, mes] = mesISO.split("-");
@@ -338,20 +764,14 @@ export function criarSeletorMesEstilizado({
     return `${nome} de ${ano}`;
   };
 
-  const input = criarEl("input", {
-    className: "data-pilula-input",
-    attrs: {
-      id,
-      type: "month",
-      value,
-      disabled: disabled ? "" : undefined,
-      "aria-label": ariaLabel || "Escolher mês",
-    },
-  });
+  let valorAtual = /^\d{4}-\d{2}$/.test(value) ? value : "";
+  const hoje = obterHojeLocalFallback();
+  let anoVisivel = Number((valorAtual || hoje).slice(0, 4));
+  let aberto = false;
 
   const textoMes = criarEl("span", {
-    className: value ? "data-pilula-texto" : "data-pilula-texto vazio",
-    text: formatarMes(value),
+    className: valorAtual ? "data-pilula-texto" : "data-pilula-texto vazio",
+    text: formatarMes(valorAtual),
   });
 
   const iconeCal = criarSvgIcone(
@@ -369,28 +789,132 @@ export function criarSeletorMesEstilizado({
     "data-pilula-seta",
   );
 
-  input.addEventListener("change", () => {
-    textoMes.textContent = formatarMes(input.value);
-    textoMes.classList.toggle("vazio", !input.value);
-    if (typeof onChange === "function") onChange(input.value);
+  const btnTrigger = criarEl(
+    "button",
+    {
+      className: "data-pilula-btn bloco",
+      attrs: {
+        id: id || undefined,
+        type: "button",
+        "aria-haspopup": "dialog",
+        "aria-expanded": "false",
+        "aria-label": ariaLabel || "Escolher mês",
+        disabled: disabled ? "" : undefined,
+      },
+    },
+    [iconeCal, textoMes, iconeSeta],
+  );
+
+  const popover = criarEl("div", {
+    className: "cal-popover cal-mes-popover",
+    attrs: { role: "dialog", "aria-label": "Escolher mês", hidden: "" },
   });
 
   const wrap = criarEl(
     "div",
     { className: disabled ? "data-pilula-wrap bloco desabilitado" : "data-pilula-wrap bloco" },
-    [iconeCal, textoMes, iconeSeta, input],
+    [btnTrigger, popover],
   );
 
-  wrap.addEventListener("click", (evento) => {
-    if (disabled) return;
-    if (evento.target !== input && typeof input.showPicker === "function") {
-      try {
-        input.showPicker();
-      } catch {
-        input.focus();
-      }
-    }
+  const fechar = () => {
+    if (!aberto) return;
+    aberto = false;
+    popover.hidden = true;
+    popover.classList.remove("acima", "alinhar-direita");
+    btnTrigger.setAttribute("aria-expanded", "false");
+    wrap.classList.remove("aberto");
+    popoversAbertos.delete(registroPopover);
+  };
+
+  const registroPopover = { wrap, fechar };
+
+  const renderMeses = () => {
+    const btnAnoAnt = criarEl("button", {
+      className: "cal-nav-btn",
+      text: "‹",
+      attrs: { type: "button", "aria-label": "Ano anterior" },
+    });
+    btnAnoAnt.addEventListener("click", (evento) => {
+      evento.stopPropagation();
+      anoVisivel -= 1;
+      renderMeses();
+    });
+
+    const btnAnoProx = criarEl("button", {
+      className: "cal-nav-btn",
+      text: "›",
+      attrs: { type: "button", "aria-label": "Próximo ano" },
+    });
+    btnAnoProx.addEventListener("click", (evento) => {
+      evento.stopPropagation();
+      anoVisivel += 1;
+      renderMeses();
+    });
+
+    const cabecalho = criarEl("div", { className: "cal-cabecalho" }, [
+      btnAnoAnt,
+      criarEl("span", { className: "cal-titulo-mes", text: String(anoVisivel) }),
+      btnAnoProx,
+    ]);
+
+    const grade = criarEl(
+      "div",
+      { className: "cal-mes-grid" },
+      NOMES_MESES_CURTOS.map((sigla, idx) => {
+        const mesISO = `${anoVisivel}-${String(idx + 1).padStart(2, "0")}`;
+        const sel = mesISO === valorAtual;
+        const btnMes = criarEl("button", {
+          className: sel ? "cal-mes-btn selecionado" : "cal-mes-btn",
+          text: sigla,
+          attrs: {
+            type: "button",
+            "aria-pressed": sel ? "true" : "false",
+          },
+        });
+        btnMes.addEventListener("click", (evento) => {
+          evento.stopPropagation();
+          valorAtual = mesISO;
+          textoMes.textContent = formatarMes(valorAtual);
+          textoMes.classList.remove("vazio");
+          fechar();
+          if (typeof onChange === "function") onChange(valorAtual);
+        });
+        return btnMes;
+      }),
+    );
+
+    popover.replaceChildren(cabecalho, grade);
+  };
+
+  const abrir = () => {
+    if (disabled || aberto) return;
+    fecharPopoversAbertos(wrap);
+    anoVisivel = Number((valorAtual || hoje).slice(0, 4));
+    renderMeses();
+    popover.hidden = false;
+    aberto = true;
+    btnTrigger.setAttribute("aria-expanded", "true");
+    wrap.classList.add("aberto");
+    popoversAbertos.add(registroPopover);
+    posicionarPopover(wrap, popover);
+  };
+
+  btnTrigger.addEventListener("click", (evento) => {
+    evento.stopPropagation();
+    if (aberto) fechar();
+    else abrir();
   });
+
+  const input = {
+    get value() {
+      return valorAtual;
+    },
+    set value(v) {
+      valorAtual = /^\d{4}-\d{2}$/.test(v) ? v : "";
+      textoMes.textContent = formatarMes(valorAtual);
+      textoMes.classList.toggle("vazio", !valorAtual);
+    },
+  };
 
   return { wrap, input };
 }

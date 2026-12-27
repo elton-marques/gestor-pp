@@ -17,7 +17,13 @@ import {
   filtrarColaboradoresEquipe,
   listarExcecoesOrdenadas,
 } from "../public/js/views/equipe.js";
-import { obterClasseCargo, obterClassePosto } from "../public/js/ui.js";
+import {
+  ROTULOS_TURNO,
+  obterClasseCargo,
+  obterClasseGrupo,
+  obterClassePosto,
+  obterRotuloCargo,
+} from "../public/js/ui.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(__dirname, "..", "public", "data");
@@ -442,4 +448,28 @@ test("separa contagem de Operação e Gestão nos disponíveis e atribui cores d
     obterClassePosto("Gestão"),
   ]);
   assert.equal(classesPostos.size, 13);
+
+  // Rótulos atualizados (Intermédio, Nível 1 / Nível 2)
+  assert.equal(ROTULOS_TURNO.intermedio, "Intermédio");
+  assert.equal(obterRotuloCargo("auxiliar_1", { curto: true }), "Nível 1");
+  assert.equal(obterRotuloCargo("auxiliar_2", { curto: true }), "Nível 2");
+
+  // Cada grupo tem classe própria
+  const classesGrupos = new Set([
+    "d1",
+    "d2",
+    "d3",
+    "d4",
+    "hp1",
+    "hp2",
+    "i1",
+    "x",
+    "y",
+    "z",
+  ].map((g) => obterClasseGrupo(g)));
+  assert.equal(classesGrupos.size, 10);
+
+  // Grupos em DSR na segunda 2026-12-28 (semana 3: D3 [1,5], HP1 [1,6], X [1,4])
+  const idsDsr = dia.gruposEmDsr.map((g) => g.id).sort();
+  assert.deepEqual(idsDsr, ["d3", "hp1", "x"]);
 });

@@ -17,6 +17,19 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.9.0",
+    data: "27/12/2026",
+    itens: [
+      "Escala do Dia redesenhada para montar por posto: cada posto (CFTV, P1 a P8, Móveis, Self Checkout e Gestão) exibe quem está alocado e permite clicar para escolher pessoas em um modal corporativo.",
+      "No posto CFTV, apenas colaboradores habilitados aparecem por padrão, com opção de exceção/treinamento para alocar outra pessoa e registrar a observação Em treinamento.",
+      "Visual mais limpo: badges curtas Nível 1 e Nível 2 com cores suaves e próximas, remoção do selo Ajustado, identificação colorida para cada grupo (D1 a D4, HP1, HP2, I1, X, Y e Z) e grupos em DSR exibidos ao lado de Folga / Ausentes.",
+      "Rótulo do turno corrigido para Intermédio em todo o aplicativo.",
+      "Visão Semana exibe o total de disponíveis junto com as pílulas Auxiliares e Gestores.",
+      "Aba Equipe separada por cargo (Gerente, Supervisor, Encarregado, Prevenção Nível 2 e Prevenção Nível 1).",
+      "Todos os menus de seleção, calendário de data e seletor de mês agora são 100% customizados e estilizados no padrão corporativo do app (clicáveis em toda a área).",
+    ],
+  },
+  {
     versao: "1.8.0",
     data: "27/12/2026",
     itens: [

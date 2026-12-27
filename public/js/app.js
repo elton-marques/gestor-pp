@@ -40,7 +40,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.8.0";
+const VERSAO_APP = "1.9.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -64,7 +64,7 @@ const estado = {
     filtroTurno: "todos",
     filtroCategoria: "todas",
     filtroCargo: "todos",
-    editandoAlocacaoColabId: null,
+    modalPosto: null,
     mensagem: null,
     tipoMensagem: "sucesso",
   },
@@ -224,6 +224,7 @@ function navegarParaAba(novaAba) {
   if (elModalApp && elModalApp.open) {
     elModalApp.close();
     estado.telaEquipe.modalAberto = null;
+    estado.telaDia.modalPosto = null;
   }
   if (novaAba === estado.abaAtiva) {
     window.scrollTo({ top: 0, behavior: prefereMovimentoReduzido() ? "instant" : "smooth" });
@@ -290,6 +291,7 @@ function renderizarAbaAtiva() {
       dadosBloqueados: estado.dadosBloqueados,
       dataHojeISO: estado.dataHojeISO,
       estadoDia: estado.telaDia,
+      modalEl: elModalApp,
       onAtualizarEstadoDia: (parcial) => {
         estado.telaDia = { ...estado.telaDia, ...parcial };
         renderizarAbaAtiva();
@@ -318,7 +320,7 @@ function renderizarAbaAtiva() {
           });
           estado.telaDia = {
             ...estado.telaDia,
-            editandoAlocacaoColabId: null,
+            modalPosto: null,
             mensagem: "Alocação restaurada para a definição padrão/mensal.",
             tipoMensagem: "sucesso",
           };
@@ -354,7 +356,7 @@ function renderizarAbaAtiva() {
           });
           estado.telaDia = {
             ...estado.telaDia,
-            editandoAlocacaoColabId: null,
+            modalPosto: null,
             mensagem: "Todos os ajustes pontuais deste dia foram restaurados.",
             tipoMensagem: "sucesso",
           };
@@ -390,7 +392,7 @@ function renderizarAbaAtiva() {
         estado.telaDia = {
           ...estado.telaDia,
           dataSelecionada: dataISO,
-          editandoAlocacaoColabId: null,
+          modalPosto: null,
           mensagem: null,
         };
         navegarParaAba("dia");
@@ -1167,10 +1169,12 @@ async function iniciar() {
       if (evento.target === elModalApp) {
         elModalApp.close();
         estado.telaEquipe.modalAberto = null;
+        estado.telaDia.modalPosto = null;
       }
     });
     elModalApp.addEventListener("cancel", () => {
       estado.telaEquipe.modalAberto = null;
+      estado.telaDia.modalPosto = null;
     });
   }
 
