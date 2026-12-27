@@ -244,6 +244,7 @@ export function classificarColaboradorNoDia(
 }
 
 export const POSTOS_ESSENCIAIS_PP = Object.freeze([
+  "Gestão",
   "CFTV",
   "P1",
   "P4",
@@ -262,23 +263,29 @@ function normalizarNomePosto(posto) {
     .trim();
 }
 
-const CHAVES_POSTOS_ESSENCIAIS = new Set(POSTOS_ESSENCIAIS_PP.map(normalizarNomePosto));
+const CHAVES_POSTOS_ESSENCIAIS_OPERACAO = new Set(
+  ["CFTV", "P1", "P4", "P5", "P7", "Self Checkout"].map(normalizarNomePosto),
+);
 
 /**
  * Retorna true se o posto for essencial (não pode ficar sem cobertura):
- * CFTV, P1, P4, P5, P7 e Self Checkout.
+ * - CFTV, P1, P4, P5, P7 e Self Checkout: essenciais em todos os turnos.
+ * - Gestão: essencial na Abertura e no Fechamento (pelo menos 1 gestor).
  */
-export function ehPostoEssencial(posto) {
+export function ehPostoEssencial(posto, turnoId = null) {
   const norm = normalizarNomePosto(posto);
   if (!norm) return false;
+  if (norm === "gestao") {
+    return turnoId === null || turnoId === "abertura" || turnoId === "fechamento";
+  }
   if (norm === "selfcheckout") return true;
-  return CHAVES_POSTOS_ESSENCIAIS.has(norm);
+  return CHAVES_POSTOS_ESSENCIAIS_OPERACAO.has(norm);
 }
 
 /**
  * Retorna prioridade numérica de ordenação para um posto na Escala do Dia:
- * CFTV -> P1..P8 -> Móvel Geral -> Móvel 1 Não Construção -> Móvel 2 Construção ->
- * Móvel 3 Cinefoto -> Self Checkout -> Gestão -> outros postos -> sem posto.
+ * Gestão -> CFTV -> P1..P8 -> Móvel Geral -> Móvel 1 Não Construção ->
+ * Móvel 2 Construção -> Móvel 3 Cinefoto -> Self Checkout -> outros -> sem posto.
  */
 export function obterOrdemPosto(posto) {
   const bruto = typeof posto === "string" ? posto.trim() : "";
@@ -286,6 +293,7 @@ export function obterOrdemPosto(posto) {
 
   const norm = normalizarNomePosto(bruto);
 
+  if (norm === "gestao") return 50;
   if (norm === "cftv") return 100;
 
   const matchP = norm.match(/^p\s*(\d+)$/);
@@ -304,8 +312,6 @@ export function obterOrdemPosto(posto) {
 
   if (norm.includes("self") && norm.includes("checkout")) return 400;
   if (norm === "selfcheckout") return 400;
-
-  if (norm === "gestao") return 500;
 
   return 600;
 }

@@ -21,6 +21,7 @@ export const MAX_OBS_LENGTH = 140;
 export const MAX_OBS_GERAL_LENGTH = 280;
 
 export const POSTOS_PADRAO_PP = Object.freeze([
+  "Gestão",
   "CFTV",
   "P1",
   "P4",
@@ -33,7 +34,6 @@ export const POSTOS_PADRAO_PP = Object.freeze([
   "Móvel 2 Construção",
   "Móvel 3 Cinefoto",
   "Self Checkout",
-  "Gestão",
 ]);
 
 const REGEX_ID = /^[a-z0-9][a-z0-9_-]*$/i;

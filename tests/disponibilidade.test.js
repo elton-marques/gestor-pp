@@ -349,6 +349,7 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
 
   const postosOrdenados = dia.disponiveis.map((item) => item.postoEfetivo);
   assert.deepEqual(postosOrdenados, [
+    "Gestão",
     "CFTV",
     "P1",
     "P4",
@@ -358,9 +359,9 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
     "Móvel 2 Construção",
     "Móvel 3 Cinefoto",
     "Self Checkout",
-    "Gestão",
     "",
   ]);
+  assert.ok(obterOrdemPosto("Gestão") < obterOrdemPosto("CFTV"));
   assert.ok(obterOrdemPosto("CFTV") < obterOrdemPosto("P1"));
   assert.ok(obterOrdemPosto("P1") < obterOrdemPosto("P8"));
   assert.ok(obterOrdemPosto("Móvel Geral") < obterOrdemPosto("Móvel 1 Não Construção"));
@@ -368,15 +369,25 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
   assert.ok(obterOrdemPosto("Móvel 2 Construção") < obterOrdemPosto("Móvel 3 Cinefoto"));
   assert.ok(obterOrdemPosto("Móvel 3 Cinefoto") < obterOrdemPosto("Self Checkout"));
 
-  // Postos essenciais (6 obrigatórios)
-  assert.deepEqual([...POSTOS_ESSENCIAIS_PP], ["CFTV", "P1", "P4", "P5", "P7", "Self Checkout"]);
-  for (const p of POSTOS_ESSENCIAIS_PP) {
-    assert.equal(ehPostoEssencial(p), true, `${p} deve ser essencial`);
+  // Postos essenciais (Gestão obrigatório em Abertura e Fechamento; demais em todos os turnos)
+  assert.deepEqual([...POSTOS_ESSENCIAIS_PP], [
+    "Gestão",
+    "CFTV",
+    "P1",
+    "P4",
+    "P5",
+    "P7",
+    "Self Checkout",
+  ]);
+  assert.equal(ehPostoEssencial("Gestão", "abertura"), true);
+  assert.equal(ehPostoEssencial("Gestão", "fechamento"), true);
+  assert.equal(ehPostoEssencial("Gestão", "intermedio"), false);
+  for (const p of ["CFTV", "P1", "P4", "P5", "P7", "Self Checkout"]) {
+    assert.equal(ehPostoEssencial(p, "abertura"), true, `${p} deve ser essencial`);
   }
   assert.equal(ehPostoEssencial("P6"), false);
   assert.equal(ehPostoEssencial("P8"), false);
   assert.equal(ehPostoEssencial("Móvel Geral"), false);
-  assert.equal(ehPostoEssencial("Gestão"), false);
 });
 
 test("filtrarColaboradoresEquipe filtra por perfil (Auxiliares/Gestão) e horário padrão", async () => {

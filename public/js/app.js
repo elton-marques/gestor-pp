@@ -39,8 +39,9 @@ import { renderDia } from "./views/dia.js";
 import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
+import { fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "1.10.0";
+const VERSAO_APP = "1.11.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -219,17 +220,63 @@ function atualizarNavegacao() {
   }
 }
 
-function navegarParaAba(novaAba) {
-  if (!ORDEM_ABAS.includes(novaAba)) return;
+function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
+  fecharPopoversAbertos();
   if (elModalApp && elModalApp.open) {
     elModalApp.close();
-    estado.telaEquipe.modalAberto = null;
-    estado.telaDia.modalPosto = null;
   }
-  if (novaAba === estado.abaAtiva) {
-    window.scrollTo({ top: 0, behavior: prefereMovimentoReduzido() ? "instant" : "smooth" });
-    return;
+
+  estado.telaDia.modalPosto = null;
+  estado.telaEquipe.modalAberto = null;
+  estado.telaEquipe.modalColaboradorId = null;
+  estado.telaEquipe.modalAusenciaColabId = null;
+  estado.telaEquipe.modalAusenciaGlobal = false;
+  estado.telaEquipe.confirmandoExclusaoId = null;
+  estado.telaEquipe.erroModal = null;
+
+  if (aba === "dia") {
+    estado.telaDia = {
+      ...estado.telaDia,
+      dataSelecionada: preservarDataDia ? estado.telaDia.dataSelecionada : estado.dataHojeISO,
+      filtroTurno: "todos",
+      filtroCategoria: "todas",
+      filtroCargo: "todos",
+      modalPosto: null,
+      mensagem: null,
+    };
+  } else if (aba === "semana") {
+    estado.telaSemana = {
+      dataReferenciaISO: estado.dataHojeISO,
+    };
+  } else if (aba === "equipe") {
+    estado.telaEquipe = {
+      ...estado.telaEquipe,
+      busca: "",
+      filtroPerfil: "todos",
+      filtroTurno: "todos",
+      filtroGrupo: "todos",
+      mostrarInativos: false,
+      modalAberto: null,
+      modalColaboradorId: null,
+      modalAusenciaColabId: null,
+      modalAusenciaGlobal: false,
+      confirmandoExclusaoId: null,
+      erroModal: null,
+      mensagem: null,
+    };
+  } else if (aba === "config") {
+    estado.telaConfig = {
+      backupPendente: null,
+      confirmandoLimpeza: false,
+      mensagem: null,
+      tipoMensagem: "sucesso",
+    };
   }
+}
+
+function navegarParaAba(novaAba, opcoes = {}) {
+  if (!ORDEM_ABAS.includes(novaAba)) return;
+  resetarEstadoVisualAba(novaAba, opcoes);
   estado.abaAtiva = novaAba;
   atualizarNavegacao();
   renderizarAbaAtiva();
@@ -395,7 +442,7 @@ function renderizarAbaAtiva() {
           modalPosto: null,
           mensagem: null,
         };
-        navegarParaAba("dia");
+        navegarParaAba("dia", { preservarDataDia: true });
       },
       onIrParaEquipe: () => {
         navegarParaAba("equipe");

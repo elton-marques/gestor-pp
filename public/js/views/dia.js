@@ -40,6 +40,10 @@ function ehPostoCftv(posto) {
   return normalizarPostoChave(posto) === "cftv";
 }
 
+function ehPostoGestao(posto) {
+  return normalizarPostoChave(posto) === "gestao";
+}
+
 /**
  * Monta metadados limpos em texto único (ex.: "Nível 2 · I1") evitando excesso de badges.
  */
@@ -156,7 +160,8 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
   const postoAlvo = mp.posto;
   const chavePostoAlvo = normalizarPostoChave(postoAlvo);
   const cftv = ehPostoCftv(postoAlvo);
-  const essencial = ehPostoEssencial(postoAlvo);
+  const postoGestao = ehPostoGestao(postoAlvo);
+  const essencial = ehPostoEssencial(postoAlvo, turnoId);
   const mostrarExcecao = Boolean(mp.mostrarExcecao);
   const incluirOutrosTurnos = Boolean(mp.incluirOutrosTurnos);
   const marcarTreinamento = mp.marcarTreinamento !== false;
@@ -424,6 +429,104 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                 className: "campo-ajuda",
                 text: "Nenhum outro colaborador disponível para este turno.",
               }),
+        ]),
+      );
+    }
+  } else if (postoGestao) {
+    const gestoresTurnoSemPosto = resultado.disponiveis.filter(
+      (i) =>
+        i.ehGestao === true &&
+        i.turnoEfetivo === turnoId &&
+        !String(i.postoEfetivo || "").trim() &&
+        !ocupantesIds.has(i.colaborador.id),
+    );
+    const gestoresTurnoOutroPosto = resultado.disponiveis.filter(
+      (i) =>
+        i.ehGestao === true &&
+        i.turnoEfetivo === turnoId &&
+        String(i.postoEfetivo || "").trim() !== "" &&
+        !ocupantesIds.has(i.colaborador.id),
+    );
+    const gestoresOutrosTurnos = incluirOutrosTurnos
+      ? resultado.disponiveis.filter(
+          (i) =>
+            i.ehGestao === true &&
+            i.turnoEfetivo !== turnoId &&
+            !ocupantesIds.has(i.colaborador.id),
+        )
+      : [];
+
+    const listaGestoresTurno = [...gestoresTurnoSemPosto, ...gestoresTurnoOutroPosto];
+
+    corpoFilhos.push(
+      criarEl("div", { className: "modal-secao-divisoria" }, [
+        criarEl("h3", {
+          className: "titulo-subsecao",
+          text: `Gestores disponíveis neste turno (${listaGestoresTurno.length})`,
+        }),
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Apenas cargos de liderança (Encarregado, Supervisor e Gerente) podem assumir o posto Gestão.",
+        }),
+        listaGestoresTurno.length > 0
+          ? criarEl(
+              "div",
+              { className: "modal-lista-selecao" },
+              listaGestoresTurno.map((item) =>
+                criarBotaoPessoaModal(item, {
+                  acaoTexto: item.postoEfetivo ? "Mover" : "Alocar",
+                  detalheExtra: item.postoEfetivo ? `Hoje em ${item.postoEfetivo}` : "",
+                  onEscolher: () => alocarPessoa(item),
+                }),
+              ),
+            )
+          : criarEl("p", {
+              className: "campo-ajuda",
+              text: "Nenhum outro gestor disponível neste turno.",
+            }),
+      ]),
+    );
+
+    const checkOutrosGest = criarEl("input", {
+      attrs: {
+        id: "modal-posto-outros-turnos",
+        type: "checkbox",
+        checked: incluirOutrosTurnos ? "" : undefined,
+      },
+    });
+    checkOutrosGest.addEventListener("change", () => {
+      onAtualizarEstadoDia({
+        modalPosto: { ...mp, incluirOutrosTurnos: checkOutrosGest.checked, obs: inputObs.value },
+      });
+    });
+
+    corpoFilhos.push(
+      criarEl("div", { className: "modal-secao-divisoria formulario" }, [
+        criarEl("label", { className: "check-linha" }, [
+          checkOutrosGest,
+          criarEl("span", { text: "Mostrar gestores de outros turnos / sem turno" }),
+        ]),
+      ]),
+    );
+
+    if (incluirOutrosTurnos && gestoresOutrosTurnos.length > 0) {
+      corpoFilhos.push(
+        criarEl("div", { className: "modal-secao-divisoria" }, [
+          criarEl("h3", {
+            className: "titulo-subsecao",
+            text: `Gestores de outros turnos (${gestoresOutrosTurnos.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao" },
+            gestoresOutrosTurnos.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Trazer",
+                detalheExtra: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
+                onEscolher: () => alocarPessoa(item),
+              }),
+            ),
+          ),
         ]),
       );
     }
@@ -877,7 +980,7 @@ export function renderDia(container, contexto) {
       criarEl("h2", { className: "titulo-secao", text: tituloDisponiveis }),
       criarEl("span", {
         className: "texto-micro",
-        text: "Essenciais: CFTV, P1, P4, P5, P7 e Self Checkout",
+        text: "Essenciais: Gestão (Ab/Fec), CFTV, P1, P4, P5, P7 e Self Checkout",
       }),
     ]),
   ];
@@ -968,8 +1071,8 @@ export function renderDia(container, contexto) {
     const todosNoTurno = resultado.disponiveis.filter((i) => i.turnoEfetivo === turnoId);
     const postosDoTurno = construirListaPostosOrdenada(postosCadastrados, itensTurno);
     const essenciaisSemCobertura = [];
-
-    const listaPostosEl = criarEl("ul", { className: "lista-postos-dia" });
+    const linhasVisiveis = [];
+    const linhasOpcionaisLivres = [];
 
     for (const posto of postosDoTurno) {
       const chave = normalizarPostoChave(posto);
@@ -987,7 +1090,7 @@ export function renderDia(container, contexto) {
         continue;
       }
 
-      const essencial = ehPostoEssencial(posto);
+      const essencial = ehPostoEssencial(posto, turnoId);
       const essencialSemCobertura =
         essencial && ocupantesReais.length === 0 && !resultado.ehLojaFechadaConfirmada;
 
@@ -1076,32 +1179,73 @@ export function renderDia(container, contexto) {
       if (!ocupado) classesSlot.push("vago");
       if (essencialSemCobertura) classesSlot.push("essencial-vago");
 
-      listaPostosEl.append(
-        criarEl("li", { className: classesSlot.join(" ") }, [
-          criarEl("div", { className: "posto-slot-nome-wrap" }, [
-            criarEl("span", {
-              className: essencial ? "posto-slot-nome essencial" : "posto-slot-nome",
-              text: posto,
-            }),
-          ]),
-          areaOcupantes,
-          criarEl("div", { className: "posto-slot-acao" }, [btnAlocar]),
+      const linhaEl = criarEl("li", { className: classesSlot.join(" ") }, [
+        criarEl("div", { className: "posto-slot-nome-wrap" }, [
+          criarEl("span", {
+            className: essencial ? "posto-slot-nome essencial" : "posto-slot-nome",
+            text: posto,
+          }),
         ]),
-      );
+        areaOcupantes,
+        criarEl("div", { className: "posto-slot-acao" }, [btnAlocar]),
+      ]);
+
+      if (ocupado || essencialSemCobertura) {
+        linhasVisiveis.push(linhaEl);
+      } else {
+        linhasOpcionaisLivres.push(linhaEl);
+      }
     }
 
     const semPostoTurno = itensTurno.filter((item) => !String(item.postoEfetivo || "").trim());
+    const semPostoReaisTurno = todosNoTurno.filter(
+      (item) => !String(item.postoEfetivo || "").trim(),
+    );
 
-    const alertaEssenciaisEl =
-      essenciaisSemCobertura.length > 0 && filtroCargoAtivo !== "gestao"
-        ? criarEl("div", { className: "alerta-essenciais-barra", attrs: { role: "alert" } }, [
-            criarEl("strong", {
-              text:
-                essenciaisSemCobertura.length === 1
-                  ? "1 posto essencial sem cobertura:"
-                  : `${essenciaisSemCobertura.length} postos essenciais sem cobertura:`,
+    let barraStatusTurno = null;
+    if (essenciaisSemCobertura.length > 0) {
+      barraStatusTurno = criarEl("div", { className: "alerta-essenciais-barra", attrs: { role: "alert" } }, [
+        criarEl("strong", {
+          text:
+            essenciaisSemCobertura.length === 1
+              ? "1 posto essencial sem cobertura:"
+              : `${essenciaisSemCobertura.length} postos essenciais sem cobertura:`,
+        }),
+        criarEl("span", { text: ` ${essenciaisSemCobertura.join(", ")}` }),
+      ]);
+    } else if (
+      todosNoTurno.length > 0 &&
+      !resultado.ehLojaFechadaConfirmada
+    ) {
+      barraStatusTurno = criarEl("div", { className: "status-escala-ok", attrs: { role: "status" } }, [
+        criarEl("strong", {
+          text:
+            semPostoReaisTurno.length === 0
+              ? "Escala completa"
+              : "Todos os postos essenciais cobertos",
+        }),
+        criarEl("span", {
+          text:
+            semPostoReaisTurno.length === 0
+              ? " · Todos os postos essenciais cobertos e equipe alocada."
+              : ` · ${semPostoReaisTurno.length} disponível(is) sem posto.`,
+        }),
+      ]);
+    }
+
+    const listaPostosEl =
+      linhasVisiveis.length > 0
+        ? criarEl("ul", { className: "lista-postos-dia" }, linhasVisiveis)
+        : null;
+
+    const acordeaoLivres =
+      linhasOpcionaisLivres.length > 0
+        ? criarEl("details", { className: "postos-livres-acordeao" }, [
+            criarEl("summary", {
+              className: "postos-livres-summary",
+              text: `Postos opcionais livres (${linhasOpcionaisLivres.length})`,
             }),
-            criarEl("span", { text: ` ${essenciaisSemCobertura.join(", ")}` }),
+            criarEl("ul", { className: "lista-postos-dia" }, linhasOpcionaisLivres),
           ])
         : null;
 
@@ -1113,8 +1257,9 @@ export function renderDia(container, contexto) {
         }),
         criarEl("span", { className: "bloco-turno-horario", text: horarioTxt }),
       ]),
-      alertaEssenciaisEl,
+      barraStatusTurno,
       listaPostosEl,
+      acordeaoLivres,
     ];
 
     if (semPostoTurno.length > 0) {
@@ -1185,6 +1330,104 @@ export function renderDia(container, contexto) {
         text: "Nenhuma folga ou ausência registrada para esta data.",
       }),
     );
+  } else if (postoGestao) {
+    const gestoresTurnoSemPosto = resultado.disponiveis.filter(
+      (i) =>
+        i.ehGestao === true &&
+        i.turnoEfetivo === turnoId &&
+        !String(i.postoEfetivo || "").trim() &&
+        !ocupantesIds.has(i.colaborador.id),
+    );
+    const gestoresTurnoOutroPosto = resultado.disponiveis.filter(
+      (i) =>
+        i.ehGestao === true &&
+        i.turnoEfetivo === turnoId &&
+        String(i.postoEfetivo || "").trim() !== "" &&
+        !ocupantesIds.has(i.colaborador.id),
+    );
+    const gestoresOutrosTurnos = incluirOutrosTurnos
+      ? resultado.disponiveis.filter(
+          (i) =>
+            i.ehGestao === true &&
+            i.turnoEfetivo !== turnoId &&
+            !ocupantesIds.has(i.colaborador.id),
+        )
+      : [];
+
+    const listaGestoresTurno = [...gestoresTurnoSemPosto, ...gestoresTurnoOutroPosto];
+
+    corpoFilhos.push(
+      criarEl("div", { className: "modal-secao-divisoria" }, [
+        criarEl("h3", {
+          className: "titulo-subsecao",
+          text: `Gestores disponíveis neste turno (${listaGestoresTurno.length})`,
+        }),
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Apenas cargos de liderança (Encarregado, Supervisor e Gerente) podem assumir o posto Gestão.",
+        }),
+        listaGestoresTurno.length > 0
+          ? criarEl(
+              "div",
+              { className: "modal-lista-selecao" },
+              listaGestoresTurno.map((item) =>
+                criarBotaoPessoaModal(item, {
+                  acaoTexto: item.postoEfetivo ? "Mover" : "Alocar",
+                  detalheExtra: item.postoEfetivo ? `Hoje em ${item.postoEfetivo}` : "",
+                  onEscolher: () => alocarPessoa(item),
+                }),
+              ),
+            )
+          : criarEl("p", {
+              className: "campo-ajuda",
+              text: "Nenhum outro gestor disponível neste turno.",
+            }),
+      ]),
+    );
+
+    const checkOutrosGest = criarEl("input", {
+      attrs: {
+        id: "modal-posto-outros-turnos",
+        type: "checkbox",
+        checked: incluirOutrosTurnos ? "" : undefined,
+      },
+    });
+    checkOutrosGest.addEventListener("change", () => {
+      onAtualizarEstadoDia({
+        modalPosto: { ...mp, incluirOutrosTurnos: checkOutrosGest.checked, obs: inputObs.value },
+      });
+    });
+
+    corpoFilhos.push(
+      criarEl("div", { className: "modal-secao-divisoria formulario" }, [
+        criarEl("label", { className: "check-linha" }, [
+          checkOutrosGest,
+          criarEl("span", { text: "Mostrar gestores de outros turnos / sem turno" }),
+        ]),
+      ]),
+    );
+
+    if (incluirOutrosTurnos && gestoresOutrosTurnos.length > 0) {
+      corpoFilhos.push(
+        criarEl("div", { className: "modal-secao-divisoria" }, [
+          criarEl("h3", {
+            className: "titulo-subsecao",
+            text: `Gestores de outros turnos (${gestoresOutrosTurnos.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao" },
+            gestoresOutrosTurnos.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Trazer",
+                detalheExtra: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
+                onEscolher: () => alocarPessoa(item),
+              }),
+            ),
+          ),
+        ]),
+      );
+    }
   } else {
     filhosAusentes.push(
       criarEl(
@@ -1308,7 +1551,105 @@ export function renderDia(container, contexto) {
         mensagem: `Escala de ${formatarDataBR(dataISO)} copiada para a área de transferência.`,
         tipoMensagem: "sucesso",
       });
-    } else {
+    } else if (postoGestao) {
+    const gestoresTurnoSemPosto = resultado.disponiveis.filter(
+      (i) =>
+        i.ehGestao === true &&
+        i.turnoEfetivo === turnoId &&
+        !String(i.postoEfetivo || "").trim() &&
+        !ocupantesIds.has(i.colaborador.id),
+    );
+    const gestoresTurnoOutroPosto = resultado.disponiveis.filter(
+      (i) =>
+        i.ehGestao === true &&
+        i.turnoEfetivo === turnoId &&
+        String(i.postoEfetivo || "").trim() !== "" &&
+        !ocupantesIds.has(i.colaborador.id),
+    );
+    const gestoresOutrosTurnos = incluirOutrosTurnos
+      ? resultado.disponiveis.filter(
+          (i) =>
+            i.ehGestao === true &&
+            i.turnoEfetivo !== turnoId &&
+            !ocupantesIds.has(i.colaborador.id),
+        )
+      : [];
+
+    const listaGestoresTurno = [...gestoresTurnoSemPosto, ...gestoresTurnoOutroPosto];
+
+    corpoFilhos.push(
+      criarEl("div", { className: "modal-secao-divisoria" }, [
+        criarEl("h3", {
+          className: "titulo-subsecao",
+          text: `Gestores disponíveis neste turno (${listaGestoresTurno.length})`,
+        }),
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Apenas cargos de liderança (Encarregado, Supervisor e Gerente) podem assumir o posto Gestão.",
+        }),
+        listaGestoresTurno.length > 0
+          ? criarEl(
+              "div",
+              { className: "modal-lista-selecao" },
+              listaGestoresTurno.map((item) =>
+                criarBotaoPessoaModal(item, {
+                  acaoTexto: item.postoEfetivo ? "Mover" : "Alocar",
+                  detalheExtra: item.postoEfetivo ? `Hoje em ${item.postoEfetivo}` : "",
+                  onEscolher: () => alocarPessoa(item),
+                }),
+              ),
+            )
+          : criarEl("p", {
+              className: "campo-ajuda",
+              text: "Nenhum outro gestor disponível neste turno.",
+            }),
+      ]),
+    );
+
+    const checkOutrosGest = criarEl("input", {
+      attrs: {
+        id: "modal-posto-outros-turnos",
+        type: "checkbox",
+        checked: incluirOutrosTurnos ? "" : undefined,
+      },
+    });
+    checkOutrosGest.addEventListener("change", () => {
+      onAtualizarEstadoDia({
+        modalPosto: { ...mp, incluirOutrosTurnos: checkOutrosGest.checked, obs: inputObs.value },
+      });
+    });
+
+    corpoFilhos.push(
+      criarEl("div", { className: "modal-secao-divisoria formulario" }, [
+        criarEl("label", { className: "check-linha" }, [
+          checkOutrosGest,
+          criarEl("span", { text: "Mostrar gestores de outros turnos / sem turno" }),
+        ]),
+      ]),
+    );
+
+    if (incluirOutrosTurnos && gestoresOutrosTurnos.length > 0) {
+      corpoFilhos.push(
+        criarEl("div", { className: "modal-secao-divisoria" }, [
+          criarEl("h3", {
+            className: "titulo-subsecao",
+            text: `Gestores de outros turnos (${gestoresOutrosTurnos.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao" },
+            gestoresOutrosTurnos.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Trazer",
+                detalheExtra: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
+                onEscolher: () => alocarPessoa(item),
+              }),
+            ),
+          ),
+        ]),
+      );
+    }
+  } else {
       onAtualizarEstadoDia({
         mensagem:
           "Não foi possível copiar automaticamente neste navegador. Abra a prévia abaixo para copiar o texto.",

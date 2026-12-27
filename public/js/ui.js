@@ -236,7 +236,7 @@ function criarSvgIcone(viewBox, paths, className) {
 let listenersPopoverRegistrados = false;
 const popoversAbertos = new Set();
 
-function fecharPopoversAbertos(excetoWrap = null) {
+export function fecharPopoversAbertos(excetoWrap = null) {
   for (const item of Array.from(popoversAbertos)) {
     if (excetoWrap && item.wrap === excetoWrap) continue;
     item.fechar();

@@ -1,13 +1,14 @@
 /**
- * Visão semanal (Segunda a Domingo) no Console Operacional:
- * quantitativo de disponíveis por dia e por turno, destaque de domingos/feriados
- * e alerta configurável de equipe reduzida.
+ * Visão semanal (Segunda a Domingo) em lista vertical única cronológica:
+ * leitura natural de cima para baixo (Seg -> Dom), total de disponíveis com
+ * separação clara entre Auxiliares e Gestores, turnos e ausências.
  */
 
 import { somarDias } from "../motor.js";
 import { calcularResumoSemana, obterInicioSemanaISO } from "../disponibilidade.js";
 import {
-  NOMES_DIAS_SEMANA_CURTOS,
+  NOMES_DIAS_SEMANA,
+  capitalizarPrimeira,
   criarEl,
   formatarDataBR,
   formatarDiaMes,
@@ -80,8 +81,8 @@ export function renderSemana(container, contexto) {
   const tituloPeriodo = `${formatarDiaMes(resumoSemana.inicioSemanaISO)} a ${formatarDataBR(resumoSemana.fimSemanaISO)}`;
   const notaMinimo =
     resumoSemana.minimoEquipeDia !== null
-      ? `Alerta ativo para dias com menos de ${resumoSemana.minimoEquipeDia} auxiliares.`
-      : "Clique em qualquer dia para abrir a escala por posto e folgas.";
+      ? `Alerta ativo para menos de ${resumoSemana.minimoEquipeDia} auxiliares.`
+      : "Toque em um dia para abrir a escala por posto.";
 
   container.append(
     criarEl("section", { className: "barra-comando-dia" }, [
@@ -123,13 +124,14 @@ export function renderSemana(container, contexto) {
 
   const listaDias = criarEl(
     "div",
-    { className: "semana-lista", attrs: { role: "list", "aria-label": "Dias da semana" } },
+    { className: "semana-lista-vertical", attrs: { role: "list", "aria-label": "Dias da semana" } },
     resumoSemana.dias.map((dia) => {
       const ehHoje = dia.data === dataHojeISO;
-      const classes = ["semana-dia-btn"];
+      const classes = ["semana-linha-dia"];
       if (ehHoje) classes.push("eh-hoje");
       if (dia.equipeReduzida) classes.push("equipe-reduzida");
 
+      const nomeDia = capitalizarPrimeira(NOMES_DIAS_SEMANA[dia.diaSemana - 1]);
       const tags = [];
       if (ehHoje) {
         tags.push(criarEl("span", { className: "tag-contexto tag-hoje", text: "Hoje" }));
@@ -140,7 +142,7 @@ export function renderSemana(container, contexto) {
       if (dia.feriado) {
         const rotFer =
           dia.feriado.status === "loja_fechada"
-            ? `${dia.feriado.nome} (Loja fechada)`
+            ? `${dia.feriado.nome} (Fechada)`
             : dia.feriado.nome;
         tags.push(criarEl("span", { className: "tag-contexto tag-feriado", text: rotFer }));
       }
@@ -164,8 +166,16 @@ export function renderSemana(container, contexto) {
       const totalDisp = dia.resumo.totalDisponiveis;
       const totalAux = dia.resumo.totalOperacaoDisponiveis;
       const totalGest = dia.resumo.totalGestaoDisponiveis;
-      const rotuloPrincipal = totalDisp === 1 ? "disponível" : "disponíveis";
-      const turnosFonte = dia.resumo.porTurno;
+      const t = dia.resumo.porTurno;
+
+      const partesTurnos = [
+        `Abertura ${t.abertura}`,
+        `Intermédio ${t.intermedio}`,
+        `Fechamento ${t.fechamento}`,
+      ];
+      if (t.semTurno > 0) {
+        partesTurnos.push(`Sem turno ${t.semTurno}`);
+      }
 
       const btn = criarEl(
         "button",
@@ -174,22 +184,29 @@ export function renderSemana(container, contexto) {
           attrs: {
             type: "button",
             role: "listitem",
-            "aria-label": `Abrir ${NOMES_DIAS_SEMANA_CURTOS[dia.diaSemana - 1]}, ${formatarDataBR(dia.data)}, ${totalDisp} ${rotuloPrincipal}: ${totalAux} auxiliares e ${totalGest} gestores`,
+            "aria-label": `Abrir ${nomeDia}, ${formatarDataBR(dia.data)}, ${totalDisp} disponíveis (${totalAux} auxiliares e ${totalGest} gestores)`,
           },
         },
         [
-          criarEl("div", { className: "semana-dia-topo" }, [
-            criarEl("div", { className: "semana-dia-data" }, [
-              criarEl("strong", {
-                className: "semana-dia-nome",
-                text: NOMES_DIAS_SEMANA_CURTOS[dia.diaSemana - 1],
-              }),
-              criarEl("span", {
-                className: "semana-dia-num",
-                text: formatarDiaMes(dia.data),
-              }),
+          criarEl("div", { className: "semana-col-data" }, [
+            criarEl("div", { className: "semana-data-principal" }, [
+              criarEl("strong", { className: "semana-dia-nome", text: nomeDia }),
+              criarEl("span", { className: "semana-dia-num", text: formatarDiaMes(dia.data) }),
             ]),
-            criarEl("div", { className: "semana-dia-total" }, [
+            tags.length > 0 ? criarEl("div", { className: "tags-linha" }, tags) : null,
+          ]),
+          criarEl("div", { className: "semana-col-detalhes" }, [
+            criarEl("span", {
+              className: "semana-detalhes-turnos",
+              text: partesTurnos.join(" · "),
+            }),
+            criarEl("span", {
+              className: "semana-detalhes-ausentes",
+              text: `${dia.resumo.totalIndisponiveis} em folga ou ausência`,
+            }),
+          ]),
+          criarEl("div", { className: "semana-col-total" }, [
+            criarEl("div", { className: "semana-total-principal" }, [
               criarEl("strong", {
                 className: dia.equipeReduzida
                   ? "semana-total-num reduzido"
@@ -198,41 +215,12 @@ export function renderSemana(container, contexto) {
               }),
               criarEl("span", {
                 className: "semana-total-rotulo",
-                text: rotuloPrincipal,
+                text: totalDisp === 1 ? "disponível" : "disponíveis",
               }),
             ]),
-          ]),
-          tags.length > 0 ? criarEl("div", { className: "tags-linha" }, tags) : null,
-          criarEl("div", { className: "semana-turnos-linha" }, [
             criarEl("span", {
-              className: "semana-turno-pill auxiliares",
-              text: `Auxiliares: ${totalAux}`,
-            }),
-            criarEl("span", {
-              className: "semana-turno-pill gestao",
-              text: `Gestores: ${totalGest}`,
-            }),
-            criarEl("span", {
-              className: "semana-turno-pill",
-              text: `Ab: ${turnosFonte.abertura}`,
-            }),
-            criarEl("span", {
-              className: "semana-turno-pill",
-              text: `Int: ${turnosFonte.intermedio}`,
-            }),
-            criarEl("span", {
-              className: "semana-turno-pill",
-              text: `Fec: ${turnosFonte.fechamento}`,
-            }),
-            turnosFonte.semTurno > 0
-              ? criarEl("span", {
-                  className: "semana-turno-pill",
-                  text: `Sem turno: ${turnosFonte.semTurno}`,
-                })
-              : null,
-            criarEl("span", {
-              className: "semana-turno-pill ausente",
-              text: `Folga/Aus: ${dia.resumo.totalIndisponiveis}`,
+              className: "semana-total-sub",
+              text: `${totalAux} aux. · ${totalGest} gest.`,
             }),
           ]),
         ],
@@ -246,7 +234,7 @@ export function renderSemana(container, contexto) {
     }),
   );
 
-  container.append(listaDias);
+  container.append(criarEl("section", { className: "painel semana-painel" }, [listaDias]));
 
   if (resumoSemana.dias.some((d) => d.temSemConfirmacao)) {
     container.append(

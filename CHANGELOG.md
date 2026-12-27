@@ -4,6 +4,13 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.11.0] - 2026-12-27
+- Posto Gestão promovido ao 1º lugar da Escala do Dia (antes de CFTV), obrigatório na Abertura e no Fechamento e restrito apenas a cargos de liderança (Encarregado, Supervisor e Gerente).
+- Adicionado aviso verde de confirmação quando todos os postos essenciais do turno estão cobertos (exibindo Escala completa quando toda a equipe do turno já está alocada).
+- Postos opcionais sem ocupante agora ficam recolhidos em "Postos opcionais livres (N)" para manter a escala limpa e compacta.
+- Aba Semana redesenhada em lista vertical única cronológica (Segunda a Domingo) para leitura natural de cima para baixo, com total de disponíveis, auxiliares, gestores e turnos.
+- Clicar em qualquer aba do menu agora fecha modais/popovers abertos, limpa filtros efêmeros e volta ao início da aba sem perder dados salvos.
+
 ## [1.10.0] - 2026-12-27
 - Interface simplificada com paleta corporativa neutra e silenciosa (remoção do excesso de badges coloridas e caixas aninhadas na Escala do Dia, Folga / Ausentes e Equipe), destacando cor apenas onde há significado operacional.
 - Alerta automático de falta de cobertura para os 6 postos essenciais: CFTV, P1, P4, P5, P7 e Self Checkout (aviso no topo do turno e destaque vermelho na linha vaga).

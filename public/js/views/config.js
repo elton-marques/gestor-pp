@@ -17,6 +17,17 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.11.0",
+    data: "27/12/2026",
+    itens: [
+      "Posto Gestão movido para o 1º lugar da escala (antes de CFTV), obrigatório na Abertura e no Fechamento e restrito exclusivamente a cargos de liderança (Encarregado, Supervisor e Gerente).",
+      "Aviso positivo de turno quando todos os postos essenciais estão cobertos (Escala completa ou quantidade restante sem posto).",
+      "Postos opcionais livres recolhidos em uma seção discreta Postos opcionais livres (N), deixando a tela limpa e focada nos postos ocupados e essenciais.",
+      "Visão Semana redesenhada em lista vertical única de Segunda a Domingo (elimina confusão de colunas lado a lado) com leitura direta de disponíveis, auxiliares, gestores e turnos.",
+      "Clicar em qualquer aba do menu agora fecha modais/menus abertos, limpa filtros temporários e retorna ao início da aba sem perder nenhum dado salvo.",
+    ],
+  },
+  {
     versao: "1.10.0",
     data: "27/12/2026",
     itens: [
