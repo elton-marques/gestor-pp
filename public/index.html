@@ -36,7 +36,9 @@
 
     <a class="pular-conteudo" href="#conteudo-principal">Ir para o conteúdo principal</a>
 
-    <div class="console-shell">
+    <div id="tela-auth" class="auth-overlay" hidden></div>
+
+    <div id="console-shell" class="console-shell" hidden>
       <aside class="sidebar-console" aria-label="Menu lateral">
         <div class="sidebar-topo">
           <button
@@ -93,9 +95,10 @@
         </nav>
 
         <div class="sidebar-rodape">
+          <div id="sidebar-conta" class="sidebar-conta"></div>
           <div class="sidebar-status">
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="sidebar-resumo-equipe">Dados locais no aparelho</span>
+            <span id="sidebar-resumo-equipe">Sincronizado na nuvem</span>
           </div>
           <p class="sidebar-nota">
             Desenvolvido por
@@ -131,13 +134,15 @@
         <div class="banner-aviso" id="banner-primeira-abertura" role="region" aria-label="Aviso importante" hidden>
           <div class="banner-aviso-conteudo">
             <p class="banner-aviso-texto">
-              Ferramenta independente e não oficial para gestão de Prevenção de Perdas. Todos os dados ficam salvos apenas neste aparelho. Confirme sempre na escala oficial em caso de dúvida.
+              Ferramenta independente e não oficial para gestão de Prevenção de Perdas. Acesso protegido por login individual e dados sincronizados com segurança. Confirme sempre na escala oficial em caso de dúvida.
             </p>
             <button type="button" class="btn btn-secundario btn-compacto" id="btn-fechar-aviso">
               Entendi
             </button>
           </div>
         </div>
+
+        <div class="banner-aviso" id="banner-migracao" role="region" aria-label="Enviar dados locais para a nuvem" hidden></div>
 
         <div class="banner-atualizacao" id="banner-atualizacao" role="region" aria-label="Atualização disponível" hidden>
           <div class="banner-aviso-conteudo">
@@ -160,7 +165,7 @@
       </div>
     </div>
 
-    <nav class="nav-mobile" aria-label="Navegação móvel">
+    <nav id="nav-mobile" class="nav-mobile" aria-label="Navegação móvel" hidden>
       <button type="button" class="nav-item" data-aba="dia" aria-current="page">
         <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true">
           <rect x="3" y="4.5" width="18" height="16.5" rx="2" />

@@ -3,6 +3,12 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
+
+## [2.0.0] - 2026-12-27
+- Adicionado banco de dados em nuvem Cloudflare D1 (`escala-builder-db`) com backend Cloudflare Worker em `src/worker.js` no mesmo domínio (`builder.eltonmarques.com/api/*`), com zero chaves ou credenciais no código ou no frontend.
+- Implementado login obrigatório com contas individuais (usuário e senha, sem e-mail) gerenciadas pelo Administrador: setup inicial atômico do 1º Admin, criação de gestores com senha provisória e troca obrigatória no 1º acesso, desativação com revogação instantânea de sessões e exclusão segura.
+- Segurança de produção: senhas com PBKDF2-SHA256 (100.000 iterações + salt aleatório), sessões em cookie `HttpOnly; Secure; SameSite=Strict`, proteção anti-CSRF por `Origin`, rate-limiting de login em D1 (5 falhas / 15 min) e controle de concorrência otimista (`versao`).
+- Sincronização automática entre computador da gestão e celular, mantendo cache local, backup JSON e migração em 1 clique dos colaboradores já cadastrados localmente.
 - Corrigido erro `postoGestao is not defined` na inicialização da aba Escala do Dia (`v1.11.0-r2`).
 
 ## [1.11.0] - 2026-12-27

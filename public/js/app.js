@@ -31,17 +31,33 @@ import {
   restaurarPostosPadrao,
   salvarAlocacaoDia,
   salvarAlocacaoMensal,
+  salvarDadosLocais,
   salvarExcecaoPeriodo,
   salvarObservacaoDia,
   solicitarPersistenciaArmazenamento,
 } from "./storage.js";
+import {
+  apagarDadosNuvemApi,
+  atualizarUsuarioApi,
+  carregarDadosNuvemApi,
+  criarAdminInicialApi,
+  criarUsuarioApi,
+  excluirUsuarioApi,
+  fazerLoginApi,
+  fazerLogoutApi,
+  listarUsuariosApi,
+  obterSessaoApi,
+  salvarDadosNuvemApi,
+  trocarMinhaSenhaApi,
+} from "./api.js";
 import { renderDia } from "./views/dia.js";
 import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
-import { fecharPopoversAbertos } from "./ui.js";
+import { renderTelaAuth } from "./views/auth.js";
+import { criarEl, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "1.11.0";
+const VERSAO_APP = "2.0.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -60,6 +76,24 @@ const estado = {
   feriados: {},
   dadosLocais: criarDadosVazios(),
   dadosBloqueados: false,
+  auth: {
+    verificado: false,
+    autenticado: false,
+    precisaSetup: false,
+    requerCodigoSetup: false,
+    usuario: null,
+    carregando: false,
+    erro: null,
+    mensagem: null,
+  },
+  nuvem: {
+    ativa: false,
+    versao: 0,
+    atualizadoEm: null,
+    atualizadoPor: null,
+    status: "sincronizado", // "sincronizado" | "salvando" | "offline" | "conflito"
+    migracaoLocalPendente: false,
+  },
   telaDia: {
     dataSelecionada: hojeInicial,
     filtroTurno: "todos",
@@ -109,6 +143,9 @@ const estado = {
   telaConfig: {
     backupPendente: null,
     confirmandoLimpeza: false,
+    usuarios: null,
+    redefinindoSenhaUsuarioId: null,
+    confirmandoExclusaoUsuarioId: null,
     mensagem: null,
     tipoMensagem: "sucesso",
   },
@@ -116,6 +153,11 @@ const estado = {
   swAguardando: null,
 };
 
+const elTelaAuth = document.getElementById("tela-auth");
+const elConsoleShell = document.getElementById("console-shell");
+const elNavMobile = document.getElementById("nav-mobile");
+const elSidebarConta = document.getElementById("sidebar-conta");
+const elBannerMigracao = document.getElementById("banner-migracao");
 const elConteudo = document.getElementById("conteudo-principal");
 const elBtnMarcaInicio = document.getElementById("btn-marca-inicio");
 const elBtnMarcaSidebar = document.getElementById("btn-marca-sidebar");
@@ -131,6 +173,10 @@ const elModalApp = document.getElementById("modal-app");
 const botoesNav = Array.from(document.querySelectorAll(".nav-item[data-aba]"));
 
 let timerMeiaNoite = null;
+let timerPollingNuvem = null;
+let syncEmAndamento = false;
+let syncPendente = false;
+let syncForcarPendente = false;
 let atualizacaoSolicitada = false;
 let recarregouPorAtualizacao = false;
 let registroSW = null;
@@ -192,24 +238,391 @@ function criarRodapeApp() {
   const aviso = document.createElement("p");
   aviso.className = "rodape-aviso";
   aviso.textContent =
-    "Ferramenta independente e não oficial. Dados salvos somente neste aparelho. Em caso de dúvida, confirme na escala oficial.";
+    "Ferramenta independente e não oficial. Acesso restrito por login individual com sincronização na nuvem. Em caso de dúvida, confirme na escala oficial.";
 
   rodape.append(creditos, divisor, aviso);
   return rodape;
 }
 
+function atualizarBannerMigracao() {
+  if (!elBannerMigracao) return;
+  const qtdLocais = estado.dadosLocais.colaboradores.length;
+  if (!estado.auth.autenticado || !estado.nuvem.migracaoLocalPendente || qtdLocais === 0) {
+    elBannerMigracao.hidden = true;
+    elBannerMigracao.replaceChildren();
+    return;
+  }
+
+  const btnEnviar = criarEl("button", {
+    className: "btn btn-primario btn-compacto",
+    text: "Enviar equipe para a nuvem",
+    attrs: { type: "button" },
+  });
+  btnEnviar.addEventListener("click", async () => {
+    btnEnviar.disabled = true;
+    btnEnviar.textContent = "Enviando...";
+    await agendarSyncNuvem({ forcarSobrescrita: true });
+    estado.nuvem.migracaoLocalPendente = false;
+    atualizarBannerMigracao();
+    renderizarAbaAtiva();
+  });
+
+  elBannerMigracao.replaceChildren(
+    criarEl("div", { className: "banner-aviso-conteudo" }, [
+      criarEl("p", {
+        className: "banner-aviso-texto",
+        text: `Encontramos ${qtdLocais} colaborador(es) salvos neste aparelho e a nuvem ainda está vazia. Envie agora para sincronizar com o computador da gestão e outros aparelhos.`,
+      }),
+      btnEnviar,
+    ]),
+  );
+  elBannerMigracao.hidden = false;
+}
+
 function atualizarCabecalho() {
   const ativos = estado.dadosLocais.colaboradores.filter((c) => c.ativo !== false).length;
-  const textoEquipe =
-    ativos > 0
-      ? `${ativos} ${ativos === 1 ? "colaborador ativo" : "colaboradores ativos"}`
-      : "Nenhum colaborador cadastrado";
+  const textoStatus =
+    estado.nuvem.status === "salvando"
+      ? "Salvando na nuvem..."
+      : estado.nuvem.status === "offline"
+        ? "Offline (cache local)"
+        : ativos > 0
+          ? `${ativos} ${ativos === 1 ? "ativo" : "ativos"} · Nuvem`
+          : "Nuvem conectada";
+
   if (elSubtituloApp) {
     elSubtituloApp.textContent =
       ativos > 0 ? `Prevenção de Perdas · ${ativos} ativos` : "Prevenção de Perdas";
   }
   if (elSidebarResumo) {
-    elSidebarResumo.textContent = textoEquipe;
+    elSidebarResumo.textContent = textoStatus;
+  }
+  if (elSidebarConta) {
+    if (estado.auth.autenticado && estado.auth.usuario) {
+      const btnSairSide = criarEl("button", {
+        className: "btn-link-micro",
+        text: "Sair",
+        attrs: { type: "button" },
+      });
+      btnSairSide.addEventListener("click", () => executarLogout());
+      elSidebarConta.replaceChildren(
+        criarEl("div", { className: "sidebar-conta-info" }, [
+          criarEl("strong", {
+            className: "sidebar-conta-nome",
+            text: estado.auth.usuario.nomeExibicao,
+          }),
+          criarEl("span", {
+            className: "sidebar-conta-user",
+            text: `@${estado.auth.usuario.username}`,
+          }),
+        ]),
+        btnSairSide,
+      );
+    } else {
+      elSidebarConta.replaceChildren();
+    }
+  }
+  atualizarBannerMigracao();
+}
+
+function exibirInterfaceAutenticada(mostrar) {
+  if (elConsoleShell) elConsoleShell.hidden = !mostrar;
+  if (elNavMobile) elNavMobile.hidden = !mostrar;
+  if (elTelaAuth) elTelaAuth.hidden = mostrar;
+}
+
+function renderizarFluxoAuth() {
+  exibirInterfaceAutenticada(false);
+  if (!elTelaAuth) return;
+
+  const modo = estado.auth.precisaSetup
+    ? "setup"
+    : estado.auth.autenticado && estado.auth.usuario?.trocarSenhaObrigatorio
+      ? "trocar_senha"
+      : "login";
+
+  renderTelaAuth(elTelaAuth, {
+    modo,
+    usuario: estado.auth.usuario,
+    requerCodigoSetup: estado.auth.requerCodigoSetup,
+    carregando: estado.auth.carregando,
+    erro: estado.auth.erro,
+    mensagem: estado.auth.mensagem,
+    onSetup: async ({ nomeExibicao, username, senha, confirmarSenha, codigoSetup }) => {
+      if (senha !== confirmarSenha) {
+        estado.auth.erro = "As senhas digitadas não conferem.";
+        renderizarFluxoAuth();
+        return;
+      }
+      estado.auth.carregando = true;
+      estado.auth.erro = null;
+      renderizarFluxoAuth();
+
+      const res = await criarAdminInicialApi({ username, nomeExibicao, senha, codigoSetup });
+      estado.auth.carregando = false;
+      if (!res.ok) {
+        estado.auth.erro = res.erro;
+        renderizarFluxoAuth();
+        return;
+      }
+      estado.auth.autenticado = true;
+      estado.auth.precisaSetup = false;
+      estado.auth.usuario = res.dados.usuario;
+      estado.auth.erro = null;
+      await concluirEntradaAutenticada();
+    },
+    onLogin: async ({ username, senha }) => {
+      estado.auth.carregando = true;
+      estado.auth.erro = null;
+      renderizarFluxoAuth();
+
+      const res = await fazerLoginApi({ username, senha });
+      estado.auth.carregando = false;
+      if (!res.ok) {
+        estado.auth.erro = res.erro;
+        renderizarFluxoAuth();
+        return;
+      }
+      estado.auth.autenticado = true;
+      estado.auth.precisaSetup = false;
+      estado.auth.usuario = res.dados.usuario;
+      estado.auth.erro = null;
+      if (estado.auth.usuario.trocarSenhaObrigatorio) {
+        renderizarFluxoAuth();
+        return;
+      }
+      await concluirEntradaAutenticada();
+    },
+    onTrocarSenha: async ({ senhaAtual, novaSenha, confirmarSenha }) => {
+      if (novaSenha !== confirmarSenha) {
+        estado.auth.erro = "A confirmação da nova senha não confere.";
+        renderizarFluxoAuth();
+        return;
+      }
+      estado.auth.carregando = true;
+      estado.auth.erro = null;
+      renderizarFluxoAuth();
+
+      const res = await trocarMinhaSenhaApi({ senhaAtual, novaSenha });
+      estado.auth.carregando = false;
+      if (!res.ok) {
+        estado.auth.erro = res.erro;
+        renderizarFluxoAuth();
+        return;
+      }
+      estado.auth.usuario = res.dados.usuario;
+      estado.auth.erro = null;
+      await concluirEntradaAutenticada();
+    },
+    onSair: () => executarLogout(),
+  });
+}
+
+async function executarLogout(mensagemAviso = null) {
+  if (timerPollingNuvem !== null) {
+    clearInterval(timerPollingNuvem);
+    timerPollingNuvem = null;
+  }
+  await fazerLogoutApi();
+  estado.auth = {
+    ...estado.auth,
+    autenticado: false,
+    usuario: null,
+    carregando: false,
+    erro: null,
+    mensagem: mensagemAviso,
+  };
+  estado.nuvem = {
+    ativa: false,
+    versao: 0,
+    atualizadoEm: null,
+    atualizadoPor: null,
+    status: "sincronizado",
+    migracaoLocalPendente: false,
+  };
+  estado.telaConfig.usuarios = null;
+  limparAlerta();
+  renderizarFluxoAuth();
+}
+
+async function carregarDadosDaNuvem({ silencioso = false } = {}) {
+  const res = await carregarDadosNuvemApi();
+  if (!res.ok) {
+    if (res.status === 401) {
+      await executarLogout("Sua sessão foi encerrada. Faça login novamente.");
+      return false;
+    }
+    if (res.offline) {
+      estado.nuvem.status = "offline";
+      atualizarCabecalho();
+      if (!silencioso) {
+        mostrarAlerta("Sem conexão com a nuvem. Exibindo últimos dados salvos neste aparelho.", "aviso");
+      }
+      return false;
+    }
+    if (!silencioso) {
+      mostrarAlerta(res.erro || "Erro ao carregar dados da nuvem.", "erro");
+    }
+    return false;
+  }
+
+  estado.nuvem.ativa = true;
+  estado.nuvem.status = "sincronizado";
+  const versaoRemota = Number(res.dados.versao || 0);
+  const dadosRemotos = res.dados.dados;
+
+  if (dadosRemotos && versaoRemota > 0) {
+    const mudou = versaoRemota !== estado.nuvem.versao;
+    estado.nuvem.versao = versaoRemota;
+    estado.nuvem.atualizadoEm = res.dados.atualizadoEm || null;
+    estado.nuvem.atualizadoPor = res.dados.atualizadoPor || null;
+    estado.nuvem.migracaoLocalPendente = false;
+
+    const gruposIds = obterGruposValidosIds();
+    try {
+      estado.dadosLocais = salvarDadosLocais(obterStorageSeguro(), dadosRemotos, {
+        gruposValidosIds: gruposIds,
+        permitirSobrescreverBloqueado: true,
+      });
+      estado.dadosBloqueados = false;
+    } catch {
+      estado.dadosLocais = dadosRemotos;
+    }
+
+    if (mudou && !silencioso) {
+      limparAlerta();
+    }
+    return mudou;
+  }
+
+  // Nuvem ainda está vazia: preserva os dados locais existentes e oferece migração em 1 clique
+  estado.nuvem.versao = 0;
+  estado.nuvem.atualizadoEm = null;
+  estado.nuvem.atualizadoPor = null;
+  if (estado.dadosLocais.colaboradores.length > 0) {
+    estado.nuvem.migracaoLocalPendente = true;
+  }
+  return false;
+}
+
+async function agendarSyncNuvem({ forcarSobrescrita = false } = {}) {
+  if (!estado.auth.autenticado) return;
+  if (syncEmAndamento) {
+    syncPendente = true;
+    if (forcarSobrescrita) syncForcarPendente = true;
+    return;
+  }
+
+  syncEmAndamento = true;
+  estado.nuvem.status = "salvando";
+  atualizarCabecalho();
+
+  try {
+    const res = await salvarDadosNuvemApi({
+      dados: estado.dadosLocais,
+      versaoBase: estado.nuvem.versao,
+      forcarSobrescrita,
+    });
+
+    if (res.ok) {
+      estado.nuvem.ativa = true;
+      estado.nuvem.versao = Number(res.dados.versao || estado.nuvem.versao + 1);
+      estado.nuvem.atualizadoEm = res.dados.atualizadoEm || null;
+      estado.nuvem.atualizadoPor = res.dados.atualizadoPor || estado.auth.usuario?.username || null;
+      estado.nuvem.status = "sincronizado";
+      estado.nuvem.migracaoLocalPendente = false;
+      limparAlerta();
+    } else if (res.status === 401) {
+      await executarLogout("Sua sessão expirou ou foi encerrada. Faça login novamente.");
+      return;
+    } else if (res.status === 409 && res.dados && res.dados.dados) {
+      estado.nuvem.versao = Number(res.dados.versao || estado.nuvem.versao);
+      estado.nuvem.atualizadoEm = res.dados.atualizadoEm || null;
+      estado.nuvem.atualizadoPor = res.dados.atualizadoPor || null;
+      estado.nuvem.status = "sincronizado";
+      try {
+        estado.dadosLocais = salvarDadosLocais(obterStorageSeguro(), res.dados.dados, {
+          gruposValidosIds: obterGruposValidosIds(),
+          permitirSobrescreverBloqueado: true,
+        });
+      } catch {
+        estado.dadosLocais = res.dados.dados;
+      }
+      mostrarAlerta(res.erro || "Outro gestor atualizou a escala antes. Dados sincronizados.", "aviso");
+      renderizarAbaAtiva();
+    } else if (res.offline) {
+      estado.nuvem.status = "offline";
+      mostrarAlerta(
+        "Sem conexão com a nuvem. Alteração salva localmente; clique em Sincronizar quando a internet voltar.",
+        "aviso",
+      );
+    } else {
+      estado.nuvem.status = "offline";
+      mostrarAlerta(res.erro || "Não foi possível salvar na nuvem.", "erro");
+    }
+  } finally {
+    syncEmAndamento = false;
+    atualizarCabecalho();
+    if (syncPendente) {
+      const forcarProx = syncForcarPendente;
+      syncPendente = false;
+      syncForcarPendente = false;
+      agendarSyncNuvem({ forcarSobrescrita: forcarProx });
+    }
+  }
+}
+
+async function carregarListaUsuariosAdmin() {
+  if (!estado.auth.autenticado || estado.auth.usuario?.papel !== "admin") return;
+  const res = await listarUsuariosApi();
+  if (!res.ok) {
+    if (res.status === 401) {
+      await executarLogout("Sessão expirada.");
+      return;
+    }
+    estado.telaConfig = {
+      ...estado.telaConfig,
+      mensagem: res.erro || "Não foi possível carregar os usuários.",
+      tipoMensagem: "erro",
+    };
+    renderizarAbaAtiva();
+    return;
+  }
+  estado.telaConfig = {
+    ...estado.telaConfig,
+    usuarios: res.dados.usuarios || [],
+  };
+  if (estado.abaAtiva === "config") {
+    renderizarAbaAtiva();
+  }
+}
+
+function iniciarPollingNuvem() {
+  if (timerPollingNuvem !== null) clearInterval(timerPollingNuvem);
+  timerPollingNuvem = setInterval(async () => {
+    if (
+      !estado.auth.autenticado ||
+      document.visibilityState !== "visible" ||
+      syncEmAndamento ||
+      estado.nuvem.migracaoLocalPendente ||
+      (elModalApp && elModalApp.open)
+    ) {
+      return;
+    }
+    const mudou = await carregarDadosDaNuvem({ silencioso: true });
+    if (mudou) {
+      renderizarAbaAtiva();
+    }
+  }, 30000);
+}
+
+async function concluirEntradaAutenticada() {
+  exibirInterfaceAutenticada(true);
+  await carregarDadosDaNuvem({ silencioso: false });
+  iniciarPollingNuvem();
+  renderizarAbaAtiva();
+  if (estado.auth.usuario?.papel === "admin") {
+    carregarListaUsuariosAdmin();
   }
 }
 
@@ -266,11 +679,17 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
     };
   } else if (aba === "config") {
     estado.telaConfig = {
+      ...estado.telaConfig,
       backupPendente: null,
       confirmandoLimpeza: false,
+      redefinindoSenhaUsuarioId: null,
+      confirmandoExclusaoUsuarioId: null,
       mensagem: null,
       tipoMensagem: "sucesso",
     };
+    if (estado.auth.usuario?.papel === "admin") {
+      carregarListaUsuariosAdmin();
+    }
   }
 }
 
@@ -350,6 +769,7 @@ function renderizarAbaAtiva() {
             bloqueado: estado.dadosBloqueados,
           });
           estado.telaDia = { ...estado.telaDia, mensagem: null };
+          agendarSyncNuvem();
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
@@ -371,6 +791,7 @@ function renderizarAbaAtiva() {
             mensagem: "Alocação restaurada para a definição padrão/mensal.",
             tipoMensagem: "sucesso",
           };
+          agendarSyncNuvem();
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
@@ -386,6 +807,7 @@ function renderizarAbaAtiva() {
             ...params,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
@@ -407,6 +829,7 @@ function renderizarAbaAtiva() {
             mensagem: "Todos os ajustes pontuais deste dia foram restaurados.",
             tipoMensagem: "sucesso",
           };
+          agendarSyncNuvem();
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
@@ -469,6 +892,7 @@ function renderizarAbaAtiva() {
             { ...payload, gruposValidosIds, bloqueado: estado.dadosBloqueados },
           );
           estado.dadosLocais = dados;
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             modalAberto: null,
@@ -492,6 +916,7 @@ function renderizarAbaAtiva() {
             gruposValidosIds,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             modalAberto: null,
@@ -516,6 +941,7 @@ function renderizarAbaAtiva() {
             estado.dadosLocais,
             { colaboradorId, ativo, gruposValidosIds, bloqueado: estado.dadosBloqueados },
           );
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             modalAberto: null,
@@ -541,6 +967,7 @@ function renderizarAbaAtiva() {
             gruposValidosIds,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             modalAberto: null,
@@ -566,6 +993,7 @@ function renderizarAbaAtiva() {
             { itens, modo, gruposValidosIds, bloqueado: estado.dadosBloqueados },
           );
           estado.dadosLocais = dados;
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             modalAberto: null,
@@ -589,6 +1017,7 @@ function renderizarAbaAtiva() {
             gruposValidosIds,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             erroModal: null,
@@ -608,6 +1037,7 @@ function renderizarAbaAtiva() {
             gruposValidosIds,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = { ...estado.telaEquipe, erroModal: null };
         } catch (erro) {
           estado.telaEquipe = {
@@ -623,6 +1053,7 @@ function renderizarAbaAtiva() {
             ...params,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             modalAberto: null,
@@ -649,6 +1080,7 @@ function renderizarAbaAtiva() {
             feriados: estado.feriados,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             modalAberto: null,
@@ -676,6 +1108,7 @@ function renderizarAbaAtiva() {
             feriados: estado.feriados,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = {
             ...estado.telaEquipe,
             modalAberto: null,
@@ -703,6 +1136,7 @@ function renderizarAbaAtiva() {
             ...params,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = { ...estado.telaEquipe, erroModal: null };
         } catch (erro) {
           estado.telaEquipe = {
@@ -718,6 +1152,7 @@ function renderizarAbaAtiva() {
             ...params,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaEquipe = { ...estado.telaEquipe, erroModal: null };
         } catch (erro) {
           estado.telaEquipe = {
@@ -736,6 +1171,8 @@ function renderizarAbaAtiva() {
       dataHojeISO: estado.dataHojeISO,
       versaoApp: VERSAO_APP,
       estadoConfig: estado.telaConfig,
+      usuario: estado.auth.usuario,
+      nuvem: estado.nuvem,
       temaAtual: estado.temaPreferencia,
       podeInstalarPWA: Boolean(estado.eventoInstalacaoPWA),
       appInstalado: lerAppJaInstalado(),
@@ -747,12 +1184,117 @@ function renderizarAbaAtiva() {
       onAlterarTema: (novoTema) => {
         definirTema(novoTema);
       },
+      onSincronizarAgora: async () => {
+        const mudou = await carregarDadosDaNuvem({ silencioso: false });
+        estado.telaConfig = {
+          ...estado.telaConfig,
+          mensagem: mudou
+            ? "Dados atualizados com a versão mais recente da nuvem."
+            : "Tudo já está sincronizado com a nuvem.",
+          tipoMensagem: "sucesso",
+        };
+        renderizarAbaAtiva();
+      },
+      onTrocarMinhaSenha: async ({ senhaAtual, novaSenha, confirmarSenha }) => {
+        if (novaSenha !== confirmarSenha) {
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: "A confirmação da nova senha não confere.",
+            tipoMensagem: "erro",
+          };
+          renderizarAbaAtiva();
+          return;
+        }
+        const res = await trocarMinhaSenhaApi({ senhaAtual, novaSenha });
+        if (!res.ok) {
+          if (res.status === 401) {
+            await executarLogout("Sessão expirada.");
+            return;
+          }
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: res.erro || "Não foi possível alterar a senha.",
+            tipoMensagem: "erro",
+          };
+          renderizarAbaAtiva();
+          return;
+        }
+        estado.auth.usuario = res.dados.usuario;
+        estado.telaConfig = {
+          ...estado.telaConfig,
+          mensagem: "Sua senha foi alterada com sucesso. Outros dispositivos foram desconectados.",
+          tipoMensagem: "sucesso",
+        };
+        renderizarAbaAtiva();
+      },
+      onSairConta: () => executarLogout("Você saiu da sua conta."),
+      onCarregarUsuarios: () => carregarListaUsuariosAdmin(),
+      onCriarUsuario: async (payload) => {
+        const res = await criarUsuarioApi(payload);
+        if (!res.ok) {
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: res.erro || "Não foi possível criar o usuário.",
+            tipoMensagem: "erro",
+          };
+          renderizarAbaAtiva();
+          return;
+        }
+        estado.telaConfig = {
+          ...estado.telaConfig,
+          mensagem: `Acesso @${res.dados.usuario.username} criado com sucesso.`,
+          tipoMensagem: "sucesso",
+        };
+        await carregarListaUsuariosAdmin();
+      },
+      onAtualizarUsuario: async (id, payload) => {
+        const res = await atualizarUsuarioApi(id, payload);
+        if (!res.ok) {
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: res.erro || "Não foi possível atualizar o usuário.",
+            tipoMensagem: "erro",
+          };
+          renderizarAbaAtiva();
+          return;
+        }
+        estado.telaConfig = {
+          ...estado.telaConfig,
+          redefinindoSenhaUsuarioId: null,
+          mensagem: payload.novaSenhaTemporaria
+            ? "Senha provisória redefinida e sessões encerradas."
+            : "Conta atualizada com sucesso.",
+          tipoMensagem: "sucesso",
+        };
+        await carregarListaUsuariosAdmin();
+      },
+      onExcluirUsuario: async (id) => {
+        const res = await excluirUsuarioApi(id);
+        if (!res.ok) {
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            confirmandoExclusaoUsuarioId: null,
+            mensagem: res.erro || "Não foi possível excluir o usuário.",
+            tipoMensagem: "erro",
+          };
+          renderizarAbaAtiva();
+          return;
+        }
+        estado.telaConfig = {
+          ...estado.telaConfig,
+          confirmandoExclusaoUsuarioId: null,
+          mensagem: "Conta excluída permanentemente.",
+          tipoMensagem: "sucesso",
+        };
+        await carregarListaUsuariosAdmin();
+      },
       onAdicionarPosto: (nomePosto) => {
         try {
           estado.dadosLocais = adicionarPosto(obterStorageSeguro(), estado.dadosLocais, {
             nomePosto,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem: `Posto "${nomePosto}" adicionado.`,
@@ -773,6 +1315,7 @@ function renderizarAbaAtiva() {
             nomePosto,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem: `Posto "${nomePosto}" removido.`,
@@ -792,6 +1335,7 @@ function renderizarAbaAtiva() {
           estado.dadosLocais = restaurarPostosPadrao(obterStorageSeguro(), estado.dadosLocais, {
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem: "Os postos padrão da Prevenção de Perdas foram restaurados.",
@@ -812,6 +1356,7 @@ function renderizarAbaAtiva() {
             minimo,
             bloqueado: estado.dadosBloqueados,
           });
+          agendarSyncNuvem();
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem:
@@ -838,10 +1383,11 @@ function renderizarAbaAtiva() {
           );
           estado.dadosBloqueados = false;
           limparAlerta();
+          agendarSyncNuvem({ forcarSobrescrita: true });
           estado.telaConfig = {
             ...estado.telaConfig,
             backupPendente: null,
-            mensagem: "Backup importado com sucesso.",
+            mensagem: "Backup importado e enviado para a nuvem com sucesso.",
             tipoMensagem: "sucesso",
           };
         } catch (erro) {
@@ -854,8 +1400,25 @@ function renderizarAbaAtiva() {
         }
         renderizarAbaAtiva();
       },
-      onApagarDados: () => {
+      onApagarDados: async () => {
         try {
+          if (estado.auth.autenticado) {
+            const resDel = await apagarDadosNuvemApi();
+            if (!resDel.ok) {
+              estado.telaConfig = {
+                ...estado.telaConfig,
+                confirmandoLimpeza: false,
+                mensagem: resDel.erro || "Não foi possível apagar os dados da nuvem.",
+                tipoMensagem: "erro",
+              };
+              renderizarAbaAtiva();
+              return;
+            }
+            estado.nuvem.versao = 0;
+            estado.nuvem.atualizadoEm = null;
+            estado.nuvem.atualizadoPor = null;
+            estado.nuvem.migracaoLocalPendente = false;
+          }
           estado.dadosLocais = apagarDadosLocais(obterStorageSeguro());
           estado.dadosBloqueados = false;
           limparAlerta();
@@ -871,7 +1434,7 @@ function renderizarAbaAtiva() {
             ...estado.telaConfig,
             confirmandoLimpeza: false,
             backupPendente: null,
-            mensagem: "Todos os dados locais foram apagados.",
+            mensagem: "Todos os dados da nuvem e do aparelho foram apagados.",
             tipoMensagem: "sucesso",
           };
         } catch (erro) {
@@ -1121,14 +1684,23 @@ function agendarViradaMeiaNoite() {
 
 function registrarObservadoresDeCiclo() {
   agendarViradaMeiaNoite();
-  document.addEventListener("visibilitychange", () => {
+  document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState === "visible") {
       const novoHoje = obterDataLocalHoje();
       if (novoHoje !== estado.dataHojeISO) {
         const estavaEmHoje = estado.telaDia.dataSelecionada === estado.dataHojeISO;
         estado.dataHojeISO = novoHoje;
         if (estavaEmHoje) estado.telaDia.dataSelecionada = novoHoje;
-        renderizarAbaAtiva();
+        if (estado.auth.autenticado) renderizarAbaAtiva();
+      }
+      if (
+        estado.auth.autenticado &&
+        !syncEmAndamento &&
+        !estado.nuvem.migracaoLocalPendente &&
+        !(elModalApp && elModalApp.open)
+      ) {
+        const mudou = await carregarDadosDaNuvem({ silencioso: true });
+        if (mudou) renderizarAbaAtiva();
       }
     }
   });
@@ -1242,7 +1814,36 @@ async function iniciar() {
     limparAlerta();
     await carregarDadosIniciais();
     registrarObservadoresDeCiclo();
-    renderizarAbaAtiva();
+
+    const sessaoRes = await obterSessaoApi();
+    if (!sessaoRes.ok) {
+      estado.auth.verificado = true;
+      estado.auth.autenticado = false;
+      estado.auth.erro = sessaoRes.offline
+        ? "Sem conexão para verificar seu login. Conecte-se à internet e tente novamente."
+        : sessaoRes.erro || "Não foi possível verificar o acesso.";
+      renderizarFluxoAuth();
+      encerrarSplash();
+      return;
+    }
+
+    estado.auth.verificado = true;
+    estado.auth.precisaSetup = Boolean(sessaoRes.dados.precisaSetup);
+    estado.auth.requerCodigoSetup = Boolean(sessaoRes.dados.requerCodigoSetup);
+    estado.auth.autenticado = Boolean(sessaoRes.dados.autenticado);
+    estado.auth.usuario = sessaoRes.dados.usuario || null;
+
+    if (
+      estado.auth.precisaSetup ||
+      !estado.auth.autenticado ||
+      estado.auth.usuario?.trocarSenhaObrigatorio
+    ) {
+      renderizarFluxoAuth();
+      encerrarSplash();
+      return;
+    }
+
+    await concluirEntradaAutenticada();
     encerrarSplash();
   } catch (erro) {
     encerrarSplash();

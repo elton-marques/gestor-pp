@@ -66,6 +66,7 @@ test("Service Worker mantém precache sincronizado, sem ./index.html e com atual
   assert.match(swCodigo, /ATIVAR_ATUALIZACAO/);
   assert.match(swCodigo, /normalizarRespostaNavegacao/);
   assert.match(swCodigo, /caches\.delete/);
+  assert.match(swCodigo, /url\.pathname\.startsWith\("\/api\/"\)/);
 
   const matchLista = /const PRECACHE_ASSETS = \[([\s\S]*?)\];/.exec(swCodigo);
   assert.ok(matchLista, "PRECACHE_ASSETS deve estar definido em sw.js");
@@ -106,7 +107,13 @@ test("index.html e _headers respeitam CSP estrita e wrangler.jsonc está pronto"
 
   const wrangler = JSON.parse(await readFile(path.join(rootDir, "wrangler.jsonc"), "utf8"));
   assert.equal(wrangler.name, "escala-builder");
+  assert.equal(wrangler.main, "src/worker.js");
   assert.equal(wrangler.assets?.directory, "./public/");
+  assert.deepEqual(wrangler.assets?.run_worker_first, ["/api/*"]);
+  assert.ok(
+    Array.isArray(wrangler.d1_databases) && wrangler.d1_databases.some((d) => d.binding === "DB"),
+    "wrangler.jsonc deve configurar binding D1 DB",
+  );
   assert.equal(wrangler.observability?.enabled, true);
   assert.equal(wrangler.observability?.traces?.enabled, true);
   assert.ok(

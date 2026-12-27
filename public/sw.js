@@ -3,7 +3,7 @@
  * Precache atômico versionado, funcionamento offline e atualização controlada pelo usuário.
  */
 
-const CACHE_NAME = "escala-builder-v1.11.0-r2";
+const CACHE_NAME = "escala-builder-v2.0.0-r1";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -11,11 +11,13 @@ const PRECACHE_ASSETS = [
   "./css/styles.css",
   "./js/tema-init.js",
   "./js/ui.js",
+  "./js/api.js",
   "./js/app.js",
   "./js/motor.js",
   "./js/disponibilidade.js",
   "./js/importador.js",
   "./js/storage.js",
+  "./js/views/auth.js",
   "./js/views/dia.js",
   "./js/views/semana.js",
   "./js/views/equipe.js",
@@ -79,6 +81,11 @@ self.addEventListener("fetch", (evento) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Nunca interceptar ou cachear endpoints de autenticação e dados na nuvem
+  if (url.pathname.startsWith("/api/")) {
     return;
   }
 

@@ -11,11 +11,22 @@ import {
 } from "../storage.js";
 import {
   NOMES_DIAS_SEMANA_CURTOS,
+  criarDropdownCorporativo,
   criarEl,
   formatarDataBR,
 } from "../ui.js";
 
 export const HISTORICO_VERSOES = Object.freeze([
+  {
+    versao: "2.0.0",
+    data: "27/12/2026",
+    itens: [
+      "Banco de dados em nuvem com Cloudflare D1 e login obrigatório por usuário e senha (sem necessidade de e-mail), mantendo zero chaves ou tokens expostos no código ou navegador.",
+      "Contas individuais gerenciadas pelo Administrador (criar gestor com senha provisória, exigir troca no 1º acesso, ativar/desativar derrubando sessões imediatamente e excluir contas).",
+      "Segurança de produção: senhas com PBKDF2-SHA256 (100.000 iterações + salt aleatório), sessões em cookie HttpOnly SameSite=Strict, anti-CSRF (Origin), rate-limit contra força bruta e controle de concorrência otimista.",
+      "Sincronização automática entre computador da gestão e celular, com migração em 1 clique da equipe já salva localmente.",
+    ],
+  },
   {
     versao: "1.11.0",
     data: "27/12/2026",
@@ -203,6 +214,8 @@ export function renderConfig(container, contexto) {
     dataHojeISO,
     versaoApp,
     estadoConfig,
+    usuario = null,
+    nuvem = null,
     temaAtual = "claro",
     podeInstalarPWA = false,
     appInstalado = false,
@@ -216,6 +229,13 @@ export function renderConfig(container, contexto) {
     onImportarBackup,
     onApagarDados,
     onInstalarPWA = null,
+    onSincronizarAgora = null,
+    onTrocarMinhaSenha = null,
+    onSairConta = null,
+    onCarregarUsuarios = null,
+    onCriarUsuario = null,
+    onAtualizarUsuario = null,
+    onExcluirUsuario = null,
   } = contexto;
 
   container.replaceChildren();
@@ -236,6 +256,375 @@ export function renderConfig(container, contexto) {
         [criarEl("span", { text: estadoConfig.mensagem })],
       ),
     );
+  }
+
+  // 0. Minha conta e sincronização na nuvem
+  let cardConta = null;
+  let cardAdminUsuarios = null;
+  if (usuario) {
+    const ehAdmin = usuario.papel === "admin";
+    const statusTxt = nuvem
+      ? nuvem.status === "salvando"
+        ? "Salvando na nuvem..."
+        : nuvem.status === "offline"
+          ? "Sem conexão (cache local ativo)"
+          : nuvem.versao > 0
+            ? `Sincronizado · v${nuvem.versao}${nuvem.atualizadoPor ? ` · por ${nuvem.atualizadoPor}` : ""}`
+            : "Conectado · aguardando primeiro envio"
+      : "Conectado";
+
+    const btnSync = criarEl("button", {
+      className: "btn btn-secundario btn-compacto",
+      text: "Sincronizar agora",
+      attrs: { type: "button" },
+    });
+    btnSync.addEventListener("click", () => {
+      if (typeof onSincronizarAgora === "function") onSincronizarAgora();
+    });
+
+    const btnSair = criarEl("button", {
+      className: "btn btn-perigo btn-compacto",
+      text: "Sair da conta",
+      attrs: { type: "button" },
+    });
+    btnSair.addEventListener("click", () => {
+      if (typeof onSairConta === "function") onSairConta();
+    });
+
+    const inputSenhaAtual = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "cfg-senha-atual",
+        type: "password",
+        autocomplete: "current-password",
+        placeholder: "Senha atual",
+        required: "",
+      },
+    });
+    const inputNovaSenha = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "cfg-senha-nova",
+        type: "password",
+        minlength: "8",
+        maxlength: "128",
+        autocomplete: "new-password",
+        placeholder: "Nova senha (mínimo 8 caracteres)",
+        required: "",
+      },
+    });
+    const inputConfSenha = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "cfg-senha-conf",
+        type: "password",
+        minlength: "8",
+        maxlength: "128",
+        autocomplete: "new-password",
+        placeholder: "Confirmar nova senha",
+        required: "",
+      },
+    });
+
+    const formTrocarSenha = criarEl("form", { className: "formulario bloco-espacado" }, [
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", { className: "campo-rotulo", text: "Senha atual", attrs: { for: "cfg-senha-atual" } }),
+        inputSenhaAtual,
+      ]),
+      criarEl("div", { className: "grade-duas-colunas" }, [
+        criarEl("div", { className: "campo-grupo" }, [
+          criarEl("label", { className: "campo-rotulo", text: "Nova senha", attrs: { for: "cfg-senha-nova" } }),
+          inputNovaSenha,
+        ]),
+        criarEl("div", { className: "campo-grupo" }, [
+          criarEl("label", { className: "campo-rotulo", text: "Confirmar", attrs: { for: "cfg-senha-conf" } }),
+          inputConfSenha,
+        ]),
+      ]),
+      criarEl("div", { className: "acoes-linha" }, [
+        criarEl("button", {
+          className: "btn btn-primario btn-compacto",
+          text: "Salvar nova senha",
+          attrs: { type: "submit" },
+        }),
+      ]),
+    ]);
+    formTrocarSenha.addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      if (typeof onTrocarMinhaSenha === "function") {
+        onTrocarMinhaSenha({
+          senhaAtual: inputSenhaAtual.value,
+          novaSenha: inputNovaSenha.value,
+          confirmarSenha: inputConfSenha.value,
+        });
+      }
+    });
+
+    cardConta = criarEl("section", { className: "card" }, [
+      criarEl("div", { className: "secao-cabecalho" }, [
+        criarEl("div", {}, [
+          criarEl("h2", { className: "titulo-secao", text: "Minha conta e nuvem" }),
+          criarEl("p", {
+            className: "campo-ajuda",
+            text: `${usuario.nomeExibicao} (@${usuario.username}) · ${ehAdmin ? "Administrador" : "Gestor"}`,
+          }),
+        ]),
+        criarEl("div", { className: "acoes-linha" }, [btnSync, btnSair]),
+      ]),
+      criarEl("p", { className: "texto-suave", text: statusTxt }),
+      criarEl("details", { className: "acordeao-legal" }, [
+        criarEl("summary", { className: "acordeao-titulo", text: "Alterar minha senha" }),
+        formTrocarSenha,
+      ]),
+    ]);
+
+    if (ehAdmin) {
+      const listaUsuarios = Array.isArray(estadoConfig.usuarios) ? estadoConfig.usuarios : null;
+
+      const inputNovoNome = criarEl("input", {
+        className: "campo-input",
+        attrs: {
+          id: "cfg-usr-nome",
+          type: "text",
+          maxlength: "60",
+          placeholder: "Ex.: Supervisor João",
+          required: "",
+        },
+      });
+      const inputNovoUser = criarEl("input", {
+        className: "campo-input",
+        attrs: {
+          id: "cfg-usr-login",
+          type: "text",
+          maxlength: "32",
+          placeholder: "Ex.: joao.pp",
+          required: "",
+        },
+      });
+      const inputNovaSenhaTemp = criarEl("input", {
+        className: "campo-input",
+        attrs: {
+          id: "cfg-usr-senha",
+          type: "password",
+          minlength: "8",
+          maxlength: "128",
+          autocomplete: "new-password",
+          placeholder: "Senha provisória (mín. 8 caracteres)",
+          required: "",
+        },
+      });
+      const dropPapel = criarDropdownCorporativo({
+        id: "cfg-usr-papel",
+        ariaLabel: "Perfil de acesso",
+        larguraTotal: true,
+        value: "gestor",
+        opcoes: [
+          { valor: "gestor", rotulo: "Gestor (edita escala e equipe)" },
+          { valor: "admin", rotulo: "Administrador (gerencia contas e dados)" },
+        ],
+      });
+
+      const formNovoUsuario = criarEl("form", { className: "formulario bloco-espacado" }, [
+        criarEl("div", { className: "grade-duas-colunas" }, [
+          criarEl("div", { className: "campo-grupo" }, [
+            criarEl("label", { className: "campo-rotulo", text: "Nome de exibição", attrs: { for: "cfg-usr-nome" } }),
+            inputNovoNome,
+          ]),
+          criarEl("div", { className: "campo-grupo" }, [
+            criarEl("label", { className: "campo-rotulo", text: "Usuário de login", attrs: { for: "cfg-usr-login" } }),
+            inputNovoUser,
+          ]),
+        ]),
+        criarEl("div", { className: "grade-duas-colunas" }, [
+          criarEl("div", { className: "campo-grupo" }, [
+            criarEl("label", { className: "campo-rotulo", text: "Perfil", attrs: { for: "cfg-usr-papel" } }),
+            dropPapel.wrap,
+          ]),
+          criarEl("div", { className: "campo-grupo" }, [
+            criarEl("label", { className: "campo-rotulo", text: "Senha provisória", attrs: { for: "cfg-usr-senha" } }),
+            inputNovaSenhaTemp,
+          ]),
+        ]),
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "O novo usuário será obrigado a definir uma senha pessoal no primeiro acesso.",
+        }),
+        criarEl("div", { className: "acoes-linha" }, [
+          criarEl("button", {
+            className: "btn btn-primario btn-compacto",
+            text: "Criar acesso",
+            attrs: { type: "submit" },
+          }),
+        ]),
+      ]);
+      formNovoUsuario.addEventListener("submit", (evento) => {
+        evento.preventDefault();
+        if (typeof onCriarUsuario === "function") {
+          onCriarUsuario({
+            nomeExibicao: inputNovoNome.value,
+            username: inputNovoUser.value,
+            papel: dropPapel.value,
+            senhaTemporaria: inputNovaSenhaTemp.value,
+          });
+        }
+      });
+
+      const btnRecarregarUsr = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Atualizar lista",
+        attrs: { type: "button" },
+      });
+      btnRecarregarUsr.addEventListener("click", () => {
+        if (typeof onCarregarUsuarios === "function") onCarregarUsuarios();
+      });
+
+      const corpoListaUsr =
+        listaUsuarios === null
+          ? criarEl("p", { className: "campo-ajuda", text: "Carregando contas cadastradas..." })
+          : criarEl(
+              "ul",
+              { className: "lista-linhas" },
+              listaUsuarios.map((u) => {
+                const ehProprio = u.id === usuario.id;
+                const redefinindo = estadoConfig.redefinindoSenhaUsuarioId === u.id;
+                const confirmandoDel = estadoConfig.confirmandoExclusaoUsuarioId === u.id;
+
+                const meta = [
+                  `@${u.username}`,
+                  u.papel === "admin" ? "Administrador" : "Gestor",
+                  u.ativo ? "Ativo" : "Desativado",
+                ];
+                if (u.trocarSenhaObrigatorio) meta.push("Troca de senha pendente");
+
+                const acoes = [];
+                if (!ehProprio) {
+                  const btnAtivo = criarEl("button", {
+                    className: "btn btn-secundario btn-compacto",
+                    text: u.ativo ? "Desativar" : "Reativar",
+                    attrs: { type: "button" },
+                  });
+                  btnAtivo.addEventListener("click", () => {
+                    if (typeof onAtualizarUsuario === "function") {
+                      onAtualizarUsuario(u.id, { ativo: !u.ativo });
+                    }
+                  });
+                  acoes.push(btnAtivo);
+
+                  const btnRedef = criarEl("button", {
+                    className: "btn btn-secundario btn-compacto",
+                    text: redefinindo ? "Fechar" : "Redefinir senha",
+                    attrs: { type: "button" },
+                  });
+                  btnRedef.addEventListener("click", () => {
+                    onAtualizarEstadoConfig({
+                      redefinindoSenhaUsuarioId: redefinindo ? null : u.id,
+                      confirmandoExclusaoUsuarioId: null,
+                    });
+                  });
+                  acoes.push(btnRedef);
+
+                  const btnDel = criarEl("button", {
+                    className: "btn btn-perigo btn-compacto",
+                    text: "Excluir",
+                    attrs: { type: "button" },
+                  });
+                  btnDel.addEventListener("click", () => {
+                    onAtualizarEstadoConfig({
+                      confirmandoExclusaoUsuarioId: u.id,
+                      redefinindoSenhaUsuarioId: null,
+                    });
+                  });
+                  acoes.push(btnDel);
+                }
+
+                let blocoExtra = null;
+                if (redefinindo) {
+                  const inputReset = criarEl("input", {
+                    className: "campo-input campo-compacto",
+                    attrs: {
+                      type: "password",
+                      minlength: "8",
+                      maxlength: "128",
+                      autocomplete: "new-password",
+                      placeholder: "Nova senha provisória (mín. 8 chars)",
+                      required: "",
+                    },
+                  });
+                  const formReset = criarEl("form", { className: "linha-form-inline bloco-espacado" }, [
+                    inputReset,
+                    criarEl("button", {
+                      className: "btn btn-primario btn-compacto",
+                      text: "Aplicar",
+                      attrs: { type: "submit" },
+                    }),
+                  ]);
+                  formReset.addEventListener("submit", (evento) => {
+                    evento.preventDefault();
+                    if (typeof onAtualizarUsuario === "function") {
+                      onAtualizarUsuario(u.id, { novaSenhaTemporaria: inputReset.value });
+                    }
+                  });
+                  blocoExtra = formReset;
+                } else if (confirmandoDel) {
+                  const btnConf = criarEl("button", {
+                    className: "btn btn-perigo btn-compacto",
+                    text: "Confirmar exclusão",
+                    attrs: { type: "button" },
+                  });
+                  btnConf.addEventListener("click", () => {
+                    if (typeof onExcluirUsuario === "function") onExcluirUsuario(u.id);
+                  });
+                  const btnCanc = criarEl("button", {
+                    className: "btn btn-secundario btn-compacto",
+                    text: "Cancelar",
+                    attrs: { type: "button" },
+                  });
+                  btnCanc.addEventListener("click", () => {
+                    onAtualizarEstadoConfig({ confirmandoExclusaoUsuarioId: null });
+                  });
+                  blocoExtra = criarEl("div", { className: "caixa-confirmacao perigo bloco-espacado" }, [
+                    criarEl("p", {
+                      className: "caixa-confirmacao-texto",
+                      text: `Excluir permanentemente o acesso de ${u.nomeExibicao} (@${u.username})?`,
+                    }),
+                    criarEl("div", { className: "acoes-linha" }, [btnCanc, btnConf]),
+                  ]);
+                }
+
+                return criarEl("li", { className: u.ativo ? "colab-linha" : "colab-linha inativo" }, [
+                  criarEl("div", { className: "colab-topo" }, [
+                    criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+                      criarEl("strong", {
+                        className: "alocacao-nome",
+                        text: ehProprio ? `${u.nomeExibicao} (você)` : u.nomeExibicao,
+                      }),
+                      criarEl("p", { className: "colab-meta", text: meta.join(" · ") }),
+                    ]),
+                    acoes.length > 0
+                      ? criarEl("div", { className: "acoes-linha" }, acoes)
+                      : null,
+                  ]),
+                  blocoExtra,
+                ]);
+              }),
+            );
+
+      cardAdminUsuarios = criarEl("section", { className: "card" }, [
+        criarEl("div", { className: "secao-cabecalho" }, [
+          criarEl("h2", { className: "titulo-secao", text: "Contas da Gestão (Admin)" }),
+          btnRecarregarUsr,
+        ]),
+        criarEl("p", {
+          className: "texto-suave",
+          text: "Crie acessos individuais para Encarregados, Supervisores e Gerentes sem precisar de e-mail. Ao desativar uma conta, todas as sessões dela são encerradas imediatamente.",
+        }),
+        corpoListaUsr,
+        criarEl("details", { className: "acordeao-legal" }, [
+          criarEl("summary", { className: "acordeao-titulo", text: "+ Novo usuário" }),
+          formNovoUsuario,
+        ]),
+      ]);
+    }
   }
 
   // 1. Aviso de ferramenta independente e não oficial
@@ -662,16 +1051,29 @@ export function renderConfig(container, contexto) {
   }
   const cardInstalar = criarEl("section", { className: "card" }, filhosInstalar);
 
-  // 7. Apagar todos os dados locais
+  // 7. Apagar todos os dados (nuvem + cache local, apenas Admin quando autenticado)
+  const podeApagarTudo = !usuario || usuario.papel === "admin";
   const filhosApagar = [
-    criarEl("h2", { className: "titulo-secao", text: "Apagar todos os dados locais" }),
+    criarEl("h2", {
+      className: "titulo-secao",
+      text: usuario ? "Apagar todos os dados da nuvem" : "Apagar todos os dados locais",
+    }),
     criarEl("p", {
       className: "texto-suave",
-      text: "Remove permanentemente a equipe cadastrada, exceções, trocas, postos e escalas diárias salvas neste navegador.",
+      text: usuario
+        ? "Remove permanentemente a equipe cadastrada, exceções, trocas, postos e escalas diárias da nuvem e deste aparelho (mantendo as contas de acesso)."
+        : "Remove permanentemente a equipe cadastrada, exceções, trocas, postos e escalas diárias salvas neste navegador.",
     }),
   ];
 
-  if (estadoConfig.confirmandoLimpeza) {
+  if (!podeApagarTudo) {
+    filhosApagar.push(
+      criarEl("p", {
+        className: "campo-ajuda",
+        text: "Apenas contas com perfil Administrador podem apagar todos os dados na nuvem.",
+      }),
+    );
+  } else if (estadoConfig.confirmandoLimpeza) {
     const btnConfirmarLimpeza = criarEl("button", {
       className: "btn btn-perigo",
       text: "Sim, apagar tudo",
@@ -702,7 +1104,7 @@ export function renderConfig(container, contexto) {
   } else {
     const btnPedirLimpeza = criarEl("button", {
       className: "btn btn-perigo",
-      text: "Apagar dados locais",
+      text: usuario ? "Apagar todos os dados" : "Apagar dados locais",
       attrs: { type: "button" },
     });
     btnPedirLimpeza.addEventListener("click", () => {
@@ -718,16 +1120,16 @@ export function renderConfig(container, contexto) {
     criarEl("summary", { className: "acordeao-titulo", text: "Privacidade e LGPD" }),
     criarEl("ul", { className: "lista-legal" }, [
       criarEl("li", {
-        text: "Todos os dados cadastrados (nomes, matrículas, cargos, exceções, trocas, postos e escalas diárias) ficam armazenados exclusivamente no localStorage deste aparelho, sem envio para servidores, sem contas e sem analytics.",
+        text: "Os dados da equipe ficam armazenados em banco Cloudflare D1 protegido por login obrigatório individual, com senhas protegidas por PBKDF2-SHA256 e sessões em cookie HttpOnly SameSite=Strict.",
       }),
       criarEl("li", {
-        text: "Nenhum nome real de colaborador faz parte do código ou dos arquivos estáticos do aplicativo.",
+        text: "Nenhum nome real de colaborador, chave de API ou credencial faz parte do código-fonte ou do repositório.",
       }),
       criarEl("li", {
-        text: "Boas práticas de LGPD: evite registrar CID, diagnósticos médicos, CPF ou documentos sensíveis nos campos de observação, e proteja o aparelho com bloqueio de tela.",
+        text: "Boas práticas de LGPD: evite registrar CID, diagnósticos médicos, CPF ou documentos sensíveis nos campos de observação, e encerre a sessão ao sair de computadores compartilhados.",
       }),
       criarEl("li", {
-        text: "Você pode exportar seus dados em JSON ou excluir tudo permanentemente a qualquer momento nesta tela.",
+        text: "Você pode exportar seus dados em backup JSON ou excluir tudo permanentemente a qualquer momento nesta tela.",
       }),
       criarEl("li", {
         text: "Responsável pelo aplicativo: Elton Marques. Canal de contato disponível em eltonmarques.com para dúvidas ou solicitações.",
@@ -780,7 +1182,9 @@ export function renderConfig(container, contexto) {
     ]),
   ]);
 
-  container.append(
+  const cardsFinais = [
+    cardConta,
+    cardAdminUsuarios,
     cardAvisoNaoOficial,
     cardAparencia,
     cardOperacao,
@@ -789,5 +1193,7 @@ export function renderConfig(container, contexto) {
     cardInstalar,
     cardApagar,
     cardSobre,
-  );
+  ].filter(Boolean);
+
+  container.append(...cardsFinais);
 }

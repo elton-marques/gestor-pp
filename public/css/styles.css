@@ -3393,3 +3393,115 @@ textarea {
     transition: none;
   }
 }
+
+/* =========================================================
+   TELA DE AUTENTICAÇÃO CORPORATIVA + CONTA NA SIDEBAR
+   ========================================================= */
+.console-shell[hidden],
+.nav-mobile[hidden],
+.auth-overlay[hidden] {
+  display: none;
+}
+
+.auth-overlay {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: var(--bg);
+}
+
+.auth-card {
+  width: min(420px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--raio-lg);
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.1);
+  padding: 26px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.auth-marca {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.auth-icone {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+
+.auth-titulo {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--texto);
+}
+
+.auth-subtitulo {
+  margin: 2px 0 0;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--texto-secundario);
+}
+
+.auth-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-rodape {
+  margin: 4px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+  font-size: 0.72rem;
+  color: var(--texto-fraco);
+  text-align: center;
+}
+
+.sidebar-conta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.sidebar-conta:empty {
+  display: none;
+}
+
+.sidebar-conta-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sidebar-conta-nome {
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: var(--texto);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar-conta-user {
+  font-size: 0.72rem;
+  color: var(--texto-secundario);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
