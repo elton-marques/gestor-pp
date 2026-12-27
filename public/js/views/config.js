@@ -17,6 +17,15 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.8.0",
+    data: "27/12/2026",
+    itens: [
+      "Contagem de disponíveis agora separa Operação de Gestão nos indicadores do topo, nos filtros de turno, nos blocos da Escala do Dia, na visão Semana e no texto do WhatsApp.",
+      "Cores distintas para cada cargo (Prevenção Nível 1, Prevenção Nível 2, Encarregado, Supervisor e Gerente) e para cada posto (CFTV, P1 a P8, Móveis, Self Checkout e Gestão), nos temas claro e escuro.",
+      "Filtro de cargo da Escala do Dia ganhou atalhos Somente Operação e Somente Gestão.",
+    ],
+  },
+  {
     versao: "1.7.0",
     data: "27/12/2026",
     itens: [

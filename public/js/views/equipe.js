@@ -26,6 +26,8 @@ import {
   ehCargoGestao,
   encurtarNomeColaborador,
   formatarDataBR,
+  obterClasseCargo,
+  obterClassePosto,
   obterRotuloCargo,
 } from "../ui.js";
 
@@ -1690,8 +1692,16 @@ export function renderEquipe(container, contexto) {
       if (cargoTxt) {
         pills.push(
           criarEl("span", {
-            className: ehCargoGestao(colab.cargo) ? "pill-cargo pill-cargo-lider" : "pill-cargo",
+            className: obterClasseCargo(colab.cargo),
             text: cargoTxt,
+          }),
+        );
+      }
+      if (colab.postoPadrao) {
+        pills.push(
+          criarEl("span", {
+            className: obterClassePosto(colab.postoPadrao),
+            text: colab.postoPadrao,
           }),
         );
       }
@@ -1705,7 +1715,6 @@ export function renderEquipe(container, contexto) {
       const metaPartes = [
         colab.turnoPadrao ? ROTULOS_TURNO[colab.turnoPadrao] : "Turno não selecionado",
       ];
-      if (colab.postoPadrao) metaPartes.push(colab.postoPadrao);
       if (totalExcFuturas > 0) {
         metaPartes.push(`${totalExcFuturas} ausência(s)`);
       }

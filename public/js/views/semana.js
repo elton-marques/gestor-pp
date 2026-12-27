@@ -80,7 +80,7 @@ export function renderSemana(container, contexto) {
   const tituloPeriodo = `${formatarDiaMes(resumoSemana.inicioSemanaISO)} a ${formatarDataBR(resumoSemana.fimSemanaISO)}`;
   const notaMinimo =
     resumoSemana.minimoEquipeDia !== null
-      ? `Alerta ativo para dias com menos de ${resumoSemana.minimoEquipeDia} disponíveis.`
+      ? `Alerta ativo para dias com menos de ${resumoSemana.minimoEquipeDia} na operação.`
       : "Clique em qualquer dia para abrir a lista completa de disponíveis e folgas.";
 
   container.append(
@@ -161,6 +161,18 @@ export function renderSemana(container, contexto) {
         );
       }
 
+      const temGestao =
+        dia.resumo.totalGestaoAtivos > 0 || dia.resumo.totalGestaoDisponiveis > 0;
+      const numPrincipal = temGestao
+        ? dia.resumo.totalOperacaoDisponiveis
+        : dia.resumo.totalDisponiveis;
+      const rotuloPrincipal = temGestao
+        ? "operação"
+        : numPrincipal === 1
+          ? "disponível"
+          : "disponíveis";
+      const turnosFonte = temGestao ? dia.resumo.porTurnoOperacao : dia.resumo.porTurno;
+
       const btn = criarEl(
         "button",
         {
@@ -168,7 +180,7 @@ export function renderSemana(container, contexto) {
           attrs: {
             type: "button",
             role: "listitem",
-            "aria-label": `Abrir ${NOMES_DIAS_SEMANA_CURTOS[dia.diaSemana - 1]}, ${formatarDataBR(dia.data)}, ${dia.resumo.totalDisponiveis} disponíveis`,
+            "aria-label": `Abrir ${NOMES_DIAS_SEMANA_CURTOS[dia.diaSemana - 1]}, ${formatarDataBR(dia.data)}, ${numPrincipal} ${rotuloPrincipal}${dia.resumo.totalGestaoDisponiveis > 0 ? ` e ${dia.resumo.totalGestaoDisponiveis} gestão` : ""}`,
           },
         },
         [
@@ -188,11 +200,11 @@ export function renderSemana(container, contexto) {
                 className: dia.equipeReduzida
                   ? "semana-total-num reduzido"
                   : "semana-total-num",
-                text: String(dia.resumo.totalDisponiveis),
+                text: String(numPrincipal),
               }),
               criarEl("span", {
                 className: "semana-total-rotulo",
-                text: dia.resumo.totalDisponiveis === 1 ? "disponível" : "disponíveis",
+                text: rotuloPrincipal,
               }),
             ]),
           ]),
@@ -200,20 +212,26 @@ export function renderSemana(container, contexto) {
           criarEl("div", { className: "semana-turnos-linha" }, [
             criarEl("span", {
               className: "semana-turno-pill",
-              text: `Ab: ${dia.resumo.porTurno.abertura}`,
+              text: `Ab: ${turnosFonte.abertura}`,
             }),
             criarEl("span", {
               className: "semana-turno-pill",
-              text: `Int: ${dia.resumo.porTurno.intermedio}`,
+              text: `Int: ${turnosFonte.intermedio}`,
             }),
             criarEl("span", {
               className: "semana-turno-pill",
-              text: `Fec: ${dia.resumo.porTurno.fechamento}`,
+              text: `Fec: ${turnosFonte.fechamento}`,
             }),
-            dia.resumo.porTurno.semTurno > 0
+            turnosFonte.semTurno > 0
               ? criarEl("span", {
                   className: "semana-turno-pill",
-                  text: `Sem turno: ${dia.resumo.porTurno.semTurno}`,
+                  text: `Sem turno: ${turnosFonte.semTurno}`,
+                })
+              : null,
+            temGestao
+              ? criarEl("span", {
+                  className: "semana-turno-pill gestao",
+                  text: `Gestão: ${dia.resumo.totalGestaoDisponiveis}`,
                 })
               : null,
             criarEl("span", {

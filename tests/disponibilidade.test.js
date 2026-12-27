@@ -17,6 +17,7 @@ import {
   filtrarColaboradoresEquipe,
   listarExcecoesOrdenadas,
 } from "../public/js/views/equipe.js";
+import { obterClasseCargo, obterClassePosto } from "../public/js/ui.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(__dirname, "..", "public", "data");
@@ -382,4 +383,63 @@ test("filtrarColaboradoresEquipe filtra por perfil (Auxiliares/Gestão) e horár
 
   const semTurno = filtrarColaboradoresEquipe(colaboradores, gruposPorId, { filtroTurno: "sem_turno" });
   assert.deepEqual(semTurno.map((c) => c.id), ["g2"]);
+});
+
+test("separa contagem de Operação e Gestão nos disponíveis e atribui cores distintas a cargos e postos", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  // 2026-12-28 (segunda, semana 3): D1 trabalha, Y semana 3 folga [3,6] -> segunda trabalha
+  const colaboradores = [
+    { id: "o1", nome: "Operador 1", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "P1", ativo: true },
+    { id: "o2", nome: "Operador 2", cargo: "auxiliar_2", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "CFTV", ativo: true },
+    { id: "g1", nome: "Gestor 1", cargo: "supervisor", grupoId: "y", turnoPadrao: "abertura", postoPadrao: "Gestão", ativo: true },
+  ];
+
+  const dia = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+  });
+
+  assert.equal(dia.resumo.totalDisponiveis, 3);
+  assert.equal(dia.resumo.totalOperacaoDisponiveis, 2);
+  assert.equal(dia.resumo.totalGestaoDisponiveis, 1);
+  assert.equal(dia.resumo.porTurnoOperacao.abertura, 2);
+  assert.equal(dia.resumo.porTurnoGestao.abertura, 1);
+
+  const soOper = filtrarDisponibilidadeDia(dia, { cargo: "operacao" });
+  assert.equal(soOper.disponiveisFiltrados.length, 2);
+  const soGest = filtrarDisponibilidadeDia(dia, { cargo: "gestao" });
+  assert.equal(soGest.disponiveisFiltrados.length, 1);
+
+  const texto = gerarTextoWhatsApp(dia);
+  assert.match(texto, /Operação: 2 \| Gestão: 1/);
+  assert.match(texto, /2 oper\. \+ 1 gestão/);
+
+  // Cada cargo tem sua própria classe de cor
+  const classesCargos = new Set([
+    obterClasseCargo("auxiliar_1"),
+    obterClasseCargo("auxiliar_2"),
+    obterClasseCargo("encarregado"),
+    obterClasseCargo("supervisor"),
+    obterClasseCargo("gerente"),
+  ]);
+  assert.equal(classesCargos.size, 5);
+
+  // Cada posto padrão tem sua própria classe de cor
+  const classesPostos = new Set([
+    obterClassePosto("CFTV"),
+    obterClassePosto("P1"),
+    obterClassePosto("P4"),
+    obterClassePosto("P5"),
+    obterClassePosto("P6"),
+    obterClassePosto("P7"),
+    obterClassePosto("P8"),
+    obterClassePosto("Móvel Geral"),
+    obterClassePosto("Móvel 2 Construção"),
+    obterClassePosto("Móvel 1 Não Construção"),
+    obterClassePosto("Móvel 3 Cinefoto"),
+    obterClassePosto("Self Checkout"),
+    obterClassePosto("Gestão"),
+  ]);
+  assert.equal(classesPostos.size, 13);
 });

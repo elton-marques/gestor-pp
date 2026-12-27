@@ -1004,6 +1004,11 @@ textarea {
   border-color: var(--verde-borda);
 }
 
+.kpi-chip.gestao {
+  background: var(--acento-fundo);
+  border-color: var(--acento-borda);
+}
+
 .kpi-chip.alerta {
   background: var(--alerta-fundo);
   border-color: var(--alerta-borda);
@@ -1017,6 +1022,10 @@ textarea {
 
 .kpi-chip.disponivel .kpi-numero {
   color: var(--verde-texto);
+}
+
+.kpi-chip.gestao .kpi-numero {
+  color: var(--acento-texto);
 }
 
 .kpi-chip.alerta .kpi-numero {
@@ -1309,6 +1318,40 @@ textarea {
   color: var(--texto-secundario);
 }
 
+.pill-cargo-n1 {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.pill-cargo-n2 {
+  background: #ecfeff;
+  border-color: #67e8f9;
+  color: #0e7490;
+  font-weight: 700;
+}
+
+.pill-cargo-encarregado {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.pill-cargo-supervisor {
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #4338ca;
+  font-weight: 700;
+}
+
+.pill-cargo-gerente {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+  font-weight: 700;
+}
+
 .pill-cargo-lider {
   background: var(--acento-fundo);
   border-color: var(--acento-borda);
@@ -1320,6 +1363,207 @@ textarea {
   background: var(--verde-fundo);
   border: 1px solid var(--verde-borda);
   color: var(--verde-texto);
+  font-weight: 700;
+}
+
+.pill-posto-cftv {
+  background: #f3e8ff;
+  border-color: #c084fc;
+  color: #6b21a8;
+}
+
+.pill-posto-p1 {
+  background: #dbeafe;
+  border-color: #60a5fa;
+  color: #1e40af;
+}
+
+.pill-posto-p2 {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0369a1;
+}
+
+.pill-posto-p3 {
+  background: #cffafe;
+  border-color: #22d3ee;
+  color: #155e75;
+}
+
+.pill-posto-p4 {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #075985;
+}
+
+.pill-posto-p5 {
+  background: #cffafe;
+  border-color: #67e8f9;
+  color: #0e7490;
+}
+
+.pill-posto-p6 {
+  background: #ccfbf1;
+  border-color: #5eead4;
+  color: #0f766e;
+}
+
+.pill-posto-p7 {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+
+.pill-posto-p8 {
+  background: #ecfccb;
+  border-color: #bef264;
+  color: #3f6212;
+}
+
+.pill-posto-movel-geral {
+  background: #fef3c7;
+  border-color: #fbbf24;
+  color: #92400e;
+}
+
+.pill-posto-movel-construcao {
+  background: #ffedd5;
+  border-color: #fb923c;
+  color: #9a3412;
+}
+
+.pill-posto-movel-nao-construcao {
+  background: #ffe4e6;
+  border-color: #fda4af;
+  color: #9f1239;
+}
+
+.pill-posto-movel-cinefoto {
+  background: #fae8ff;
+  border-color: #e879f9;
+  color: #86198f;
+}
+
+.pill-posto-self-checkout {
+  background: #e0e7ff;
+  border-color: #818cf8;
+  color: #3730a3;
+}
+
+.pill-posto-gestao {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+
+[data-tema="escuro"] .pill-cargo-n1 {
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+
+[data-tema="escuro"] .pill-cargo-n2 {
+  background: rgba(34, 211, 238, 0.16);
+  border-color: rgba(34, 211, 238, 0.38);
+  color: #67e8f9;
+}
+
+[data-tema="escuro"] .pill-cargo-encarregado {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(96, 165, 250, 0.42);
+  color: #93c5fd;
+}
+
+[data-tema="escuro"] .pill-cargo-supervisor {
+  background: rgba(129, 140, 248, 0.2);
+  border-color: rgba(165, 180, 252, 0.42);
+  color: #c7d2fe;
+}
+
+[data-tema="escuro"] .pill-cargo-gerente {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+[data-tema="escuro"] .pill-posto-cftv {
+  background: rgba(192, 132, 252, 0.2);
+  border-color: rgba(192, 132, 252, 0.45);
+  color: #e9d5ff;
+}
+
+[data-tema="escuro"] .pill-posto-p1 {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #bfdbfe;
+}
+
+[data-tema="escuro"] .pill-posto-p2,
+[data-tema="escuro"] .pill-posto-p4 {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(125, 211, 252, 0.42);
+  color: #bae6fd;
+}
+
+[data-tema="escuro"] .pill-posto-p3,
+[data-tema="escuro"] .pill-posto-p5 {
+  background: rgba(34, 211, 238, 0.18);
+  border-color: rgba(103, 232, 249, 0.4);
+  color: #a5f3fc;
+}
+
+[data-tema="escuro"] .pill-posto-p6 {
+  background: rgba(45, 212, 191, 0.18);
+  border-color: rgba(94, 234, 212, 0.4);
+  color: #99f6e4;
+}
+
+[data-tema="escuro"] .pill-posto-p7 {
+  background: rgba(52, 211, 153, 0.18);
+  border-color: rgba(110, 231, 183, 0.4);
+  color: #a7f3d0;
+}
+
+[data-tema="escuro"] .pill-posto-p8 {
+  background: rgba(163, 230, 53, 0.18);
+  border-color: rgba(190, 242, 100, 0.4);
+  color: #d9f99d;
+}
+
+[data-tema="escuro"] .pill-posto-movel-geral {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+[data-tema="escuro"] .pill-posto-movel-construcao {
+  background: rgba(251, 146, 60, 0.2);
+  border-color: rgba(251, 146, 60, 0.45);
+  color: #fed7aa;
+}
+
+[data-tema="escuro"] .pill-posto-movel-nao-construcao {
+  background: rgba(251, 113, 133, 0.2);
+  border-color: rgba(253, 164, 175, 0.45);
+  color: #fecdd3;
+}
+
+[data-tema="escuro"] .pill-posto-movel-cinefoto {
+  background: rgba(232, 121, 249, 0.2);
+  border-color: rgba(240, 171, 252, 0.45);
+  color: #f5d0fe;
+}
+
+[data-tema="escuro"] .pill-posto-self-checkout {
+  background: rgba(129, 140, 248, 0.22);
+  border-color: rgba(165, 180, 252, 0.45);
+  color: #c7d2fe;
+}
+
+[data-tema="escuro"] .pill-posto-gestao {
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(203, 213, 225, 0.4);
+  color: #e2e8f0;
 }
 
 .pill-cftv {
@@ -1532,6 +1776,12 @@ textarea {
   font-size: 0.74rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.semana-turno-pill.gestao {
+  background: var(--acento-fundo);
+  border-color: var(--acento-borda);
+  color: var(--acento-texto);
 }
 
 .semana-turno-pill.ausente {

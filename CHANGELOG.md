@@ -4,6 +4,11 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.8.0] - 2026-12-27
+- Separação de Operação e Gestão na contagem de disponíveis em toda a interface: indicadores do topo, chips de turno, cabeçalhos da Escala do Dia, visão Semana, alerta de mínimo operacional e texto do WhatsApp.
+- Paleta de cores distinta para cada cargo (Prevenção Nível 1, Prevenção Nível 2, Encarregado, Supervisor e Gerente) e para cada posto (CFTV, P1 a P8, Móvel Geral, Móvel Construção, Móvel Não Construção, Móvel Cinefoto, Self Checkout e Gestão), compatível com tema claro e escuro.
+- Adicionadas opções Somente Operação e Somente Gestão no filtro de cargo da aba Dia.
+
 ## [1.7.0] - 2026-12-27
 - Escala do Dia e texto do WhatsApp agora ordenam os colaboradores por posto dentro de cada turno: CFTV, P1 até P8, Móvel Geral, Móvel Construção, Móvel Não Construção, Móvel Cinefoto, Self Checkout e Gestão.
 - Adicionado o posto padrão Gestão (pré-selecionado ao cadastrar Encarregado, Supervisor ou Gerente, mantendo liberdade para assumir qualquer posto operacional quando necessário).

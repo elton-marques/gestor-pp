@@ -95,6 +95,71 @@ export function ehCargoGestao(cargoId) {
   return CARGOS_GESTAO.includes(cargoId);
 }
 
+export function ehColaboradorGestao(colab, grupo = null) {
+  if (colab && colab.cargo) {
+    return ehCargoGestao(colab.cargo);
+  }
+  return Boolean(grupo && grupo.perfil === "gestao");
+}
+
+export function obterClasseCargo(cargoId) {
+  switch (cargoId) {
+    case "auxiliar_1":
+      return "pill-cargo pill-cargo-n1";
+    case "auxiliar_2":
+      return "pill-cargo pill-cargo-n2";
+    case "encarregado":
+      return "pill-cargo pill-cargo-encarregado";
+    case "supervisor":
+      return "pill-cargo pill-cargo-supervisor";
+    case "gerente":
+      return "pill-cargo pill-cargo-gerente";
+    default:
+      return "pill-cargo";
+  }
+}
+
+export function obterClassePosto(posto) {
+  const bruto = typeof posto === "string" ? posto.trim() : "";
+  if (!bruto) return "pill-posto";
+
+  const norm = bruto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (norm === "cftv") return "pill-posto pill-posto-cftv";
+
+  const matchP = norm.match(/^p\s*(\d+)$/);
+  if (matchP) {
+    const num = Number(matchP[1]);
+    if (num >= 1 && num <= 8) return `pill-posto pill-posto-p${num}`;
+  }
+
+  if (norm.includes("movel")) {
+    if (norm.includes("geral")) return "pill-posto pill-posto-movel-geral";
+    if (norm.includes("construcao") && !norm.includes("nao")) {
+      return "pill-posto pill-posto-movel-construcao";
+    }
+    if (norm.includes("nao") && norm.includes("construcao")) {
+      return "pill-posto pill-posto-movel-nao-construcao";
+    }
+    if (norm.includes("cine")) return "pill-posto pill-posto-movel-cinefoto";
+    return "pill-posto pill-posto-movel-geral";
+  }
+
+  if ((norm.includes("self") && norm.includes("checkout")) || norm === "selfcheckout") {
+    return "pill-posto pill-posto-self-checkout";
+  }
+
+  if (norm === "gestao") return "pill-posto pill-posto-gestao";
+
+  return "pill-posto";
+}
+
 export function obterRotuloCargo(cargoId, { curto = false } = {}) {
   const encontrado = CARGOS_PP.find((c) => c.id === cargoId);
   if (!encontrado) return "";

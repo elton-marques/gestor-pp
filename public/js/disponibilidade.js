@@ -14,6 +14,7 @@ import {
   ROTULOS_EXCECAO,
   ROTULOS_TURNO,
   capitalizarPrimeira,
+  ehColaboradorGestao,
   encurtarNomeColaborador,
   formatarDataBR,
 } from "./ui.js";
@@ -72,6 +73,7 @@ export function classificarColaboradorNoDia(
   alocacaoDia = null,
 ) {
   const grupo = gruposPorId instanceof Map ? gruposPorId.get(colaborador.grupoId) || null : null;
+  const ehGestao = ehColaboradorGestao(colaborador, grupo);
   const mesISO = dataISO.slice(0, 7);
   const regMensal =
     colaborador.alocacaoMensal &&
@@ -101,6 +103,7 @@ export function classificarColaboradorNoDia(
       colaborador: { ...colaborador },
       grupo: null,
       categoria: null,
+      ehGestao,
       categoriaDisponibilidade: "sem_confirmacao",
       motivoCodigo: "sem_escala",
       motivoAusencia: "Grupo não encontrado",
@@ -126,8 +129,14 @@ export function classificarColaboradorNoDia(
   if (infoDia.situacao === "sem_escala") {
     return {
       colaborador: { ...colaborador },
-      grupo: { id: grupo.id, nome: grupo.nome, categoria: grupo.categoria || null },
+      grupo: {
+        id: grupo.id,
+        nome: grupo.nome,
+        categoria: grupo.categoria || null,
+        perfil: grupo.perfil || "operacao",
+      },
       categoria: grupo.categoria || null,
+      ehGestao,
       categoriaDisponibilidade: "sem_confirmacao",
       motivoCodigo: "sem_escala",
       motivoAusencia: vigenteAte
@@ -172,8 +181,14 @@ export function classificarColaboradorNoDia(
 
     return {
       colaborador: { ...colaborador },
-      grupo: { id: grupo.id, nome: grupo.nome, categoria: grupo.categoria || null },
+      grupo: {
+        id: grupo.id,
+        nome: grupo.nome,
+        categoria: grupo.categoria || null,
+        perfil: grupo.perfil || "operacao",
+      },
       categoria: grupo.categoria || null,
+      ehGestao,
       categoriaDisponibilidade: "disponivel",
       motivoCodigo: null,
       motivoAusencia: null,
@@ -207,8 +222,14 @@ export function classificarColaboradorNoDia(
 
   return {
     colaborador: { ...colaborador },
-    grupo: { id: grupo.id, nome: grupo.nome, categoria: grupo.categoria || null },
+    grupo: {
+      id: grupo.id,
+      nome: grupo.nome,
+      categoria: grupo.categoria || null,
+      perfil: grupo.perfil || "operacao",
+    },
     categoria: grupo.categoria || null,
+    ehGestao,
     categoriaDisponibilidade: "indisponivel",
     motivoCodigo,
     motivoAusencia,
@@ -378,14 +399,38 @@ export function calcularDisponibilidadeDia(
   semConfirmacao.sort(ordenarPorNome);
 
   const porTurno = { abertura: 0, intermedio: 0, fechamento: 0, semTurno: 0 };
+  const porTurnoOperacao = { abertura: 0, intermedio: 0, fechamento: 0, semTurno: 0 };
+  const porTurnoGestao = { abertura: 0, intermedio: 0, fechamento: 0, semTurno: 0 };
   const porCategoria = { Masculino: 0, Feminino: 0 };
+  let totalOperacaoDisponiveis = 0;
+  let totalGestaoDisponiveis = 0;
+  let totalOperacaoAtivos = 0;
+  let totalGestaoAtivos = 0;
+
+  for (const colab of elegiveis) {
+    const grupo = gruposPorId.get(colab.grupoId) || null;
+    if (ehColaboradorGestao(colab, grupo)) {
+      totalGestaoAtivos += 1;
+    } else {
+      totalOperacaoAtivos += 1;
+    }
+  }
 
   for (const item of disponiveis) {
-    if (item.turnoEfetivo && Object.prototype.hasOwnProperty.call(porTurno, item.turnoEfetivo)) {
-      porTurno[item.turnoEfetivo] += 1;
+    const chaveTurno =
+      item.turnoEfetivo && Object.prototype.hasOwnProperty.call(porTurno, item.turnoEfetivo)
+        ? item.turnoEfetivo
+        : "semTurno";
+    porTurno[chaveTurno] += 1;
+
+    if (item.ehGestao) {
+      totalGestaoDisponiveis += 1;
+      porTurnoGestao[chaveTurno] += 1;
     } else {
-      porTurno.semTurno += 1;
+      totalOperacaoDisponiveis += 1;
+      porTurnoOperacao[chaveTurno] += 1;
     }
+
     if (item.categoria && Object.prototype.hasOwnProperty.call(porCategoria, item.categoria)) {
       porCategoria[item.categoria] += 1;
     }
@@ -410,10 +455,16 @@ export function calcularDisponibilidadeDia(
     semConfirmacao,
     resumo: {
       totalAtivos: elegiveis.length,
+      totalOperacaoAtivos,
+      totalGestaoAtivos,
       totalDisponiveis: disponiveis.length,
+      totalOperacaoDisponiveis,
+      totalGestaoDisponiveis,
       totalIndisponiveis: indisponiveis.length,
       totalSemConfirmacao: semConfirmacao.length,
       porTurno,
+      porTurnoOperacao,
+      porTurnoGestao,
       porCategoria,
     },
   };
@@ -429,8 +480,12 @@ export function filtrarDisponibilidadeDia(
 ) {
   const passaCategoria = (item) =>
     categoria === "todas" || item.categoria === categoria;
-  const passaCargo = (item) =>
-    cargo === "todos" || (item.colaborador.cargo || "") === cargo;
+  const passaCargo = (item) => {
+    if (cargo === "todos") return true;
+    if (cargo === "operacao") return !item.ehGestao;
+    if (cargo === "gestao") return Boolean(item.ehGestao);
+    return (item.colaborador.cargo || "") === cargo;
+  };
   const passaTurno = (item) => {
     if (turno === "todos") return true;
     if (turno === "sem_turno") return !item.turnoEfetivo;
@@ -488,12 +543,16 @@ export function calcularResumoSemana(
     });
 
     const lojaFechada = dia.ehLojaFechadaConfirmada || dia.ehLojaFechadaPrevista;
+    const baseMinimo =
+      dia.resumo.totalOperacaoAtivos > 0
+        ? dia.resumo.totalOperacaoDisponiveis
+        : dia.resumo.totalDisponiveis;
     const abaixoDoMinimo = Boolean(
       !lojaFechada &&
         dia.resumo.totalAtivos > 0 &&
         typeof minimoEquipeDia === "number" &&
         minimoEquipeDia > 0 &&
-        dia.resumo.totalDisponiveis < minimoEquipeDia,
+        baseMinimo < minimoEquipeDia,
     );
     const semNinguemDisponivel = Boolean(
       !lojaFechada && dia.resumo.totalAtivos > 0 && dia.resumo.totalDisponiveis === 0,
@@ -553,15 +612,30 @@ export function gerarTextoWhatsApp(resultadoDia) {
   if (resultadoDia.disponiveis.length === 0) {
     linhas.push("Nenhum colaborador disponível para esta data.");
   } else {
+    if (resultadoDia.resumo.totalGestaoDisponiveis > 0) {
+      linhas.push(
+        `Operação: ${resultadoDia.resumo.totalOperacaoDisponiveis} | Gestão: ${resultadoDia.resumo.totalGestaoDisponiveis}`,
+      );
+      linhas.push("");
+    }
     for (const turnoId of TURNOS_VALIDOS) {
       const listaTurno = resultadoDia.disponiveis.filter(
         (item) => item.turnoEfetivo === turnoId,
       );
       if (listaTurno.length === 0) continue;
 
+      const qtdOper = listaTurno.filter((i) => !i.ehGestao).length;
+      const qtdGest = listaTurno.length - qtdOper;
+      const contagemTxt =
+        qtdGest > 0
+          ? qtdOper > 0
+            ? `${qtdOper} oper. + ${qtdGest} gestão`
+            : `${qtdGest} gestão`
+          : `${qtdOper} oper.`;
+
       const horarioTxt = obterTextoHorarioTurno(turnoId, resultadoDia.ehDiaEspecial);
       const nomeTurno = ROTULOS_TURNO[turnoId];
-      linhas.push(`*${nomeTurno} (${horarioTxt})* (${listaTurno.length})`);
+      linhas.push(`*${nomeTurno} (${horarioTxt})* (${contagemTxt})`);
 
       for (const item of listaTurno) {
         const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);

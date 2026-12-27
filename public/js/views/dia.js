@@ -24,22 +24,26 @@ import {
   encurtarNomeColaborador,
   formatarDataAmigavel,
   formatarDataBR,
+  obterClasseCargo,
+  obterClassePosto,
   obterRotuloCargo,
 } from "../ui.js";
 
 function criarPillsIdentidadeDia(colab, item, { incluirPosto = false } = {}) {
   const pills = [];
-  if (ehCargoGestao(colab.cargo)) {
+  if (colab.cargo) {
     const cargoCurto = obterRotuloCargo(colab.cargo, { curto: true });
     if (cargoCurto) {
-      pills.push(criarEl("span", { className: "pill-cargo pill-cargo-lider", text: cargoCurto }));
+      pills.push(criarEl("span", { className: obterClasseCargo(colab.cargo), text: cargoCurto }));
     }
   }
   if (item.grupo) {
     pills.push(criarEl("span", { className: "pill-grupo", text: item.grupo.nome }));
   }
   if (incluirPosto && item.postoEfetivo) {
-    pills.push(criarEl("span", { className: "pill-posto", text: item.postoEfetivo }));
+    pills.push(
+      criarEl("span", { className: obterClassePosto(item.postoEfetivo), text: item.postoEfetivo }),
+    );
   }
   if (
     incluirPosto &&
@@ -236,16 +240,40 @@ export function renderDia(container, contexto) {
     });
   }
 
+  const temGestaoNaEquipe =
+    resultado.resumo.totalGestaoAtivos > 0 || resultado.resumo.totalGestaoDisponiveis > 0;
+
   const kpis = [
     criarEl("div", { className: "kpi-chip disponivel" }, [
-      criarEl("span", { className: "kpi-numero", text: String(resultado.resumo.totalDisponiveis) }),
-      criarEl("span", { className: "kpi-rotulo", text: "Disponíveis" }),
+      criarEl("span", {
+        className: "kpi-numero",
+        text: String(resultado.resumo.totalOperacaoDisponiveis),
+      }),
+      criarEl("span", {
+        className: "kpi-rotulo",
+        text: temGestaoNaEquipe ? "Operação" : "Disponíveis",
+      }),
     ]),
+  ];
+
+  if (temGestaoNaEquipe) {
+    kpis.push(
+      criarEl("div", { className: "kpi-chip gestao" }, [
+        criarEl("span", {
+          className: "kpi-numero",
+          text: String(resultado.resumo.totalGestaoDisponiveis),
+        }),
+        criarEl("span", { className: "kpi-rotulo", text: "Gestão" }),
+      ]),
+    );
+  }
+
+  kpis.push(
     criarEl("div", { className: "kpi-chip" }, [
       criarEl("span", { className: "kpi-numero", text: String(resultado.resumo.totalIndisponiveis) }),
       criarEl("span", { className: "kpi-rotulo", text: "Folga / Ausentes" }),
     ]),
-  ];
+  );
 
   if (resultado.resumo.totalSemConfirmacao > 0) {
     kpis.push(
@@ -297,16 +325,29 @@ export function renderDia(container, contexto) {
   }
 
   if (resultado.resumo.totalAtivos > 0) {
+    const rotuloContagem = (oper, gest) => (gest > 0 ? `${oper}+${gest}` : `${oper}`);
     const opcoesTurno = [
-      { id: "todos", rotulo: `Todos (${resultado.resumo.totalDisponiveis})` },
-      { id: "abertura", rotulo: `Abertura (${resultado.resumo.porTurno.abertura})` },
-      { id: "intermedio", rotulo: `Intermediário (${resultado.resumo.porTurno.intermedio})` },
-      { id: "fechamento", rotulo: `Fechamento (${resultado.resumo.porTurno.fechamento})` },
+      {
+        id: "todos",
+        rotulo: `Todos (${rotuloContagem(resultado.resumo.totalOperacaoDisponiveis, resultado.resumo.totalGestaoDisponiveis)})`,
+      },
+      {
+        id: "abertura",
+        rotulo: `Abertura (${rotuloContagem(resultado.resumo.porTurnoOperacao.abertura, resultado.resumo.porTurnoGestao.abertura)})`,
+      },
+      {
+        id: "intermedio",
+        rotulo: `Intermediário (${rotuloContagem(resultado.resumo.porTurnoOperacao.intermedio, resultado.resumo.porTurnoGestao.intermedio)})`,
+      },
+      {
+        id: "fechamento",
+        rotulo: `Fechamento (${rotuloContagem(resultado.resumo.porTurnoOperacao.fechamento, resultado.resumo.porTurnoGestao.fechamento)})`,
+      },
     ];
     if (resultado.resumo.porTurno.semTurno > 0) {
       opcoesTurno.push({
         id: "sem_turno",
-        rotulo: `Sem turno (${resultado.resumo.porTurno.semTurno})`,
+        rotulo: `Sem turno (${rotuloContagem(resultado.resumo.porTurnoOperacao.semTurno, resultado.resumo.porTurnoGestao.semTurno)})`,
       });
     }
 
@@ -336,6 +377,14 @@ export function renderDia(container, contexto) {
         criarEl("option", {
           text: "Todos os cargos",
           attrs: { value: "todos", selected: filtroCargoAtivo === "todos" ? "" : undefined },
+        }),
+        criarEl("option", {
+          text: "Somente Operação (Auxiliares)",
+          attrs: { value: "operacao", selected: filtroCargoAtivo === "operacao" ? "" : undefined },
+        }),
+        criarEl("option", {
+          text: "Somente Gestão",
+          attrs: { value: "gestao", selected: filtroCargoAtivo === "gestao" ? "" : undefined },
         }),
         ...CARGOS_PP.map((c) =>
           criarEl("option", {
@@ -382,12 +431,23 @@ export function renderDia(container, contexto) {
     return;
   }
 
-  // 2. Coluna esquerda: Disponíveis
+  // 2. Coluna esquerda: Disponíveis (separando Operação de Gestão)
+  const operFiltrados = filtrado.disponiveisFiltrados.filter((i) => !i.ehGestao).length;
+  const gestFiltrados = filtrado.disponiveisFiltrados.length - operFiltrados;
+  const tituloDisponiveis =
+    gestFiltrados > 0
+      ? operFiltrados > 0
+        ? `Disponíveis (${operFiltrados} operação · ${gestFiltrados} gestão)`
+        : `Disponíveis (${gestFiltrados} gestão)`
+      : temGestaoNaEquipe
+        ? `Disponíveis (${operFiltrados} operação)`
+        : `Disponíveis (${operFiltrados})`;
+
   const filhosDisponiveis = [
     criarEl("div", { className: "secao-cabecalho" }, [
       criarEl("h2", {
         className: "titulo-secao",
-        text: `Disponíveis (${filtrado.disponiveisFiltrados.length})`,
+        text: tituloDisponiveis,
       }),
       criarEl("span", {
         className: "texto-micro",
@@ -422,11 +482,21 @@ export function renderDia(container, contexto) {
 
       const horarioTxt = turnoId ? obterTextoHorarioTurno(turnoId, resultado.ehDiaEspecial) : "Selecionar turno";
       const tituloTurno = turnoId ? ROTULOS_TURNO[turnoId] : "Turno não definido";
+      const operTurno = itensTurno.filter((i) => !i.ehGestao).length;
+      const gestTurno = itensTurno.length - operTurno;
+      const contagemTurnoTxt =
+        gestTurno > 0
+          ? operTurno > 0
+            ? `${operTurno} oper. + ${gestTurno} gestão`
+            : `${gestTurno} gestão`
+          : temGestaoNaEquipe
+            ? `${operTurno} oper.`
+            : `${operTurno}`;
       const blocoTurno = criarEl("div", { className: "bloco-turno" }, [
         criarEl("div", { className: "bloco-turno-cabecalho" }, [
           criarEl("h3", {
             className: "bloco-turno-titulo",
-            text: `${tituloTurno} · ${itensTurno.length}`,
+            text: `${tituloTurno} · ${contagemTurnoTxt}`,
           }),
           criarEl("span", { className: "bloco-turno-horario", text: horarioTxt }),
         ]),
