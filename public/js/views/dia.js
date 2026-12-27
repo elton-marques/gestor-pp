@@ -1,8 +1,10 @@
 /**
  * Tela principal (Dia) com hierarquia visual calma e corporativa:
- * montagem orientada por Posto em 1 única linha por posto, paleta neutra
- * reservando cor apenas para alertas de postos essenciais sem cobertura
- * (CFTV, P1, P4, P5, P7 e Self Checkout), gestão e exceções reais.
+ * - Começa limpa sem preencher postos automaticamente (posto mensal/padrão vira Sugestão em 1 clique).
+ * - Qualquer colaborador disponível do dia pode ser alocado em qualquer turno (Abertura, Intermédio ou Fechamento).
+ * - Intermédio é totalmente opcional e recolhido por padrão.
+ * - Gestão aceita exclusivamente cargos de liderança (Encarregado, Supervisor e Gerente).
+ * - Ausentes organizados em Atestado, DSR, Férias e Outras, com cadastro direto de ausência.
  */
 
 import { somarDias } from "../motor.js";
@@ -14,6 +16,7 @@ import {
   gerarTextoWhatsApp,
   obterOrdemPosto,
   obterTextoHorarioTurno,
+  obterTextoIntervaloTurno,
 } from "../disponibilidade.js";
 import { MAX_OBS_GERAL_LENGTH, MAX_OBS_LENGTH } from "../storage.js";
 import {
@@ -29,19 +32,54 @@ import {
   formatarDataBR,
   obterRotuloCargo,
 } from "../ui.js";
+import { renderModalAusencias } from "./equipe.js";
 
-function normalizarPostoChave(posto) {
+export function normalizarPostoChave(posto) {
   return String(posto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
 }
 
-function ehPostoCftv(posto) {
+export function ehPostoCftv(posto) {
   return normalizarPostoChave(posto) === "cftv";
 }
 
-function ehPostoGestao(posto) {
+export function ehPostoGestao(posto) {
   return normalizarPostoChave(posto) === "gestao";
+}
+
+/**
+ * Agrupa ausentes/folgas do dia nas 4 categorias fixas: Atestado, DSR, Férias e Outras.
+ */
+export function agruparAusentesDoDia(indisponiveis) {
+  const grupos = [
+    { id: "atestado", titulo: "Atestado", itens: [] },
+    { id: "dsr", titulo: "DSR", itens: [] },
+    { id: "ferias", titulo: "Férias", itens: [] },
+    { id: "outras", titulo: "Outras", itens: [] },
+  ];
+
+  for (const item of indisponiveis || []) {
+    if (item.motivoCodigo === "atestado") {
+      grupos[0].itens.push(item);
+    } else if (item.motivoCodigo === "dsr") {
+      grupos[1].itens.push(item);
+    } else if (item.motivoCodigo === "ferias") {
+      grupos[2].itens.push(item);
+    } else {
+      grupos[3].itens.push(item);
+    }
+  }
+
+  return grupos.filter((g) => g.itens.length > 0);
+}
+
+function formatarFaixaTurnoCompleta(turnoId) {
+  const horario = obterTextoHorarioTurno(turnoId);
+  const intervalo = obterTextoIntervaloTurno(turnoId);
+  return intervalo ? `${horario} · Int. ${intervalo}` : horario;
 }
 
 /**
@@ -106,7 +144,7 @@ function classeMotivoAusencia(motivoCodigo) {
   }
 }
 
-function construirListaPostosOrdenada(postosCadastrados, itensTurno) {
+function construirListaPostosOrdenada(postosCadastrados, itensAlocadosTurno) {
   const mapa = new Map();
   for (const p of postosCadastrados || []) {
     const limpo = String(p || "").trim();
@@ -114,8 +152,8 @@ function construirListaPostosOrdenada(postosCadastrados, itensTurno) {
     const chave = normalizarPostoChave(limpo);
     if (!mapa.has(chave)) mapa.set(chave, limpo);
   }
-  for (const item of itensTurno || []) {
-    const limpo = String(item.postoEfetivo || "").trim();
+  for (const item of itensAlocadosTurno || []) {
+    const limpo = String(item.postoAlocadoDia || "").trim();
     if (!limpo) continue;
     const chave = normalizarPostoChave(limpo);
     if (!mapa.has(chave)) mapa.set(chave, limpo);
@@ -125,6 +163,53 @@ function construirListaPostosOrdenada(postosCadastrados, itensTurno) {
     const rB = obterOrdemPosto(b);
     if (rA !== rB) return rA - rB;
     return a.localeCompare(b, "pt-BR", { sensitivity: "base" });
+  });
+}
+
+function ordenarCandidatosParaTurno(lista, turnoId) {
+  const prioridade = (item) => {
+    if (item.turnoSugerido === turnoId) return 0;
+    if (!item.turnoSugerido) return 1;
+    return 2;
+  };
+  return [...lista].sort((a, b) => {
+    const pA = prioridade(a);
+    const pB = prioridade(b);
+    if (pA !== pB) return pA - pB;
+    return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+      encurtarNomeColaborador(b.colaborador.nome),
+      "pt-BR",
+      { sensitivity: "base" },
+    );
+  });
+}
+
+function detalheCandidatoModal(item, turnoId) {
+  if (item.alocadoNoDia) {
+    const rotuloTurno = ROTULOS_TURNO[item.turnoAlocadoDia] || item.turnoAlocadoDia;
+    return `Hoje: ${rotuloTurno} · ${item.postoAlocadoDia}`;
+  }
+  const partes = [];
+  if (item.turnoSugerido && item.turnoSugerido !== turnoId) {
+    partes.push(`Padrão: ${ROTULOS_TURNO[item.turnoSugerido] || item.turnoSugerido}`);
+  }
+  if (item.postoSugerido) {
+    partes.push(`Mensal: ${item.postoSugerido}`);
+  }
+  return partes.join(" · ");
+}
+
+function obterSugestoesPosto(disponiveisSemPosto, turnoId, posto) {
+  const chave = normalizarPostoChave(posto);
+  const cftv = ehPostoCftv(posto);
+  const gestao = ehPostoGestao(posto);
+
+  return disponiveisSemPosto.filter((item) => {
+    if (item.turnoSugerido !== turnoId) return false;
+    if (normalizarPostoChave(item.postoSugerido) !== chave) return false;
+    if (gestao && !item.ehGestao) return false;
+    if (cftv && !item.colaborador.habilitadoCftv) return false;
+    return true;
   });
 }
 
@@ -148,6 +233,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     dadosBloqueados,
     onAtualizarEstadoDia,
     onSalvarAlocacao,
+    onLimparAlocacao,
   } = contexto;
 
   const mp = estadoDia.modalPosto;
@@ -163,7 +249,6 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
   const postoGestao = ehPostoGestao(postoAlvo);
   const essencial = ehPostoEssencial(postoAlvo, turnoId);
   const mostrarExcecao = Boolean(mp.mostrarExcecao);
-  const incluirOutrosTurnos = Boolean(mp.incluirOutrosTurnos);
   const marcarTreinamento = mp.marcarTreinamento !== false;
   const obsDigitada = typeof mp.obs === "string" ? mp.obs : "";
 
@@ -183,7 +268,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       }),
       criarEl("span", {
         className: "campo-ajuda",
-        text: `${ROTULOS_TURNO[turnoId]} · ${obterTextoHorarioTurno(turnoId)}${essencial ? " · Posto essencial" : ""}`,
+        text: `${ROTULOS_TURNO[turnoId]} · ${formatarFaixaTurnoCompleta(turnoId)}${essencial ? " · Posto essencial" : ""}`,
       }),
     ]),
     btnFechar,
@@ -193,8 +278,9 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
 
   const ocupantesAtuais = resultado.disponiveis.filter(
     (item) =>
-      item.turnoEfetivo === turnoId &&
-      normalizarPostoChave(item.postoEfetivo) === chavePostoAlvo,
+      item.alocadoNoDia &&
+      item.turnoAlocadoDia === turnoId &&
+      normalizarPostoChave(item.postoAlocadoDia) === chavePostoAlvo,
   );
   const ocupantesIds = new Set(ocupantesAtuais.map((i) => i.colaborador.id));
 
@@ -216,12 +302,10 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
               attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
             });
             btnRemover.addEventListener("click", () => {
-              onSalvarAlocacao({
+              onLimparAlocacao({
                 dataISO,
                 colaboradorId: colab.id,
-                turno: turnoId,
-                posto: "",
-                obs: "",
+                manterModal: true,
               });
             });
             return criarEl("li", { className: "excecao-item" }, [
@@ -250,7 +334,8 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       type: "text",
       value: obsDigitada,
       maxlength: String(MAX_OBS_LENGTH),
-      placeholder: cftv && mostrarExcecao ? "Ex.: Em treinamento" : "Observação opcional (ex.: cobertura)",
+      placeholder:
+        cftv && mostrarExcecao ? "Ex.: Em treinamento" : "Observação opcional (ex.: cobertura)",
       disabled: dadosBloqueados ? "" : undefined,
     },
   });
@@ -270,64 +355,184 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     fecharModal();
   };
 
-  if (cftv) {
-    const habilitadosDoTurno = resultado.disponiveis.filter(
-      (i) =>
-        i.turnoEfetivo === turnoId &&
-        i.colaborador.habilitadoCftv === true &&
-        !ocupantesIds.has(i.colaborador.id),
+  // Todos os disponíveis sem posto hoje (de QUALQUER turno padrão)
+  const todosSemPosto = resultado.disponiveis.filter(
+    (i) => !i.alocadoNoDia && !ocupantesIds.has(i.colaborador.id),
+  );
+  const todosJaAlocadosOutro = resultado.disponiveis.filter(
+    (i) => i.alocadoNoDia && !ocupantesIds.has(i.colaborador.id),
+  );
+
+  if (postoGestao) {
+    const gestoresLivres = ordenarCandidatosParaTurno(
+      todosSemPosto.filter((i) => i.ehGestao === true),
+      turnoId,
     );
-    const habilitadosOutrosTurnos = incluirOutrosTurnos
-      ? resultado.disponiveis.filter(
-          (i) =>
-            i.turnoEfetivo !== turnoId &&
-            i.colaborador.habilitadoCftv === true &&
-            !ocupantesIds.has(i.colaborador.id),
-        )
-      : [];
+    const sugestoesGest = obterSugestoesPosto(gestoresLivres, turnoId, postoAlvo);
+    const sugestoesIds = new Set(sugestoesGest.map((i) => i.colaborador.id));
+    const demaisGestoresLivres = gestoresLivres.filter((i) => !sugestoesIds.has(i.colaborador.id));
+    const gestoresAlocados = ordenarCandidatosParaTurno(
+      todosJaAlocadosOutro.filter((i) => i.ehGestao === true),
+      turnoId,
+    );
 
-    const naoHabilitadosTurno = mostrarExcecao
-      ? resultado.disponiveis.filter(
-          (i) =>
-            (i.turnoEfetivo === turnoId || incluirOutrosTurnos) &&
-            !i.colaborador.habilitadoCftv &&
-            !ocupantesIds.has(i.colaborador.id),
-        )
-      : [];
-
-    const listaHab = [...habilitadosDoTurno, ...habilitadosOutrosTurnos];
+    if (sugestoesGest.length > 0) {
+      corpoFilhos.push(
+        criarEl("div", { className: "modal-secao-divisoria" }, [
+          criarEl("h3", {
+            className: "titulo-subsecao",
+            text: `Sugestão para Gestão (${sugestoesGest.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao" },
+            sugestoesGest.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Usar sugestão",
+                detalheExtra: "Definição mensal/padrão",
+                onEscolher: () => alocarPessoa(item),
+              }),
+            ),
+          ),
+        ]),
+      );
+    }
 
     corpoFilhos.push(
       criarEl("div", { className: "modal-secao-divisoria" }, [
         criarEl("h3", {
           className: "titulo-subsecao",
-          text: `Habilitados para CFTV (${listaHab.length})`,
+          text: `Gestores disponíveis hoje (${demaisGestoresLivres.length})`,
         }),
-        listaHab.length > 0
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Apenas cargos de liderança (Encarregado, Supervisor e Gerente) podem assumir o posto Gestão. Todos os horários padrão são liberados.",
+        }),
+        demaisGestoresLivres.length > 0
           ? criarEl(
               "div",
               { className: "modal-lista-selecao" },
-              listaHab.map((item) => {
-                const detalhe = item.postoEfetivo
-                  ? `Hoje em ${item.postoEfetivo}`
-                  : item.turnoEfetivo !== turnoId
-                    ? item.turnoEfetivo
-                      ? ROTULOS_TURNO[item.turnoEfetivo]
-                      : "Sem turno"
-                    : "";
-                return criarBotaoPessoaModal(item, {
-                  acaoTexto: item.postoEfetivo ? "Mover" : "Alocar",
-                  detalheExtra: detalhe,
+              demaisGestoresLivres.map((item) =>
+                criarBotaoPessoaModal(item, {
+                  acaoTexto: "Alocar",
+                  detalheExtra: detalheCandidatoModal(item, turnoId),
                   onEscolher: () => alocarPessoa(item),
-                });
-              }),
+                }),
+              ),
             )
-          : criarEl("p", {
-              className: "campo-ajuda",
-              text: "Nenhum colaborador habilitado para CFTV disponível neste turno. Ative a opção de exceção/treinamento abaixo ou marque a habilitação na aba Equipe.",
-            }),
+          : sugestoesGest.length === 0
+            ? criarEl("p", {
+                className: "campo-ajuda",
+                text: "Nenhum gestor sem posto disponível nesta data.",
+              })
+            : null,
       ]),
     );
+
+    if (gestoresAlocados.length > 0) {
+      corpoFilhos.push(
+        criarEl("details", { className: "postos-livres-acordeao" }, [
+          criarEl("summary", {
+            className: "postos-livres-summary",
+            text: `Gestores já alocados hoje (${gestoresAlocados.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao bloco-espacado" },
+            gestoresAlocados.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Mover",
+                detalheExtra: detalheCandidatoModal(item, turnoId),
+                onEscolher: () => alocarPessoa(item),
+              }),
+            ),
+          ),
+        ]),
+      );
+    }
+  } else if (cftv) {
+    const habLivres = ordenarCandidatosParaTurno(
+      todosSemPosto.filter((i) => i.colaborador.habilitadoCftv === true),
+      turnoId,
+    );
+    const sugestoesCftv = obterSugestoesPosto(habLivres, turnoId, postoAlvo);
+    const sugestoesIds = new Set(sugestoesCftv.map((i) => i.colaborador.id));
+    const demaisHabLivres = habLivres.filter((i) => !sugestoesIds.has(i.colaborador.id));
+    const habAlocados = ordenarCandidatosParaTurno(
+      todosJaAlocadosOutro.filter((i) => i.colaborador.habilitadoCftv === true),
+      turnoId,
+    );
+
+    if (sugestoesCftv.length > 0) {
+      corpoFilhos.push(
+        criarEl("div", { className: "modal-secao-divisoria" }, [
+          criarEl("h3", {
+            className: "titulo-subsecao",
+            text: `Sugestão para CFTV (${sugestoesCftv.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao" },
+            sugestoesCftv.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Usar sugestão",
+                detalheExtra: "Definição mensal/padrão",
+                onEscolher: () => alocarPessoa(item),
+              }),
+            ),
+          ),
+        ]),
+      );
+    }
+
+    corpoFilhos.push(
+      criarEl("div", { className: "modal-secao-divisoria" }, [
+        criarEl("h3", {
+          className: "titulo-subsecao",
+          text: `Habilitados para CFTV disponíveis hoje (${demaisHabLivres.length})`,
+        }),
+        demaisHabLivres.length > 0
+          ? criarEl(
+              "div",
+              { className: "modal-lista-selecao" },
+              demaisHabLivres.map((item) =>
+                criarBotaoPessoaModal(item, {
+                  acaoTexto: "Alocar",
+                  detalheExtra: detalheCandidatoModal(item, turnoId),
+                  onEscolher: () => alocarPessoa(item),
+                }),
+              ),
+            )
+          : sugestoesCftv.length === 0
+            ? criarEl("p", {
+                className: "campo-ajuda",
+                text: "Nenhum colaborador habilitado para CFTV sem posto hoje. Ative a opção de exceção/treinamento abaixo ou mova alguém já alocado.",
+              })
+            : null,
+      ]),
+    );
+
+    if (habAlocados.length > 0) {
+      corpoFilhos.push(
+        criarEl("details", { className: "postos-livres-acordeao" }, [
+          criarEl("summary", {
+            className: "postos-livres-summary",
+            text: `Habilitados já alocados hoje (${habAlocados.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao bloco-espacado" },
+            habAlocados.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Mover",
+                detalheExtra: detalheCandidatoModal(item, turnoId),
+                onEscolher: () => alocarPessoa(item),
+              }),
+            ),
+          ),
+        ]),
+      );
+    }
 
     const checkExcecao = criarEl("input", {
       attrs: {
@@ -376,214 +581,65 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       );
     }
 
-    const checkOutros = criarEl("input", {
-      attrs: {
-        id: "modal-posto-outros-turnos",
-        type: "checkbox",
-        checked: incluirOutrosTurnos ? "" : undefined,
-      },
-    });
-    checkOutros.addEventListener("change", () => {
-      onAtualizarEstadoDia({
-        modalPosto: { ...mp, incluirOutrosTurnos: checkOutros.checked, obs: inputObs.value },
-      });
-    });
-    controlesExcecao.push(
-      criarEl("label", { className: "check-linha" }, [
-        checkOutros,
-        criarEl("span", { text: "Mostrar disponíveis de outros turnos / sem turno" }),
-      ]),
-    );
-
     corpoFilhos.push(
       criarEl("div", { className: "modal-secao-divisoria formulario" }, controlesExcecao),
     );
 
     if (mostrarExcecao) {
+      const naoHabDisponiveis = ordenarCandidatosParaTurno(
+        [...todosSemPosto, ...todosJaAlocadosOutro].filter((i) => !i.colaborador.habilitadoCftv),
+        turnoId,
+      );
       corpoFilhos.push(
         criarEl("div", { className: "modal-secao-divisoria" }, [
           criarEl("h3", {
             className: "titulo-subsecao",
-            text: `Outros disponíveis (${naoHabilitadosTurno.length})`,
+            text: `Outros disponíveis (${naoHabDisponiveis.length})`,
           }),
-          naoHabilitadosTurno.length > 0
+          naoHabDisponiveis.length > 0
             ? criarEl(
                 "div",
                 { className: "modal-lista-selecao" },
-                naoHabilitadosTurno.map((item) => {
-                  const detalhe = item.postoEfetivo
-                    ? `Hoje em ${item.postoEfetivo}`
-                    : item.turnoEfetivo !== turnoId
-                      ? item.turnoEfetivo
-                        ? ROTULOS_TURNO[item.turnoEfetivo]
-                        : "Sem turno"
-                      : "";
-                  return criarBotaoPessoaModal(item, {
+                naoHabDisponiveis.map((item) =>
+                  criarBotaoPessoaModal(item, {
                     acaoTexto: marcarTreinamento ? "Treinamento" : "Exceção",
-                    detalheExtra: detalhe,
-                    onEscolher: () => alocarPessoa(item, marcarTreinamento ? "Em treinamento" : ""),
-                  });
-                }),
+                    detalheExtra: detalheCandidatoModal(item, turnoId),
+                    onEscolher: () =>
+                      alocarPessoa(item, marcarTreinamento ? "Em treinamento" : ""),
+                  }),
+                ),
               )
             : criarEl("p", {
                 className: "campo-ajuda",
-                text: "Nenhum outro colaborador disponível para este turno.",
+                text: "Nenhum outro colaborador disponível nesta data.",
               }),
-        ]),
-      );
-    }
-  } else if (postoGestao) {
-    const gestoresTurnoSemPosto = resultado.disponiveis.filter(
-      (i) =>
-        i.ehGestao === true &&
-        i.turnoEfetivo === turnoId &&
-        !String(i.postoEfetivo || "").trim() &&
-        !ocupantesIds.has(i.colaborador.id),
-    );
-    const gestoresTurnoOutroPosto = resultado.disponiveis.filter(
-      (i) =>
-        i.ehGestao === true &&
-        i.turnoEfetivo === turnoId &&
-        String(i.postoEfetivo || "").trim() !== "" &&
-        !ocupantesIds.has(i.colaborador.id),
-    );
-    const gestoresOutrosTurnos = incluirOutrosTurnos
-      ? resultado.disponiveis.filter(
-          (i) =>
-            i.ehGestao === true &&
-            i.turnoEfetivo !== turnoId &&
-            !ocupantesIds.has(i.colaborador.id),
-        )
-      : [];
-
-    const listaGestoresTurno = [...gestoresTurnoSemPosto, ...gestoresTurnoOutroPosto];
-
-    corpoFilhos.push(
-      criarEl("div", { className: "modal-secao-divisoria" }, [
-        criarEl("h3", {
-          className: "titulo-subsecao",
-          text: `Gestores disponíveis neste turno (${listaGestoresTurno.length})`,
-        }),
-        criarEl("p", {
-          className: "campo-ajuda",
-          text: "Apenas cargos de liderança (Encarregado, Supervisor e Gerente) podem assumir o posto Gestão.",
-        }),
-        listaGestoresTurno.length > 0
-          ? criarEl(
-              "div",
-              { className: "modal-lista-selecao" },
-              listaGestoresTurno.map((item) =>
-                criarBotaoPessoaModal(item, {
-                  acaoTexto: item.postoEfetivo ? "Mover" : "Alocar",
-                  detalheExtra: item.postoEfetivo ? `Hoje em ${item.postoEfetivo}` : "",
-                  onEscolher: () => alocarPessoa(item),
-                }),
-              ),
-            )
-          : criarEl("p", {
-              className: "campo-ajuda",
-              text: "Nenhum outro gestor disponível neste turno.",
-            }),
-      ]),
-    );
-
-    const checkOutrosGest = criarEl("input", {
-      attrs: {
-        id: "modal-posto-outros-turnos",
-        type: "checkbox",
-        checked: incluirOutrosTurnos ? "" : undefined,
-      },
-    });
-    checkOutrosGest.addEventListener("change", () => {
-      onAtualizarEstadoDia({
-        modalPosto: { ...mp, incluirOutrosTurnos: checkOutrosGest.checked, obs: inputObs.value },
-      });
-    });
-
-    corpoFilhos.push(
-      criarEl("div", { className: "modal-secao-divisoria formulario" }, [
-        criarEl("label", { className: "check-linha" }, [
-          checkOutrosGest,
-          criarEl("span", { text: "Mostrar gestores de outros turnos / sem turno" }),
-        ]),
-      ]),
-    );
-
-    if (incluirOutrosTurnos && gestoresOutrosTurnos.length > 0) {
-      corpoFilhos.push(
-        criarEl("div", { className: "modal-secao-divisoria" }, [
-          criarEl("h3", {
-            className: "titulo-subsecao",
-            text: `Gestores de outros turnos (${gestoresOutrosTurnos.length})`,
-          }),
-          criarEl(
-            "div",
-            { className: "modal-lista-selecao" },
-            gestoresOutrosTurnos.map((item) =>
-              criarBotaoPessoaModal(item, {
-                acaoTexto: "Trazer",
-                detalheExtra: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
-                onEscolher: () => alocarPessoa(item),
-              }),
-            ),
-          ),
         ]),
       );
     }
   } else {
-    const semPostoTurno = resultado.disponiveis.filter(
-      (i) =>
-        i.turnoEfetivo === turnoId &&
-        !String(i.postoEfetivo || "").trim() &&
-        !ocupantesIds.has(i.colaborador.id),
+    // Postos operacionais: qualquer disponível do dia (qualquer horário padrão)
+    const sugestoesPosto = obterSugestoesPosto(todosSemPosto, turnoId, postoAlvo);
+    const sugestoesIds = new Set(sugestoesPosto.map((i) => i.colaborador.id));
+    const livresOrdenados = ordenarCandidatosParaTurno(
+      todosSemPosto.filter((i) => !sugestoesIds.has(i.colaborador.id)),
+      turnoId,
     );
-    const outroPostoTurno = resultado.disponiveis.filter(
-      (i) =>
-        i.turnoEfetivo === turnoId &&
-        String(i.postoEfetivo || "").trim() !== "" &&
-        !ocupantesIds.has(i.colaborador.id),
-    );
-    const outrosTurnos = incluirOutrosTurnos
-      ? resultado.disponiveis.filter(
-          (i) => i.turnoEfetivo !== turnoId && !ocupantesIds.has(i.colaborador.id),
-        )
-      : [];
+    const alocadosOrdenados = ordenarCandidatosParaTurno(todosJaAlocadosOutro, turnoId);
 
-    corpoFilhos.push(
-      criarEl("div", { className: "modal-secao-divisoria" }, [
-        criarEl("h3", {
-          className: "titulo-subsecao",
-          text: `Disponíveis sem posto (${semPostoTurno.length})`,
-        }),
-        semPostoTurno.length > 0
-          ? criarEl(
-              "div",
-              { className: "modal-lista-selecao" },
-              semPostoTurno.map((item) =>
-                criarBotaoPessoaModal(item, { onEscolher: () => alocarPessoa(item) }),
-              ),
-            )
-          : criarEl("p", {
-              className: "campo-ajuda",
-              text: "Todos os disponíveis deste turno já estão em algum posto.",
-            }),
-      ]),
-    );
-
-    if (outroPostoTurno.length > 0) {
+    if (sugestoesPosto.length > 0) {
       corpoFilhos.push(
         criarEl("div", { className: "modal-secao-divisoria" }, [
           criarEl("h3", {
             className: "titulo-subsecao",
-            text: `Em outro posto neste turno (${outroPostoTurno.length})`,
+            text: `Sugestão (posto mensal / padrão) (${sugestoesPosto.length})`,
           }),
           criarEl(
             "div",
             { className: "modal-lista-selecao" },
-            outroPostoTurno.map((item) =>
+            sugestoesPosto.map((item) =>
               criarBotaoPessoaModal(item, {
-                acaoTexto: "Mover",
-                detalheExtra: `Hoje em ${item.postoEfetivo}`,
+                acaoTexto: "Usar sugestão",
+                detalheExtra: "Definição mensal/padrão",
                 onEscolher: () => alocarPessoa(item),
               }),
             ),
@@ -592,42 +648,47 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       );
     }
 
-    const checkOutros = criarEl("input", {
-      attrs: {
-        id: "modal-posto-outros-turnos",
-        type: "checkbox",
-        checked: incluirOutrosTurnos ? "" : undefined,
-      },
-    });
-    checkOutros.addEventListener("change", () => {
-      onAtualizarEstadoDia({
-        modalPosto: { ...mp, incluirOutrosTurnos: checkOutros.checked, obs: inputObs.value },
-      });
-    });
-
     corpoFilhos.push(
-      criarEl("div", { className: "modal-secao-divisoria formulario" }, [
-        criarEl("label", { className: "check-linha" }, [
-          checkOutros,
-          criarEl("span", { text: "Mostrar disponíveis de outros turnos / sem turno" }),
-        ]),
+      criarEl("div", { className: "modal-secao-divisoria" }, [
+        criarEl("h3", {
+          className: "titulo-subsecao",
+          text: `Disponíveis sem posto hoje (${livresOrdenados.length})`,
+        }),
+        livresOrdenados.length > 0
+          ? criarEl(
+              "div",
+              { className: "modal-lista-selecao" },
+              livresOrdenados.map((item) =>
+                criarBotaoPessoaModal(item, {
+                  acaoTexto: "Alocar",
+                  detalheExtra: detalheCandidatoModal(item, turnoId),
+                  onEscolher: () => alocarPessoa(item),
+                }),
+              ),
+            )
+          : sugestoesPosto.length === 0
+            ? criarEl("p", {
+                className: "campo-ajuda",
+                text: "Todos os disponíveis de hoje já estão alocados em algum posto.",
+              })
+            : null,
       ]),
     );
 
-    if (incluirOutrosTurnos && outrosTurnos.length > 0) {
+    if (alocadosOrdenados.length > 0) {
       corpoFilhos.push(
-        criarEl("div", { className: "modal-secao-divisoria" }, [
-          criarEl("h3", {
-            className: "titulo-subsecao",
-            text: `De outros turnos / sem turno (${outrosTurnos.length})`,
+        criarEl("details", { className: "postos-livres-acordeao" }, [
+          criarEl("summary", {
+            className: "postos-livres-summary",
+            text: `Já alocados em outro posto hoje (${alocadosOrdenados.length})`,
           }),
           criarEl(
             "div",
-            { className: "modal-lista-selecao" },
-            outrosTurnos.map((item) =>
+            { className: "modal-lista-selecao bloco-espacado" },
+            alocadosOrdenados.map((item) =>
               criarBotaoPessoaModal(item, {
-                acaoTexto: "Trazer",
-                detalheExtra: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
+                acaoTexto: "Mover",
+                detalheExtra: detalheCandidatoModal(item, turnoId),
                 onEscolher: () => alocarPessoa(item),
               }),
             ),
@@ -677,8 +738,15 @@ export function renderDia(container, contexto) {
     modalEl,
     onAtualizarEstadoDia,
     onSalvarAlocacao,
+    onAplicarSugestoesTurno,
+    onLimparAlocacao,
     onSalvarObservacaoDia,
     onLimparAjustesDia,
+    onSalvarExcecaoPeriodo,
+    onCriarTroca,
+    onEditarTroca,
+    onRemoverExcecao,
+    onRemoverPeriodoExcecoes,
     onIrParaEquipe,
   } = contexto;
 
@@ -699,8 +767,9 @@ export function renderDia(container, contexto) {
   const filtroTurnoAtivo = estadoDia.filtroTurno || "todos";
   const filtroCargoAtivo = estadoDia.filtroCargo || "todos";
 
-  const filtrado = filtrarDisponibilidadeDia(resultado, {
-    turno: filtroTurnoAtivo,
+  // Filtra apenas por cargo para manter todos os disponíveis acessíveis em qualquer turno
+  const filtradoPorCargo = filtrarDisponibilidadeDia(resultado, {
+    turno: "todos",
     categoria: "todas",
     cargo: filtroCargoAtivo,
   });
@@ -708,6 +777,11 @@ export function renderDia(container, contexto) {
   const fecharModalPosto = () => {
     if (modalEl && modalEl.open) modalEl.close();
     onAtualizarEstadoDia({ modalPosto: null });
+  };
+
+  const fecharModalAusencia = () => {
+    if (modalEl && modalEl.open) modalEl.close();
+    onAtualizarEstadoDia({ modalAusenciaAberto: false, erroModalAusencia: null });
   };
 
   if (estadoDia.mensagem) {
@@ -738,6 +812,7 @@ export function renderDia(container, contexto) {
     onAtualizarEstadoDia({
       dataSelecionada: somarDias(dataISO, -1),
       modalPosto: null,
+      modalAusenciaAberto: false,
       mensagem: null,
     });
   });
@@ -751,6 +826,7 @@ export function renderDia(container, contexto) {
     onAtualizarEstadoDia({
       dataSelecionada: somarDias(dataISO, 1),
       modalPosto: null,
+      modalAusenciaAberto: false,
       mensagem: null,
     });
   });
@@ -765,6 +841,7 @@ export function renderDia(container, contexto) {
       onAtualizarEstadoDia({
         dataSelecionada: novaData,
         modalPosto: null,
+        modalAusenciaAberto: false,
         mensagem: null,
       });
     },
@@ -783,6 +860,7 @@ export function renderDia(container, contexto) {
       onAtualizarEstadoDia({
         dataSelecionada: dataHojeISO,
         modalPosto: null,
+        modalAusenciaAberto: false,
         mensagem: null,
       });
     });
@@ -818,7 +896,10 @@ export function renderDia(container, contexto) {
 
   kpis.push(
     criarEl("div", { className: "kpi-chip" }, [
-      criarEl("span", { className: "kpi-numero", text: String(resultado.resumo.totalIndisponiveis) }),
+      criarEl("span", {
+        className: "kpi-numero",
+        text: String(resultado.resumo.totalIndisponiveis),
+      }),
       criarEl("span", { className: "kpi-rotulo", text: "Ausentes" }),
     ]),
   );
@@ -840,7 +921,9 @@ export function renderDia(container, contexto) {
     tagsContextoDia.push(criarEl("span", { className: "tag-contexto tag-hoje", text: "Hoje" }));
   }
   if (resultado.ehDomingo) {
-    tagsContextoDia.push(criarEl("span", { className: "tag-contexto tag-domingo", text: "Domingo" }));
+    tagsContextoDia.push(
+      criarEl("span", { className: "tag-contexto tag-domingo", text: "Domingo" }),
+    );
   }
   if (resultado.feriado) {
     const rotuloFer =
@@ -872,32 +955,35 @@ export function renderDia(container, contexto) {
     filhosBarraComando.push(criarEl("div", { className: "tags-linha" }, tagsContextoDia));
   }
 
+  // Contagens reais de alocados por turno hoje
+  const alocadosPorTurno = { abertura: 0, intermedio: 0, fechamento: 0 };
+  for (const item of resultado.disponiveis) {
+    if (item.alocadoNoDia && Object.prototype.hasOwnProperty.call(alocadosPorTurno, item.turnoAlocadoDia)) {
+      alocadosPorTurno[item.turnoAlocadoDia] += 1;
+    }
+  }
+  const totalAlocadosHoje =
+    alocadosPorTurno.abertura + alocadosPorTurno.intermedio + alocadosPorTurno.fechamento;
+
   if (resultado.resumo.totalAtivos > 0) {
-    const rotuloContagem = (oper, gest) => (gest > 0 ? `${oper}+${gest}` : `${oper}`);
     const opcoesTurno = [
       {
         id: "todos",
-        rotulo: `Todos (${rotuloContagem(resultado.resumo.totalOperacaoDisponiveis, resultado.resumo.totalGestaoDisponiveis)})`,
+        rotulo: `Todos (${totalAlocadosHoje}/${resultado.resumo.totalDisponiveis})`,
       },
       {
         id: "abertura",
-        rotulo: `Abertura (${rotuloContagem(resultado.resumo.porTurnoOperacao.abertura, resultado.resumo.porTurnoGestao.abertura)})`,
+        rotulo: `Abertura (${alocadosPorTurno.abertura})`,
       },
       {
         id: "intermedio",
-        rotulo: `Intermédio (${rotuloContagem(resultado.resumo.porTurnoOperacao.intermedio, resultado.resumo.porTurnoGestao.intermedio)})`,
+        rotulo: `Intermédio (${alocadosPorTurno.intermedio})`,
       },
       {
         id: "fechamento",
-        rotulo: `Fechamento (${rotuloContagem(resultado.resumo.porTurnoOperacao.fechamento, resultado.resumo.porTurnoGestao.fechamento)})`,
+        rotulo: `Fechamento (${alocadosPorTurno.fechamento})`,
       },
     ];
-    if (resultado.resumo.porTurno.semTurno > 0) {
-      opcoesTurno.push({
-        id: "sem_turno",
-        rotulo: `Sem turno (${rotuloContagem(resultado.resumo.porTurnoOperacao.semTurno, resultado.resumo.porTurnoGestao.semTurno)})`,
-      });
-    }
 
     const chipsTurno = criarEl(
       "div",
@@ -963,172 +1049,148 @@ export function renderDia(container, contexto) {
     return;
   }
 
-  // 2. Coluna esquerda: Montagem da Escala por Posto (limpa, 1 linha por posto)
-  const operFiltrados = filtrado.disponiveisFiltrados.filter((i) => !i.ehGestao).length;
-  const gestFiltrados = filtrado.disponiveisFiltrados.length - operFiltrados;
+  // 2. Coluna esquerda: Montagem da Escala por Posto (Abertura, Fechamento e Intermédio opcional)
+  const disponiveisSemPostoGlobal = resultado.disponiveis.filter((i) => !i.alocadoNoDia);
+  const disponiveisSemPostoVisiveis = filtradoPorCargo.disponiveisFiltrados.filter(
+    (i) => !i.alocadoNoDia,
+  );
+
+  const operDisp = filtradoPorCargo.disponiveisFiltrados.filter((i) => !i.ehGestao).length;
+  const gestDisp = filtradoPorCargo.disponiveisFiltrados.length - operDisp;
   const tituloDisponiveis =
-    gestFiltrados > 0
-      ? operFiltrados > 0
-        ? `Escala do dia (${operFiltrados} oper. · ${gestFiltrados} gestão)`
-        : `Escala do dia (${gestFiltrados} gestão)`
+    gestDisp > 0
+      ? operDisp > 0
+        ? `Escala do dia (${operDisp} oper. · ${gestDisp} gestão)`
+        : `Escala do dia (${gestDisp} gestão)`
       : temGestaoNaEquipe
-        ? `Escala do dia (${operFiltrados} oper.)`
-        : `Escala do dia (${operFiltrados})`;
+        ? `Escala do dia (${operDisp} oper.)`
+        : `Escala do dia (${operDisp})`;
 
   const filhosDisponiveis = [
     criarEl("div", { className: "secao-cabecalho" }, [
       criarEl("h2", { className: "titulo-secao", text: tituloDisponiveis }),
       criarEl("span", {
         className: "texto-micro",
-        text: "Essenciais: Gestão (Ab/Fec), CFTV, P1, P4, P5, P7 e Self Checkout",
+        text: "Essenciais (Ab/Fec): Gestão, CFTV, P1, P4, P5, P7 e Self Checkout",
       }),
     ]),
   ];
 
-  const secoesTurno =
-    filtroTurnoAtivo === "todos"
-      ? [...TURNOS_VALIDOS, ""]
-      : filtroTurnoAtivo === "sem_turno"
-        ? [""]
-        : [filtroTurnoAtivo];
+  // Ordem visual: Abertura, Fechamento e Intermédio (opcional e recolhido por padrão)
+  const ordemTurnosTela = ["abertura", "fechamento", "intermedio"];
+  const turnosExibidos =
+    filtroTurnoAtivo === "todos" || !TURNOS_VALIDOS.includes(filtroTurnoAtivo)
+      ? ordemTurnosTela
+      : [filtroTurnoAtivo];
 
-  let renderizouAlgumBloco = false;
-
-  for (const turnoId of secoesTurno) {
-    const itensTurno = filtrado.disponiveisFiltrados.filter(
-      (item) => (item.turnoEfetivo || "") === turnoId,
+  if (resultado.resumo.totalDisponiveis === 0) {
+    filhosDisponiveis.push(
+      criarEl("p", {
+        className: "texto-suave",
+        text: "Nenhum colaborador disponível para trabalhar nesta data.",
+      }),
     );
-
-    if (turnoId === "") {
-      if (itensTurno.length === 0) continue;
-      renderizouAlgumBloco = true;
-
-      const blocoSemTurno = criarEl("div", { className: "bloco-turno" }, [
-        criarEl("div", { className: "bloco-turno-cabecalho" }, [
-          criarEl("h3", {
-            className: "bloco-turno-titulo",
-            text: `Sem turno definido · ${itensTurno.length}`,
-          }),
-          criarEl("span", { className: "bloco-turno-horario", text: "Escolha um turno hoje" }),
-        ]),
-        criarEl(
-          "ul",
-          { className: "lista-linhas" },
-          itensTurno.map((item) => {
-            const colab = item.colaborador;
-            const acoesTurno = TURNOS_VALIDOS.map((tDestino) => {
-              const b = criarEl("button", {
-                className: "btn-posto-alocar",
-                text: ROTULOS_TURNO[tDestino],
-                attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-              });
-              b.addEventListener("click", () => {
-                onSalvarAlocacao({
-                  dataISO,
-                  colaboradorId: colab.id,
-                  turno: tDestino,
-                  posto: item.postoEfetivo || "",
-                  obs: item.obsDia || "",
-                });
-              });
-              return b;
-            });
-
-            return criarEl("li", { className: "linha-pessoa sem-turno-linha" }, [
-              criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-                criarEl("strong", {
-                  className: "alocacao-nome",
-                  text: encurtarNomeColaborador(colab.nome),
-                }),
-                criarMetaPessoaLimpa(colab, item, { incluirHabCftv: true }),
-              ]),
-              criarEl("div", { className: "sem-turno-acoes" }, acoesTurno),
-            ]);
-          }),
-        ),
-      ]);
-
-      filhosDisponiveis.push(blocoSemTurno);
-      continue;
-    }
-
-    if (itensTurno.length === 0 && filtroTurnoAtivo !== turnoId) continue;
-    renderizouAlgumBloco = true;
-
-    const horarioTxt = obterTextoHorarioTurno(turnoId);
-    const operTurno = itensTurno.filter((i) => !i.ehGestao).length;
-    const gestTurno = itensTurno.length - operTurno;
-    const contagemTurnoTxt =
-      gestTurno > 0
-        ? operTurno > 0
-          ? `${operTurno} oper. + ${gestTurno} gestão`
-          : `${gestTurno} gestão`
-        : temGestaoNaEquipe
-          ? `${operTurno} oper.`
-          : `${operTurno}`;
-
-    // Todos os ocupantes do turno (sem filtro de cargo) para saber cobertura real dos postos essenciais
-    const todosNoTurno = resultado.disponiveis.filter((i) => i.turnoEfetivo === turnoId);
-    const postosDoTurno = construirListaPostosOrdenada(postosCadastrados, itensTurno);
-    const essenciaisSemCobertura = [];
-    const linhasVisiveis = [];
-    const linhasOpcionaisLivres = [];
-
-    for (const posto of postosDoTurno) {
-      const chave = normalizarPostoChave(posto);
-      const ocupantes = itensTurno.filter(
-        (item) => normalizarPostoChave(item.postoEfetivo) === chave,
+  } else {
+    for (const turnoId of turnosExibidos) {
+      const ehIntermedio = turnoId === "intermedio";
+      const alocadosVisiveisTurno = filtradoPorCargo.disponiveisFiltrados.filter(
+        (item) => item.alocadoNoDia && item.turnoAlocadoDia === turnoId,
       );
-      const ocupantesReais = todosNoTurno.filter(
-        (item) => normalizarPostoChave(item.postoEfetivo) === chave,
+      const alocadosReaisTurno = resultado.disponiveis.filter(
+        (item) => item.alocadoNoDia && item.turnoAlocadoDia === turnoId,
       );
 
-      if (filtroCargoAtivo === "operacao" && chave === "gestao" && ocupantes.length === 0) {
-        continue;
-      }
-      if (filtroCargoAtivo === "gestao" && chave !== "gestao" && ocupantes.length === 0) {
-        continue;
-      }
+      const faixaTxt = formatarFaixaTurnoCompleta(turnoId);
+      const operTurno = alocadosVisiveisTurno.filter((i) => !i.ehGestao).length;
+      const gestTurno = alocadosVisiveisTurno.length - operTurno;
+      const contagemTurnoTxt =
+        alocadosVisiveisTurno.length === 0
+          ? "0 alocados"
+          : gestTurno > 0
+            ? operTurno > 0
+              ? `${operTurno} oper. + ${gestTurno} gestão`
+              : `${gestTurno} gestão`
+            : temGestaoNaEquipe
+              ? `${operTurno} oper.`
+              : `${operTurno} alocado(s)`;
 
-      const essencial = ehPostoEssencial(posto, turnoId);
-      const essencialSemCobertura =
-        essencial && ocupantesReais.length === 0 && !resultado.ehLojaFechadaConfirmada;
+      const postosDoTurno = construirListaPostosOrdenada(postosCadastrados, alocadosReaisTurno);
+      const essenciaisSemCobertura = [];
+      const linhasVisiveis = [];
+      const linhasOpcionaisLivres = [];
+      const sugestoesLote = [];
+      const idsJaSugeridosLote = new Set();
 
-      if (essencialSemCobertura) {
-        essenciaisSemCobertura.push(posto);
-      }
+      for (const posto of postosDoTurno) {
+        const chave = normalizarPostoChave(posto);
+        const ocupantes = alocadosVisiveisTurno.filter(
+          (item) => normalizarPostoChave(item.postoAlocadoDia) === chave,
+        );
+        const ocupantesReais = alocadosReaisTurno.filter(
+          (item) => normalizarPostoChave(item.postoAlocadoDia) === chave,
+        );
 
-      const ocupado = ocupantes.length > 0;
-      const btnAlocar = criarEl("button", {
-        className: ocupado
-          ? "btn-posto-alocar compacto"
-          : essencialSemCobertura
-            ? "btn-posto-alocar alerta"
-            : "btn-posto-alocar",
-        text: ocupado ? "+" : "Alocar",
-        attrs: {
-          type: "button",
-          "aria-label": ocupado
-            ? `Adicionar outra pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`
-            : `Alocar pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`,
-          disabled: dadosBloqueados ? "" : undefined,
-        },
-      });
-      btnAlocar.addEventListener("click", () => {
-        onAtualizarEstadoDia({
-          modalPosto: {
-            turnoId,
+        if (filtroCargoAtivo === "operacao" && chave === "gestao" && ocupantes.length === 0) {
+          continue;
+        }
+        if (filtroCargoAtivo === "gestao" && chave !== "gestao" && ocupantes.length === 0) {
+          continue;
+        }
+
+        const essencial = ehPostoEssencial(posto, turnoId);
+        const essencialSemCobertura =
+          essencial && ocupantesReais.length === 0 && !resultado.ehLojaFechadaConfirmada;
+
+        if (essencialSemCobertura) {
+          essenciaisSemCobertura.push(posto);
+        }
+
+        const ocupado = ocupantes.length > 0;
+        const sugestoesPosto = !ocupado
+          ? obterSugestoesPosto(disponiveisSemPostoGlobal, turnoId, posto)
+          : [];
+        const primeiraSugestao = sugestoesPosto[0] || null;
+
+        if (primeiraSugestao && !idsJaSugeridosLote.has(primeiraSugestao.colaborador.id)) {
+          idsJaSugeridosLote.add(primeiraSugestao.colaborador.id);
+          sugestoesLote.push({
+            colaboradorId: primeiraSugestao.colaborador.id,
+            turno: turnoId,
             posto,
-            mostrarExcecao: false,
-            incluirOutrosTurnos: false,
-            marcarTreinamento: true,
             obs: "",
+          });
+        }
+
+        const btnAlocar = criarEl("button", {
+          className: ocupado
+            ? "btn-posto-alocar compacto"
+            : essencialSemCobertura
+              ? "btn-posto-alocar alerta"
+              : "btn-posto-alocar",
+          text: ocupado ? "+" : "Alocar",
+          attrs: {
+            type: "button",
+            "aria-label": ocupado
+              ? `Adicionar outra pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`
+              : `Alocar pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`,
+            disabled: dadosBloqueados ? "" : undefined,
           },
         });
-      });
+        btnAlocar.addEventListener("click", () => {
+          onAtualizarEstadoDia({
+            modalPosto: {
+              turnoId,
+              posto,
+              mostrarExcecao: false,
+              marcarTreinamento: true,
+              obs: "",
+            },
+          });
+        });
 
-      const areaOcupantes = ocupado
-        ? criarEl(
+        let areaOcupantes = null;
+        if (ocupado) {
+          areaOcupantes = criarEl(
             "div",
             { className: "posto-slot-ocupantes" },
             ocupantes.map((item) => {
@@ -1143,12 +1205,10 @@ export function renderDia(container, contexto) {
                 },
               });
               btnRem.addEventListener("click", () => {
-                onSalvarAlocacao({
+                onLimparAlocacao({
                   dataISO,
                   colaboradorId: colab.id,
-                  turno: turnoId,
-                  posto: "",
-                  obs: "",
+                  manterModal: false,
                 });
               });
 
@@ -1168,142 +1228,238 @@ export function renderDia(container, contexto) {
                 btnRem,
               ]);
             }),
-          )
-        : essencialSemCobertura
-          ? criarEl("div", { className: "posto-alerta-vago" }, [
+          );
+        } else {
+          const elementosVago = [];
+          if (essencialSemCobertura) {
+            elementosVago.push(
               criarEl("span", { className: "tag-essencial-falta", text: "Sem cobertura" }),
-            ])
-          : criarEl("span", { className: "posto-slot-vago-texto", text: "Livre" });
+            );
+          } else if (!primeiraSugestao) {
+            elementosVago.push(criarEl("span", { className: "posto-slot-vago-texto", text: "Livre" }));
+          }
 
-      const classesSlot = ["posto-slot"];
-      if (!ocupado) classesSlot.push("vago");
-      if (essencialSemCobertura) classesSlot.push("essencial-vago");
+          if (primeiraSugestao) {
+            const btnUsar = criarEl("button", {
+              className: "btn-usar-sugestao",
+              text: "Usar",
+              attrs: {
+                type: "button",
+                "aria-label": `Aceitar sugestão ${encurtarNomeColaborador(primeiraSugestao.colaborador.nome)} em ${posto}`,
+                disabled: dadosBloqueados ? "" : undefined,
+              },
+            });
+            btnUsar.addEventListener("click", () => {
+              onSalvarAlocacao({
+                dataISO,
+                colaboradorId: primeiraSugestao.colaborador.id,
+                turno: turnoId,
+                posto,
+                obs: "",
+              });
+            });
 
-      const linhaEl = criarEl("li", { className: classesSlot.join(" ") }, [
-        criarEl("div", { className: "posto-slot-nome-wrap" }, [
-          criarEl("span", {
-            className: essencial ? "posto-slot-nome essencial" : "posto-slot-nome",
-            text: posto,
-          }),
-        ]),
-        areaOcupantes,
-        criarEl("div", { className: "posto-slot-acao" }, [btnAlocar]),
-      ]);
-
-      if (ocupado || essencialSemCobertura) {
-        linhasVisiveis.push(linhaEl);
-      } else {
-        linhasOpcionaisLivres.push(linhaEl);
-      }
-    }
-
-    const semPostoTurno = itensTurno.filter((item) => !String(item.postoEfetivo || "").trim());
-    const semPostoReaisTurno = todosNoTurno.filter(
-      (item) => !String(item.postoEfetivo || "").trim(),
-    );
-
-    let barraStatusTurno = null;
-    if (essenciaisSemCobertura.length > 0) {
-      barraStatusTurno = criarEl("div", { className: "alerta-essenciais-barra", attrs: { role: "alert" } }, [
-        criarEl("strong", {
-          text:
-            essenciaisSemCobertura.length === 1
-              ? "1 posto essencial sem cobertura:"
-              : `${essenciaisSemCobertura.length} postos essenciais sem cobertura:`,
-        }),
-        criarEl("span", { text: ` ${essenciaisSemCobertura.join(", ")}` }),
-      ]);
-    } else if (
-      todosNoTurno.length > 0 &&
-      !resultado.ehLojaFechadaConfirmada
-    ) {
-      barraStatusTurno = criarEl("div", { className: "status-escala-ok", attrs: { role: "status" } }, [
-        criarEl("strong", {
-          text:
-            semPostoReaisTurno.length === 0
-              ? "Escala completa"
-              : "Todos os postos essenciais cobertos",
-        }),
-        criarEl("span", {
-          text:
-            semPostoReaisTurno.length === 0
-              ? " · Todos os postos essenciais cobertos e equipe alocada."
-              : ` · ${semPostoReaisTurno.length} disponível(is) sem posto.`,
-        }),
-      ]);
-    }
-
-    const listaPostosEl =
-      linhasVisiveis.length > 0
-        ? criarEl("ul", { className: "lista-postos-dia" }, linhasVisiveis)
-        : null;
-
-    const acordeaoLivres =
-      linhasOpcionaisLivres.length > 0
-        ? criarEl("details", { className: "postos-livres-acordeao" }, [
-            criarEl("summary", {
-              className: "postos-livres-summary",
-              text: `Postos opcionais livres (${linhasOpcionaisLivres.length})`,
-            }),
-            criarEl("ul", { className: "lista-postos-dia" }, linhasOpcionaisLivres),
-          ])
-        : null;
-
-    const filhosBloco = [
-      criarEl("div", { className: "bloco-turno-cabecalho" }, [
-        criarEl("h3", {
-          className: "bloco-turno-titulo",
-          text: `${ROTULOS_TURNO[turnoId]} · ${contagemTurnoTxt}`,
-        }),
-        criarEl("span", { className: "bloco-turno-horario", text: horarioTxt }),
-      ]),
-      barraStatusTurno,
-      listaPostosEl,
-      acordeaoLivres,
-    ];
-
-    if (semPostoTurno.length > 0) {
-      filhosBloco.push(
-        criarEl("div", { className: "sem-posto-bloco" }, [
-          criarEl("h4", {
-            className: "titulo-subsecao",
-            text: `Disponíveis sem posto (${semPostoTurno.length})`,
-          }),
-          criarEl(
-            "ul",
-            { className: "sem-posto-lista" },
-            semPostoTurno.map((item) =>
-              criarEl("li", { className: "sem-posto-item" }, [
-                criarEl("strong", {
-                  className: "alocacao-nome",
-                  text: encurtarNomeColaborador(item.colaborador.nome),
+            const qtdExtras = sugestoesPosto.length > 1 ? ` (+${sugestoesPosto.length - 1})` : "";
+            elementosVago.push(
+              criarEl("div", { className: "posto-sugestao-linha" }, [
+                criarEl("span", {
+                  className: "posto-sugestao-texto",
+                  text: `Sugestão: ${encurtarNomeColaborador(primeiraSugestao.colaborador.nome)}${qtdExtras}`,
                 }),
-                criarMetaPessoaLimpa(item.colaborador, item, { incluirHabCftv: true }),
+                btnUsar,
               ]),
-            ),
+            );
+          }
+
+          areaOcupantes = criarEl("div", { className: "posto-alerta-vago" }, elementosVago);
+        }
+
+        const classesSlot = ["posto-slot"];
+        if (!ocupado) classesSlot.push("vago");
+        if (essencialSemCobertura) classesSlot.push("essencial-vago");
+
+        const linhaEl = criarEl("li", { className: classesSlot.join(" ") }, [
+          criarEl("div", { className: "posto-slot-nome-wrap" }, [
+            criarEl("span", {
+              className: essencial ? "posto-slot-nome essencial" : "posto-slot-nome",
+              text: posto,
+            }),
+          ]),
+          areaOcupantes,
+          criarEl("div", { className: "posto-slot-acao" }, [btnAlocar]),
+        ]);
+
+        if (ehIntermedio) {
+          linhasVisiveis.push(linhaEl);
+        } else if (ocupado || essencialSemCobertura || primeiraSugestao) {
+          linhasVisiveis.push(linhaEl);
+        } else {
+          linhasOpcionaisLivres.push(linhaEl);
+        }
+      }
+
+      const btnAplicarSugestoes =
+        sugestoesLote.length > 0 && !dadosBloqueados
+          ? criarEl("button", {
+              className: "btn-link-micro",
+              text: `Aplicar sugestões (${sugestoesLote.length})`,
+              attrs: { type: "button" },
+            })
+          : null;
+      if (btnAplicarSugestoes) {
+        btnAplicarSugestoes.addEventListener("click", () => {
+          onAplicarSugestoesTurno({ dataISO, alocacoes: sugestoesLote });
+        });
+      }
+
+      // Intermédio fica recolhido por padrão (opcional)
+      if (ehIntermedio) {
+        const abertoPorPadrao =
+          alocadosReaisTurno.length > 0 || filtroTurnoAtivo === "intermedio";
+        const filhosInter = [];
+        if (btnAplicarSugestoes) {
+          filhosInter.push(
+            criarEl("div", { className: "bloco-turno-acoes" }, [btnAplicarSugestoes]),
+          );
+        }
+        filhosInter.push(criarEl("ul", { className: "lista-postos-dia" }, linhasVisiveis));
+
+        filhosDisponiveis.push(
+          criarEl(
+            "details",
+            {
+              className: "intermedio-acordeao",
+              attrs: { open: abertoPorPadrao ? "" : undefined },
+            },
+            [
+              criarEl("summary", { className: "intermedio-summary" }, [
+                criarEl("span", {
+                  className: "intermedio-summary-titulo",
+                  text: `Intermédio (opcional) · ${contagemTurnoTxt}`,
+                }),
+                criarEl("span", { className: "bloco-turno-horario", text: faixaTxt }),
+              ]),
+              criarEl("div", { className: "intermedio-conteudo" }, filhosInter),
+            ],
           ),
+        );
+        continue;
+      }
+
+      let barraStatusTurno = null;
+      if (essenciaisSemCobertura.length > 0) {
+        barraStatusTurno = criarEl(
+          "div",
+          { className: "alerta-essenciais-barra", attrs: { role: "alert" } },
+          [
+            criarEl("strong", {
+              text:
+                essenciaisSemCobertura.length === 1
+                  ? "1 posto essencial sem cobertura:"
+                  : `${essenciaisSemCobertura.length} postos essenciais sem cobertura:`,
+            }),
+            criarEl("span", { text: ` ${essenciaisSemCobertura.join(", ")}` }),
+          ],
+        );
+      } else if (alocadosReaisTurno.length > 0 && !resultado.ehLojaFechadaConfirmada) {
+        barraStatusTurno = criarEl(
+          "div",
+          { className: "status-escala-ok", attrs: { role: "status" } },
+          [
+            criarEl("strong", {
+              text:
+                disponiveisSemPostoGlobal.length === 0
+                  ? "Escala completa"
+                  : "Todos os postos essenciais cobertos",
+            }),
+            criarEl("span", {
+              text:
+                disponiveisSemPostoGlobal.length === 0
+                  ? " · Todos os essenciais cobertos e equipe alocada."
+                  : ` · ${disponiveisSemPostoGlobal.length} disponível(is) ainda sem posto hoje.`,
+            }),
+          ],
+        );
+      }
+
+      const listaPostosEl =
+        linhasVisiveis.length > 0
+          ? criarEl("ul", { className: "lista-postos-dia" }, linhasVisiveis)
+          : null;
+
+      const acordeaoLivres =
+        linhasOpcionaisLivres.length > 0
+          ? criarEl("details", { className: "postos-livres-acordeao" }, [
+              criarEl("summary", {
+                className: "postos-livres-summary",
+                text: `Postos opcionais livres (${linhasOpcionaisLivres.length})`,
+              }),
+              criarEl("ul", { className: "lista-postos-dia" }, linhasOpcionaisLivres),
+            ])
+          : null;
+
+      filhosDisponiveis.push(
+        criarEl("div", { className: "bloco-turno" }, [
+          criarEl("div", { className: "bloco-turno-cabecalho" }, [
+            criarEl("h3", {
+              className: "bloco-turno-titulo",
+              text: `${ROTULOS_TURNO[turnoId]} · ${contagemTurnoTxt}`,
+            }),
+            criarEl("div", { className: "bloco-turno-acoes" }, [
+              criarEl("span", { className: "bloco-turno-horario", text: faixaTxt }),
+              btnAplicarSugestoes,
+            ]),
+          ]),
+          barraStatusTurno,
+          listaPostosEl,
+          acordeaoLivres,
         ]),
       );
     }
 
-    filhosDisponiveis.push(criarEl("div", { className: "bloco-turno" }, filhosBloco));
-  }
-
-  if (!renderizouAlgumBloco) {
-    filhosDisponiveis.push(
-      criarEl("p", {
-        className: "texto-suave",
-        text:
-          resultado.resumo.totalDisponiveis === 0
-            ? "Nenhum colaborador disponível para trabalhar nesta data."
-            : "Nenhum colaborador disponível corresponde aos filtros selecionados.",
-      }),
-    );
+    // Lista única de TODOS os disponíveis ainda sem posto hoje (de qualquer horário padrão)
+    if (disponiveisSemPostoVisiveis.length > 0) {
+      filhosDisponiveis.push(
+        criarEl("div", { className: "sem-posto-bloco" }, [
+          criarEl("h4", {
+            className: "titulo-subsecao",
+            text: `Disponíveis ainda sem posto hoje (${disponiveisSemPostoVisiveis.length})`,
+          }),
+          criarEl("p", {
+            className: "campo-ajuda",
+            text: "Todos os disponíveis acima podem ser alocados em qualquer turno (Abertura, Intermédio ou Fechamento).",
+          }),
+          criarEl(
+            "ul",
+            { className: "sem-posto-lista" },
+            disponiveisSemPostoVisiveis.map((item) => {
+              const extras = [];
+              if (item.turnoSugerido) {
+                extras.push(`Padrão: ${ROTULOS_TURNO[item.turnoSugerido] || item.turnoSugerido}`);
+              }
+              if (item.postoSugerido) {
+                extras.push(item.postoSugerido);
+              }
+              return criarEl("li", { className: "sem-posto-item" }, [
+                criarEl("strong", {
+                  className: "alocacao-nome",
+                  text: encurtarNomeColaborador(item.colaborador.nome),
+                }),
+                criarMetaPessoaLimpa(item.colaborador, item, {
+                  incluirHabCftv: true,
+                  detalheExtra: extras.join(" · "),
+                }),
+              ]);
+            }),
+          ),
+        ]),
+      );
+    }
   }
 
   const painelDisponiveis = criarEl("section", { className: "painel" }, filhosDisponiveis);
 
-  // 3. Coluna direita: Folga / Ausentes (limpa + grupos em DSR) + Sem confirmação + WhatsApp
+  // 3. Coluna direita: Folga / Ausentes (Atestado, DSR, Férias e Outras) + "+ Ausência" + WhatsApp
   const colunaLateral = criarEl("div", { className: "dia-coluna-lateral" });
 
   const textoDsrGrupos =
@@ -1311,19 +1467,54 @@ export function renderDia(container, contexto) {
       ? `DSR hoje: ${resultado.gruposEmDsr.map((g) => g.nome).join(" · ")}`
       : null;
 
+  const btnNovaAusenciaDia = criarEl("button", {
+    className: "btn btn-secundario btn-compacto",
+    text: "+ Ausência",
+    attrs: {
+      type: "button",
+      disabled: dadosBloqueados || resultado.resumo.totalAtivos === 0 ? "" : undefined,
+    },
+  });
+  btnNovaAusenciaDia.addEventListener("click", () => {
+    onAtualizarEstadoDia({
+      modalPosto: null,
+      modalAusenciaAberto: true,
+      ausenciaColabId: null,
+      erroModalAusencia: null,
+      ausenciaForm: {
+        aba: "atestado",
+        dataInicio: dataISO,
+        usarPeriodo: false,
+        dataFim: dataISO,
+        tipo: "atestado",
+        obs: "",
+        conflitoPendente: null,
+        trocaEmEdicao: null,
+        trocaDataFolga: dataISO,
+        trocaDataTrabalho: "",
+        trocaObs: "",
+      },
+    });
+  });
+
   const filhosAusentes = [
     criarEl("div", { className: "ausentes-cabecalho" }, [
-      criarEl("h2", {
-        className: "titulo-secao",
-        text: `Folga / Ausentes (${filtrado.indisponiveisFiltrados.length})`,
-      }),
+      criarEl("div", { className: "ausentes-topo-linha" }, [
+        criarEl("h2", {
+          className: "titulo-secao",
+          text: `Folga / Ausentes (${filtradoPorCargo.indisponiveisFiltrados.length})`,
+        }),
+        btnNovaAusenciaDia,
+      ]),
       textoDsrGrupos
         ? criarEl("span", { className: "dsr-grupos-texto", text: textoDsrGrupos })
         : null,
     ]),
   ];
 
-  if (filtrado.indisponiveisFiltrados.length === 0) {
+  const gruposAusentes = agruparAusentesDoDia(filtradoPorCargo.indisponiveisFiltrados);
+
+  if (gruposAusentes.length === 0) {
     filhosAusentes.push(
       criarEl("p", {
         className: "texto-suave",
@@ -1331,41 +1522,49 @@ export function renderDia(container, contexto) {
       }),
     );
   } else {
-    filhosAusentes.push(
-      criarEl(
-        "ul",
-        { className: "lista-ausentes" },
-        filtrado.indisponiveisFiltrados.map((item) => {
-          const colab = item.colaborador;
-          const obsExcecao = item.infoDia?.excecao?.obs || "";
-          return criarEl("li", { className: "ausente-item" }, [
-            criarEl("div", { className: "ausente-esquerda" }, [
-              criarEl("strong", {
-                className: "alocacao-nome",
-                text: encurtarNomeColaborador(colab.nome),
-              }),
-              criarMetaPessoaLimpa(colab, item),
-              obsExcecao
-                ? criarEl("span", { className: "ausente-obs", text: obsExcecao })
-                : null,
-            ]),
-            criarEl("span", {
-              className: classeMotivoAusencia(item.motivoCodigo),
-              text: item.motivoAusencia,
+    for (const grupoAus of gruposAusentes) {
+      filhosAusentes.push(
+        criarEl("div", { className: "ausentes-grupo" }, [
+          criarEl("h3", {
+            className: "ausentes-grupo-titulo",
+            text: `${grupoAus.titulo} (${grupoAus.itens.length})`,
+          }),
+          criarEl(
+            "ul",
+            { className: "lista-ausentes" },
+            grupoAus.itens.map((item) => {
+              const colab = item.colaborador;
+              const obsExcecao = item.infoDia?.excecao?.obs || "";
+              return criarEl("li", { className: "ausente-item" }, [
+                criarEl("div", { className: "ausente-esquerda" }, [
+                  criarEl("strong", {
+                    className: "alocacao-nome",
+                    text: encurtarNomeColaborador(colab.nome),
+                  }),
+                  criarMetaPessoaLimpa(colab, item),
+                  obsExcecao
+                    ? criarEl("span", { className: "ausente-obs", text: obsExcecao })
+                    : null,
+                ]),
+                criarEl("span", {
+                  className: classeMotivoAusencia(item.motivoCodigo),
+                  text: item.motivoAusencia,
+                }),
+              ]);
             }),
-          ]);
-        }),
-      ),
-    );
+          ),
+        ]),
+      );
+    }
   }
 
   colunaLateral.append(criarEl("section", { className: "painel" }, filhosAusentes));
 
-  if (filtrado.semConfirmacaoFiltrados.length > 0) {
+  if (filtradoPorCargo.semConfirmacaoFiltrados.length > 0) {
     const listaSemConf = criarEl(
       "ul",
       { className: "lista-ausentes" },
-      filtrado.semConfirmacaoFiltrados.map((item) => {
+      filtradoPorCargo.semConfirmacaoFiltrados.map((item) => {
         const colab = item.colaborador;
         return criarEl("li", { className: "ausente-item" }, [
           criarEl("div", { className: "ausente-esquerda" }, [
@@ -1394,7 +1593,7 @@ export function renderDia(container, contexto) {
         [
           criarEl("h2", {
             className: "titulo-secao",
-            text: `Escala não confirmada para esta data (${filtrado.semConfirmacaoFiltrados.length})`,
+            text: `Escala não confirmada para esta data (${filtradoPorCargo.semConfirmacaoFiltrados.length})`,
           }),
           criarEl("p", {
             className: "texto-suave",
@@ -1466,7 +1665,7 @@ export function renderDia(container, contexto) {
   if (resultado.temAjusteManual && !dadosBloqueados) {
     const btnLimparDia = criarEl("button", {
       className: "btn btn-secundario",
-      text: "Restaurar ajustes do dia",
+      text: "Limpar escala do dia",
       attrs: { type: "button" },
     });
     btnLimparDia.addEventListener("click", () => {
@@ -1498,10 +1697,7 @@ export function renderDia(container, contexto) {
   );
 
   container.append(
-    criarEl("div", { className: "dia-grade-principal" }, [
-      painelDisponiveis,
-      colunaLateral,
-    ]),
+    criarEl("div", { className: "dia-grade-principal" }, [painelDisponiveis, colunaLateral]),
   );
 
   if (modalEl) {
@@ -1511,6 +1707,42 @@ export function renderDia(container, contexto) {
         { ...contexto, dataISO },
         resultado,
         fecharModalPosto,
+      );
+    } else if (estadoDia.modalAusenciaAberto) {
+      const gruposPorId = new Map((gruposConfig?.grupos || []).map((g) => [g.id, g]));
+      renderModalAusencias(
+        modalEl,
+        {
+          dadosLocais,
+          dadosBloqueados,
+          dataHojeISO,
+          estadoEquipe: {
+            modalAusenciaColabId: estadoDia.ausenciaColabId,
+            modalAusenciaGlobal: true,
+            erroModal: estadoDia.erroModalAusencia,
+            excecaoForm: estadoDia.ausenciaForm,
+          },
+          onAtualizarEstadoEquipe: (parcial) => {
+            const novo = {};
+            if (Object.prototype.hasOwnProperty.call(parcial, "modalAusenciaColabId")) {
+              novo.ausenciaColabId = parcial.modalAusenciaColabId;
+            }
+            if (Object.prototype.hasOwnProperty.call(parcial, "erroModal")) {
+              novo.erroModalAusencia = parcial.erroModal;
+            }
+            if (Object.prototype.hasOwnProperty.call(parcial, "excecaoForm")) {
+              novo.ausenciaForm = parcial.excecaoForm;
+            }
+            onAtualizarEstadoDia(novo);
+          },
+          onSalvarExcecaoPeriodo,
+          onCriarTroca,
+          onEditarTroca,
+          onRemoverExcecao,
+          onRemoverPeriodoExcecoes,
+        },
+        gruposPorId,
+        fecharModalAusencia,
       );
     } else if (modalEl.open) {
       modalEl.close();

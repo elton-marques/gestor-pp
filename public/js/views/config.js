@@ -18,6 +18,17 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.1.0",
+    data: "27/12/2026",
+    itens: [
+      "Horários oficiais e intervalos de 1h30 atualizados: Abertura (07:45 às 17:40 | Int. 11:30 às 13:00), Intermédio (09:00 às 19:00 | Int. 13:00 às 14:30) e Fechamento (11:00 às 20:54 | Int. 15:00 às 16:30).",
+      "Intermédio passou a ser totalmente opcional (nenhum posto obrigatório) e fica recolhido por padrão na Escala do Dia.",
+      "Corrigido o filtro do posto Gestão: agora lista exclusivamente cargos de liderança (Encarregado, Supervisor e Gerente).",
+      "A Escala do Dia agora começa limpa (sem preenchimento automático) e mostra o posto mensal/padrão como Sugestão em 1 clique (ou botão Aplicar sugestões), liberando todos os colaboradores disponíveis para qualquer turno.",
+      "Ausências organizadas em Atestado, DSR, Férias e Outras na Escala do Dia, novo botão + Ausência direto na escala e nova visão geral de Ausências na aba Equipe.",
+    ],
+  },
+  {
     versao: "2.0.0",
     data: "27/12/2026",
     itens: [

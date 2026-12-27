@@ -303,8 +303,8 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
     value: turnoInicial,
     opcoes: [
       { valor: "", rotulo: "Não selecionado" },
-      { valor: "abertura", rotulo: "Abertura (07:45 às 17:39)" },
-      { valor: "intermedio", rotulo: "Intermédio (09:00 às 18:54)" },
+      { valor: "abertura", rotulo: "Abertura (07:45 às 17:40)" },
+      { valor: "intermedio", rotulo: "Intermédio (09:00 às 19:00)" },
       { valor: "fechamento", rotulo: "Fechamento (11:00 às 20:54)" },
     ],
   });
@@ -643,8 +643,9 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
 
 /* =========================================================
    MODAL 2: REGISTRAR / GERENCIAR AUSÊNCIAS (ATESTADO, FÉRIAS, OUTRAS, TROCA)
+   Exportado para reutilização direta também na tela Escala do Dia.
    ========================================================= */
-function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
+export function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal) {
   const {
     dadosLocais,
     dadosBloqueados,
@@ -1505,14 +1506,62 @@ export function renderEquipe(container, contexto) {
     });
   });
 
+  const subAbaAtiva = estadoEquipe.subAba === "ausencias" ? "ausencias" : "equipe";
+
+  // Calcula lista geral de todas as ausências registradas (ativas/futuras + histórico)
+  const colabsPorId = new Map(dadosLocais.colaboradores.map((c) => [c.id, c]));
+  const todasAusenciasAgrupadas = [];
+  for (const [colabId, mapaExc] of Object.entries(dadosLocais.excecoes || {})) {
+    const colab = colabsPorId.get(colabId);
+    if (!colab) continue;
+    const agrupadas = agruparExcecoesPorPeriodo(listarExcecoesOrdenadas(mapaExc));
+    for (const item of agrupadas) {
+      todasAusenciasAgrupadas.push({ ...item, colab });
+    }
+  }
+  todasAusenciasAgrupadas.sort((a, b) =>
+    a.dataInicio < b.dataInicio ? -1 : a.dataInicio > b.dataInicio ? 1 : 0,
+  );
+  const ausenciasAtivasFuturas = todasAusenciasAgrupadas.filter((x) => x.dataFim >= dataHojeISO);
+  const ausenciasPassadas = todasAusenciasAgrupadas
+    .filter((x) => x.dataFim < dataHojeISO)
+    .reverse();
+
+  const alternadorSubAba = criarEl(
+    "div",
+    {
+      className: "cal-alternador alternador-dois",
+      attrs: { role: "tablist", "aria-label": "Visão da Equipe" },
+    },
+    [
+      { id: "equipe", rotulo: `Colaboradores (${ativos.length})` },
+      { id: "ausencias", rotulo: `Ausências (${ausenciasAtivasFuturas.length})` },
+    ].map((op) => {
+      const btn = criarEl("button", {
+        className: "cal-alternador-btn",
+        text: op.rotulo,
+        attrs: {
+          type: "button",
+          role: "tab",
+          "aria-selected": subAbaAtiva === op.id ? "true" : "false",
+          "aria-pressed": subAbaAtiva === op.id ? "true" : "false",
+        },
+      });
+      btn.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({ subAba: op.id, mensagem: null });
+      });
+      return btn;
+    }),
+  );
+
   container.append(
     criarEl("section", { className: "painel" }, [
       criarEl("div", { className: "secao-cabecalho" }, [
         criarEl("div", {}, [
-          criarEl("h2", { className: "titulo-secao", text: "Equipe" }),
+          criarEl("h2", { className: "titulo-secao", text: "Equipe e Ausências" }),
           criarEl("p", {
             className: "campo-ajuda",
-            text: `${ativos.length} ativo(s)${inativos.length > 0 ? ` · ${inativos.length} inativo(s)` : ""}`,
+            text: `${ativos.length} ativo(s)${inativos.length > 0 ? ` · ${inativos.length} inativo(s)` : ""} · ${ausenciasAtivasFuturas.length} ausência(s) ativa(s)`,
           }),
         ]),
         criarEl("div", { className: "equipe-topo-acoes" }, [
@@ -1521,8 +1570,137 @@ export function renderEquipe(container, contexto) {
           btnNovo,
         ]),
       ]),
+      alternadorSubAba,
     ]),
   );
+
+  if (subAbaAtiva === "ausencias") {
+    const filtroTipoAus = estadoEquipe.filtroTipoAusencia || "todas";
+    const opcoesTipoAus = [
+      { id: "todas", rotulo: "Todas" },
+      { id: "atestado", rotulo: "Atestado" },
+      { id: "ferias", rotulo: "Férias" },
+      { id: "outras", rotulo: "Outras" },
+      { id: "troca", rotulo: "Troca" },
+    ];
+
+    const passaFiltroTipo = (item) => {
+      if (filtroTipoAus === "todas") return true;
+      if (filtroTipoAus === "troca") return Boolean(item.trocaId);
+      if (item.trocaId) return false;
+      if (filtroTipoAus === "atestado") return item.tipo === "atestado";
+      if (filtroTipoAus === "ferias") return item.tipo === "ferias";
+      return item.tipo !== "atestado" && item.tipo !== "ferias";
+    };
+
+    const chipsTipoAus = criarEl(
+      "div",
+      { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar ausências por tipo" } },
+      opcoesTipoAus.map((op) => {
+        const ativo = filtroTipoAus === op.id;
+        const btn = criarEl("button", {
+          className: ativo ? "chip-filtro ativo" : "chip-filtro",
+          text: op.rotulo,
+          attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+        });
+        btn.addEventListener("click", () => {
+          onAtualizarEstadoEquipe({ filtroTipoAusencia: op.id });
+        });
+        return btn;
+      }),
+    );
+
+    const montarListaGeral = (lista) =>
+      criarEl(
+        "ul",
+        { className: "lista-linhas" },
+        lista.map((item) => {
+          const ehPeriodo = item.datas.length > 1;
+          const dataTxt = ehPeriodo
+            ? `${formatarDataBR(item.dataInicio)} a ${formatarDataBR(item.dataFim)} (${item.datas.length} dias)`
+            : formatarDataBR(item.dataInicio);
+          const tipoTxt = item.trocaId
+            ? item.tipo === "trabalho_extra"
+              ? "Troca (trabalha)"
+              : "Troca (folga)"
+            : ROTULOS_EXCECAO[item.tipo] || item.tipo;
+          const grupo = gruposPorId.get(item.colab.grupoId);
+          const metaTxt = [
+            dataTxt,
+            tipoTxt,
+            grupo ? `Grupo ${grupo.nome}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+
+          const btnRem = criarEl("button", {
+            className: "btn-link-micro perigo",
+            text: "Remover",
+            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+          });
+          btnRem.addEventListener("click", () => {
+            if (ehPeriodo) {
+              contexto.onRemoverPeriodoExcecoes({ colaboradorId: item.colab.id, datas: item.datas });
+            } else {
+              contexto.onRemoverExcecao({ colaboradorId: item.colab.id, dataISO: item.dataInicio });
+            }
+          });
+
+          return criarEl("li", { className: "equipe-linha-limpa" }, [
+            criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+              criarEl("strong", {
+                className: "alocacao-nome",
+                text: encurtarNomeColaborador(item.colab.nome),
+              }),
+              criarEl("p", { className: "colab-meta", text: metaTxt }),
+              item.obs ? criarEl("span", { className: "ausente-obs", text: item.obs }) : null,
+            ]),
+            btnRem,
+          ]);
+        }),
+      );
+
+    const ativasFiltradas = ausenciasAtivasFuturas.filter(passaFiltroTipo);
+    const passadasFiltradas = ausenciasPassadas.filter(passaFiltroTipo);
+
+    container.append(
+      criarEl("section", { className: "painel equipe-busca-barra" }, [chipsTipoAus]),
+      criarEl("section", { className: "painel" }, [
+        criarEl("h3", {
+          className: "equipe-secao-cargo-titulo",
+          text: `Ativas e futuras (${ativasFiltradas.length})`,
+        }),
+        ativasFiltradas.length > 0
+          ? montarListaGeral(ativasFiltradas)
+          : criarEl("p", {
+              className: "texto-suave",
+              text: 'Nenhuma ausência ativa ou futura registrada. Clique em "+ Registrar ausência" para adicionar.',
+            }),
+        passadasFiltradas.length > 0
+          ? criarEl("details", { className: "acordeao-legal bloco-espacado" }, [
+              criarEl("summary", {
+                className: "acordeao-titulo",
+                text: `Histórico anterior (${passadasFiltradas.length})`,
+              }),
+              montarListaGeral(passadasFiltradas),
+            ])
+          : null,
+      ]),
+    );
+
+    if (modalEl) {
+      if (estadoEquipe.modalAberto === "colaborador") {
+        renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fecharModal);
+      } else if (estadoEquipe.modalAberto === "ausencia") {
+        renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal);
+      } else if (estadoEquipe.modalAberto === "importar") {
+        renderModalImportacao(modalEl, contexto, grupos, fecharModal);
+      } else if (modalEl.open) {
+        modalEl.close();
+      }
+    }
+    return;
+  }
 
   // 2. Busca e filtros (Perfil: Auxiliares/Gestão, Turno padrão e Grupo)
   const inputBusca = criarEl("input", {
@@ -1581,8 +1759,8 @@ export function renderEquipe(container, contexto) {
     value: turnoFiltroAtivo,
     opcoes: [
       { valor: "todos", rotulo: "Todos os horários" },
-      { valor: "abertura", rotulo: "Abertura (07:45 às 17:39)" },
-      { valor: "intermedio", rotulo: "Intermédio (09:00 às 18:54)" },
+      { valor: "abertura", rotulo: "Abertura (07:45 às 17:40)" },
+      { valor: "intermedio", rotulo: "Intermédio (09:00 às 19:00)" },
       { valor: "fechamento", rotulo: "Fechamento (11:00 às 20:54)" },
       { valor: "sem_turno", rotulo: "Sem horário definido" },
     ],

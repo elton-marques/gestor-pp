@@ -1184,21 +1184,9 @@ export function salvarAlocacaoDia(
     proximo.escalaDiaria[dataISO] = { alocacoes: {}, observacaoGeral: "" };
   }
 
-  const mesISO = dataISO.slice(0, 7);
-  const regMes = colab.alocacaoMensal && colab.alocacaoMensal[mesISO];
-  const turnoBase =
-    regMes && TURNOS_VALIDOS.includes(regMes.turno) ? regMes.turno : colab.turnoPadrao || "";
-  const postoBase =
-    regMes && typeof regMes.posto === "string" && regMes.posto.trim()
-      ? regMes.posto.trim()
-      : colab.postoPadrao || "";
+  const vazio = turnoLimpo === "" && postoLimpo === "" && obsLimpa.length === 0;
 
-  const igualAoPadrao =
-    turnoLimpo === turnoBase &&
-    postoLimpo === postoBase &&
-    obsLimpa.length === 0;
-
-  if (igualAoPadrao) {
+  if (vazio) {
     delete proximo.escalaDiaria[dataISO].alocacoes[colaboradorId];
   } else {
     proximo.escalaDiaria[dataISO].alocacoes[colaboradorId] = {

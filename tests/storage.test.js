@@ -24,6 +24,7 @@ import {
   importarBackupAtomico,
   importarListaColaboradores,
   limparAjustesDia,
+  limparAlocacaoDia,
   removerAlocacaoMensal,
   removerExcecao,
   removerPeriodoExcecoes,
@@ -236,13 +237,24 @@ test("alocação diária, postos, mínimo semanal e remoção de período funcio
   });
   assert.equal(dados.escalaDiaria["2026-12-28"].observacaoGeral, "Movimento intenso à tarde");
 
-  // Voltar ao padrão limpa o override
+  // Alocação explícita igual ao padrão permanece salva como confirmação do dia
   dados = salvarAlocacaoDia(storage, dados, {
     dataISO: "2026-12-28",
     colaboradorId: colaborador.id,
     turno: "abertura",
     posto: "Portaria",
     obs: "",
+  });
+  assert.deepEqual(dados.escalaDiaria["2026-12-28"].alocacoes[colaborador.id], {
+    turno: "abertura",
+    posto: "Portaria",
+    obs: "",
+  });
+
+  // Remover alocação limpa explicitamente do dia
+  dados = limparAlocacaoDia(storage, dados, {
+    dataISO: "2026-12-28",
+    colaboradorId: colaborador.id,
   });
   assert.equal(dados.escalaDiaria["2026-12-28"].alocacoes[colaborador.id], undefined);
 

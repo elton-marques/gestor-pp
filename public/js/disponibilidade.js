@@ -28,7 +28,7 @@ export const TURNOS_REFERENCIA = Object.freeze({
     nome: "Abertura",
     semana: Object.freeze({
       entrada: "07:45",
-      saida: "17:39",
+      saida: "17:40",
       intervalo: Object.freeze(["11:30", "13:00"]),
     }),
   }),
@@ -37,8 +37,8 @@ export const TURNOS_REFERENCIA = Object.freeze({
     nome: "Intermédio",
     semana: Object.freeze({
       entrada: "09:00",
-      saida: "18:54",
-      intervalo: Object.freeze(["13:30", "15:00"]),
+      saida: "19:00",
+      intervalo: Object.freeze(["13:00", "14:30"]),
     }),
   }),
   fechamento: Object.freeze({
@@ -59,6 +59,17 @@ export function obterTextoHorarioTurno(turnoId) {
   const ref = TURNOS_REFERENCIA[turnoId];
   if (!ref) return "";
   return `${ref.semana.entrada} às ${ref.semana.saida}`;
+}
+
+/**
+ * Retorna texto amigável do intervalo (1h30) de um turno.
+ */
+export function obterTextoIntervaloTurno(turnoId) {
+  const ref = TURNOS_REFERENCIA[turnoId];
+  if (!ref || !Array.isArray(ref.semana.intervalo) || ref.semana.intervalo.length < 2) {
+    return "";
+  }
+  return `${ref.semana.intervalo[0]} às ${ref.semana.intervalo[1]}`;
 }
 
 /**
@@ -162,22 +173,20 @@ export function classificarColaboradorNoDia(
         ? "Trabalho extra"
         : null;
 
-    const turnoEfetivo =
-      alocacaoDia && TURNOS_VALIDOS.includes(alocacaoDia.turno)
-        ? alocacaoDia.turno
-        : turnoBaseMes;
+    const turnoAlocadoDia =
+      alocacaoDia && TURNOS_VALIDOS.includes(alocacaoDia.turno) ? alocacaoDia.turno : "";
+    const postoAlocadoDia =
+      alocacaoDia && typeof alocacaoDia.posto === "string" ? alocacaoDia.posto.trim() : "";
+    const alocadoNoDia = Boolean(turnoAlocadoDia && postoAlocadoDia);
+
+    const turnoEfetivo = turnoAlocadoDia || turnoBaseMes;
     const postoEfetivo =
       alocacaoDia && typeof alocacaoDia.posto === "string"
         ? alocacaoDia.posto
         : postoBaseMes;
     const obsDia =
       alocacaoDia && typeof alocacaoDia.obs === "string" ? alocacaoDia.obs : "";
-    const alocadoManual = Boolean(
-      alocacaoDia &&
-        (turnoEfetivo !== turnoBaseMes ||
-          postoEfetivo !== postoBaseMes ||
-          obsDia.trim().length > 0),
-    );
+    const alocadoManual = Boolean(alocacaoDia);
 
     return {
       colaborador: { ...colaborador },
@@ -193,6 +202,11 @@ export function classificarColaboradorNoDia(
       motivoCodigo: null,
       motivoAusencia: null,
       tagDisponivel,
+      turnoSugerido: turnoBaseMes,
+      postoSugerido: postoBaseMes,
+      turnoAlocadoDia,
+      postoAlocadoDia,
+      alocadoNoDia,
       turnoEfetivo,
       postoEfetivo,
       usaDefinicaoMensal,
@@ -269,10 +283,11 @@ const CHAVES_POSTOS_ESSENCIAIS_OPERACAO = new Set(
 
 /**
  * Retorna true se o posto for essencial (não pode ficar sem cobertura):
- * - CFTV, P1, P4, P5, P7 e Self Checkout: essenciais em todos os turnos.
- * - Gestão: essencial na Abertura e no Fechamento (pelo menos 1 gestor).
+ * - No Intermédio, NENHUM posto é obrigatório.
+ * - Na Abertura e no Fechamento: Gestão, CFTV, P1, P4, P5, P7 e Self Checkout.
  */
 export function ehPostoEssencial(posto, turnoId = null) {
+  if (turnoId === "intermedio") return false;
   const norm = normalizarNomePosto(posto);
   if (!norm) return false;
   if (norm === "gestao") {
@@ -657,6 +672,7 @@ export function gerarTextoWhatsApp(resultadoDia) {
   if (resultadoDia.disponiveis.length === 0) {
     linhas.push("Nenhum colaborador disponível para esta data.");
   } else {
+    const temAlocacaoExplicita = resultadoDia.disponiveis.some((item) => item.alocadoNoDia);
     if (resultadoDia.resumo.totalGestaoDisponiveis > 0) {
       linhas.push(
         `Operação: ${resultadoDia.resumo.totalOperacaoDisponiveis} | Gestão: ${resultadoDia.resumo.totalGestaoDisponiveis}`,
@@ -664,9 +680,22 @@ export function gerarTextoWhatsApp(resultadoDia) {
       linhas.push("");
     }
     for (const turnoId of TURNOS_VALIDOS) {
-      const listaTurno = resultadoDia.disponiveis.filter(
-        (item) => item.turnoEfetivo === turnoId,
-      );
+      const listaTurno = resultadoDia.disponiveis
+        .filter((item) =>
+          temAlocacaoExplicita ? item.turnoAlocadoDia === turnoId && item.alocadoNoDia : item.turnoEfetivo === turnoId,
+        )
+        .sort((a, b) => {
+          const pA = temAlocacaoExplicita ? a.postoAlocadoDia : a.postoEfetivo;
+          const pB = temAlocacaoExplicita ? b.postoAlocadoDia : b.postoEfetivo;
+          const rA = obterOrdemPosto(pA);
+          const rB = obterOrdemPosto(pB);
+          if (rA !== rB) return rA - rB;
+          return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+            encurtarNomeColaborador(b.colaborador.nome),
+            "pt-BR",
+            { sensitivity: "base" },
+          );
+        });
       if (listaTurno.length === 0) continue;
 
       const qtdOper = listaTurno.filter((i) => !i.ehGestao).length;
@@ -678,16 +707,16 @@ export function gerarTextoWhatsApp(resultadoDia) {
             : `${qtdGest} gestão`
           : `${qtdOper} oper.`;
 
-      const horarioTxt = obterTextoHorarioTurno(turnoId, resultadoDia.ehDiaEspecial);
+      const horarioTxt = obterTextoHorarioTurno(turnoId);
+      const intervaloTxt = obterTextoIntervaloTurno(turnoId);
       const nomeTurno = ROTULOS_TURNO[turnoId];
-      linhas.push(`*${nomeTurno} (${horarioTxt})* (${contagemTxt})`);
+      const faixaTxt = intervaloTxt ? `${horarioTxt} | Int. ${intervaloTxt}` : horarioTxt;
+      linhas.push(`*${nomeTurno} (${faixaTxt})* (${contagemTxt})`);
 
       for (const item of listaTurno) {
         const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
-        const postoTxt =
-          item.postoEfetivo && item.postoEfetivo.trim()
-            ? ` (${item.postoEfetivo.trim()})`
-            : "";
+        const postoUsado = temAlocacaoExplicita ? item.postoAlocadoDia : item.postoEfetivo;
+        const postoTxt = postoUsado && postoUsado.trim() ? ` (${postoUsado.trim()})` : "";
         const extras = [];
         if (item.tagDisponivel) extras.push(item.tagDisponivel);
         if (item.obsDia && item.obsDia.trim()) extras.push(item.obsDia.trim());
@@ -698,16 +727,18 @@ export function gerarTextoWhatsApp(resultadoDia) {
       linhas.push("");
     }
 
-    const semTurnoLista = resultadoDia.disponiveis.filter((item) => !item.turnoEfetivo);
-    if (semTurnoLista.length > 0) {
-      linhas.push(`*Turno a definir* (${semTurnoLista.length})`);
-      for (const item of semTurnoLista) {
+    const semDefinicaoLista = temAlocacaoExplicita
+      ? resultadoDia.disponiveis.filter((item) => !item.alocadoNoDia)
+      : resultadoDia.disponiveis.filter((item) => !item.turnoEfetivo);
+    if (semDefinicaoLista.length > 0) {
+      linhas.push(
+        temAlocacaoExplicita
+          ? `*Disponíveis sem posto* (${semDefinicaoLista.length})`
+          : `*Turno a definir* (${semDefinicaoLista.length})`,
+      );
+      for (const item of semDefinicaoLista) {
         const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
-        const postoTxt =
-          item.postoEfetivo && item.postoEfetivo.trim()
-            ? ` (${item.postoEfetivo.trim()})`
-            : "";
-        linhas.push(`• ${nomeCurto}${postoTxt}`);
+        linhas.push(`• ${nomeCurto}`);
       }
       linhas.push("");
     }

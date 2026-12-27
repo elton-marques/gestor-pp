@@ -4,6 +4,13 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [2.1.0] - 2026-12-27
+- Atualizados os horários oficiais e intervalos de 1h30 dos turnos: Abertura (`07:45 às 17:40`, intervalo `11:30 às 13:00`), Intermédio (`09:00 às 19:00`, intervalo `13:00 às 14:30`) e Fechamento (`11:00 às 20:54`, intervalo `15:00 às 16:30`).
+- Turno Intermédio agora é totalmente opcional (nenhum posto obrigatório) e fica recolhido por padrão na Escala do Dia.
+- Corrigida a normalização de acentos no posto Gestão para restringir a seleção exclusivamente a cargos de liderança (Encarregado, Supervisor e Gerente).
+- Removido o autopreenchimento automático da Escala do Dia: postos mensais/padrão aparecem como Sugestão em 1 clique (com opção opcional "Aplicar sugestões") e qualquer colaborador disponível do dia pode ser alocado livremente em qualquer turno.
+- Folga / Ausentes na Escala do Dia organizados em Atestado, DSR, Férias e Outras, com botão "+ Ausência" direto na tela do dia e nova visão geral de todas as ausências registradas na aba Equipe.
+
 ## [2.0.0] - 2026-12-27
 - Adicionado banco de dados em nuvem Cloudflare D1 (`escala-builder-db`) com backend Cloudflare Worker em `src/worker.js` no mesmo domínio (`builder.eltonmarques.com/api/*`), com zero chaves ou credenciais no código ou no frontend.
 - Implementado login obrigatório com contas individuais (usuário e senha, sem e-mail) gerenciadas pelo Administrador: setup inicial atômico do 1º Admin, criação de gestores com senha provisória e troca obrigatória no 1º acesso, desativação com revogação instantânea de sessões e exclusão segura.

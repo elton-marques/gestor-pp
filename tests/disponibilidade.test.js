@@ -13,7 +13,13 @@ import {
   gerarTextoWhatsApp,
   obterOrdemPosto,
   obterTextoHorarioTurno,
+  obterTextoIntervaloTurno,
 } from "../public/js/disponibilidade.js";
+import {
+  agruparAusentesDoDia,
+  ehPostoCftv,
+  ehPostoGestao,
+} from "../public/js/views/dia.js";
 import {
   agruparExcecoesPorPeriodo,
   filtrarColaboradoresEquipe,
@@ -220,18 +226,19 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
 
   const texto = gerarTextoWhatsApp(diaDomingo);
   assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
-  assert.match(texto, /\*Abertura \(07:45 às 17:39\)\*/);
+  assert.match(texto, /\*Abertura \(07:45 às 17:40 \| Int\. 11:30 às 13:00\)\*/);
   assert.match(texto, /Pessoa Um \(Portaria\)/);
   assert.match(texto, /\*Ausentes \/ Folgas \(3\):\*/);
   assert.match(texto, /Pessoa Dois: DSR/);
   assert.match(texto, /Pessoa Quatro: Atestado/);
   assert.match(texto, /Pessoa Três: Férias/);
 
-  assert.equal(obterTextoHorarioTurno("abertura", false), "07:45 às 17:39");
-  assert.equal(obterTextoHorarioTurno("abertura", true), "07:45 às 17:39");
-  assert.equal(obterTextoHorarioTurno("intermedio", false), "09:00 às 18:54");
-  assert.equal(obterTextoHorarioTurno("fechamento", false), "11:00 às 20:54");
-  assert.equal(obterTextoHorarioTurno("fechamento", true), "11:00 às 20:54");
+  assert.equal(obterTextoHorarioTurno("abertura"), "07:45 às 17:40");
+  assert.equal(obterTextoHorarioTurno("intermedio"), "09:00 às 19:00");
+  assert.equal(obterTextoHorarioTurno("fechamento"), "11:00 às 20:54");
+  assert.equal(obterTextoIntervaloTurno("abertura"), "11:30 às 13:00");
+  assert.equal(obterTextoIntervaloTurno("intermedio"), "13:00 às 14:30");
+  assert.equal(obterTextoIntervaloTurno("fechamento"), "15:00 às 16:30");
 });
 
 test("colaboradores sem turno padrão definido são contabilizados em semTurno", async () => {
@@ -369,7 +376,7 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
   assert.ok(obterOrdemPosto("Móvel 2 Construção") < obterOrdemPosto("Móvel 3 Cinefoto"));
   assert.ok(obterOrdemPosto("Móvel 3 Cinefoto") < obterOrdemPosto("Self Checkout"));
 
-  // Postos essenciais (Gestão obrigatório em Abertura e Fechamento; demais em todos os turnos)
+  // Postos essenciais (obrigatórios em Abertura e Fechamento; NENHUM posto obrigatório no Intermédio)
   assert.deepEqual([...POSTOS_ESSENCIAIS_PP], [
     "Gestão",
     "CFTV",
@@ -382,12 +389,20 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
   assert.equal(ehPostoEssencial("Gestão", "abertura"), true);
   assert.equal(ehPostoEssencial("Gestão", "fechamento"), true);
   assert.equal(ehPostoEssencial("Gestão", "intermedio"), false);
-  for (const p of ["CFTV", "P1", "P4", "P5", "P7", "Self Checkout"]) {
-    assert.equal(ehPostoEssencial(p, "abertura"), true, `${p} deve ser essencial`);
+  for (const p of ["Gestão", "CFTV", "P1", "P4", "P5", "P7", "Self Checkout"]) {
+    assert.equal(ehPostoEssencial(p, "abertura"), true, `${p} deve ser essencial na Abertura`);
+    assert.equal(ehPostoEssencial(p, "fechamento"), true, `${p} deve ser essencial no Fechamento`);
+    assert.equal(ehPostoEssencial(p, "intermedio"), false, `${p} não deve ser obrigatório no Intermédio`);
   }
   assert.equal(ehPostoEssencial("P6"), false);
   assert.equal(ehPostoEssencial("P8"), false);
   assert.equal(ehPostoEssencial("Móvel Geral"), false);
+
+  // Normalização de acentos em Gestão e CFTV na tela Dia
+  assert.equal(ehPostoGestao("Gestão"), true);
+  assert.equal(ehPostoGestao("gestao"), true);
+  assert.equal(ehPostoGestao("P1"), false);
+  assert.equal(ehPostoCftv("CFTV"), true);
 });
 
 test("filtrarColaboradoresEquipe filtra por perfil (Auxiliares/Gestão) e horário padrão", async () => {
@@ -495,4 +510,60 @@ test("separa contagem de Operação e Gestão nos disponíveis e atribui cores d
   // Grupos em DSR na segunda 2026-12-28 (semana 3: D3 [1,5], HP1 [1,6], X [1,4])
   const idsDsr = dia.gruposEmDsr.map((g) => g.id).sort();
   assert.deepEqual(idsDsr, ["d3", "hp1", "x"]);
+});
+
+test("v2.1: dia começa sem alocação automática (usa sugestões) e agrupa ausentes em Atestado, DSR, Férias e Outras", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  const colaboradores = [
+    { id: "c1", nome: "Pessoa A", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "P1", ativo: true },
+    { id: "c2", nome: "Pessoa B", cargo: "auxiliar_1", grupoId: "d3", turnoPadrao: "abertura", postoPadrao: "P4", ativo: true },
+    { id: "c3", nome: "Pessoa C", cargo: "auxiliar_2", grupoId: "d1", turnoPadrao: "fechamento", postoPadrao: "CFTV", ativo: true },
+    { id: "c4", nome: "Pessoa D", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "fechamento", postoPadrao: "P5", ativo: true },
+    { id: "c5", nome: "Pessoa E", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "P7", ativo: true },
+  ];
+  const excecoes = {
+    c3: { "2026-12-28": { tipo: "ferias", obs: "", trocaId: null } },
+    c4: { "2026-12-28": { tipo: "atestado", obs: "", trocaId: null } },
+    c5: { "2026-12-28": { tipo: "folga_banco_horas", obs: "", trocaId: null } },
+  };
+
+  // Sem alocação salva no dia: c1 é disponível com sugestão P1/abertura, mas alocadoNoDia === false
+  const diaLimpo = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    excecoes,
+    gruposConfig,
+    feriados,
+  });
+  assert.equal(diaLimpo.disponiveis.length, 1);
+  assert.equal(diaLimpo.disponiveis[0].alocadoNoDia, false);
+  assert.equal(diaLimpo.disponiveis[0].turnoSugerido, "abertura");
+  assert.equal(diaLimpo.disponiveis[0].postoSugerido, "P1");
+
+  // Agrupamento fixo de ausências: Atestado -> DSR -> Férias -> Outras
+  const gruposAus = agruparAusentesDoDia(diaLimpo.indisponiveis);
+  assert.deepEqual(
+    gruposAus.map((g) => g.id),
+    ["atestado", "dsr", "ferias", "outras"],
+  );
+  assert.equal(gruposAus[0].itens[0].colaborador.id, "c4");
+  assert.equal(gruposAus[1].itens[0].colaborador.id, "c2");
+  assert.equal(gruposAus[2].itens[0].colaborador.id, "c3");
+  assert.equal(gruposAus[3].itens[0].colaborador.id, "c5");
+
+  // Com alocação explícita salva no dia (mesmo sendo igual ao padrão): alocadoNoDia === true
+  const diaAlocado = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    excecoes,
+    escalaDiaria: {
+      "2026-12-28": {
+        alocacoes: { c1: { turno: "abertura", posto: "P1", obs: "" } },
+        observacaoGeral: "",
+      },
+    },
+    gruposConfig,
+    feriados,
+  });
+  assert.equal(diaAlocado.disponiveis[0].alocadoNoDia, true);
+  assert.equal(diaAlocado.disponiveis[0].turnoAlocadoDia, "abertura");
+  assert.equal(diaAlocado.disponiveis[0].postoAlocadoDia, "P1");
 });

@@ -57,7 +57,7 @@ import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
 import { criarEl, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.0.0";
+const VERSAO_APP = "2.1.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -100,6 +100,22 @@ const estado = {
     filtroCategoria: "todas",
     filtroCargo: "todos",
     modalPosto: null,
+    modalAusenciaAberto: false,
+    ausenciaColabId: null,
+    erroModalAusencia: null,
+    ausenciaForm: {
+      aba: "atestado",
+      dataInicio: hojeInicial,
+      usarPeriodo: false,
+      dataFim: hojeInicial,
+      tipo: "atestado",
+      obs: "",
+      conflitoPendente: null,
+      trocaEmEdicao: null,
+      trocaDataFolga: hojeInicial,
+      trocaDataTrabalho: "",
+      trocaObs: "",
+    },
     mensagem: null,
     tipoMensagem: "sucesso",
   },
@@ -107,6 +123,8 @@ const estado = {
     dataReferenciaISO: hojeInicial,
   },
   telaEquipe: {
+    subAba: "equipe",
+    filtroTipoAusencia: "todas",
     busca: "",
     filtroPerfil: "todos",
     filtroTurno: "todos",
@@ -640,6 +658,8 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
   }
 
   estado.telaDia.modalPosto = null;
+  estado.telaDia.modalAusenciaAberto = false;
+  estado.telaDia.erroModalAusencia = null;
   estado.telaEquipe.modalAberto = null;
   estado.telaEquipe.modalColaboradorId = null;
   estado.telaEquipe.modalAusenciaColabId = null;
@@ -655,6 +675,8 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
       filtroCategoria: "todas",
       filtroCargo: "todos",
       modalPosto: null,
+      modalAusenciaAberto: false,
+      erroModalAusencia: null,
       mensagem: null,
     };
   } else if (aba === "semana") {
@@ -664,6 +686,8 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
   } else if (aba === "equipe") {
     estado.telaEquipe = {
       ...estado.telaEquipe,
+      subAba: "equipe",
+      filtroTipoAusencia: "todas",
       busca: "",
       filtroPerfil: "todos",
       filtroTurno: "todos",
@@ -779,23 +803,52 @@ function renderizarAbaAtiva() {
         }
         renderizarAbaAtiva();
       },
-      onLimparAlocacao: (params) => {
+      onAplicarSugestoesTurno: ({ dataISO, alocacoes }) => {
         try {
-          estado.dadosLocais = limparAlocacaoDia(obterStorageSeguro(), estado.dadosLocais, {
-            ...params,
-            bloqueado: estado.dadosBloqueados,
-          });
+          let atual = estado.dadosLocais;
+          for (const item of alocacoes || []) {
+            atual = salvarAlocacaoDia(obterStorageSeguro(), atual, {
+              dataISO,
+              colaboradorId: item.colaboradorId,
+              turno: item.turno,
+              posto: item.posto,
+              obs: item.obs || "",
+              bloqueado: estado.dadosBloqueados,
+            });
+          }
+          estado.dadosLocais = atual;
           estado.telaDia = {
             ...estado.telaDia,
-            modalPosto: null,
-            mensagem: "Alocação restaurada para a definição padrão/mensal.",
+            mensagem: `${(alocacoes || []).length} sugestão(ões) aplicada(s) no turno.`,
             tipoMensagem: "sucesso",
           };
           agendarSyncNuvem();
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao restaurar alocação.",
+            mensagem: erro instanceof Error ? erro.message : "Erro ao aplicar sugestões.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onLimparAlocacao: ({ dataISO, colaboradorId, manterModal = false }) => {
+        try {
+          estado.dadosLocais = limparAlocacaoDia(obterStorageSeguro(), estado.dadosLocais, {
+            dataISO,
+            colaboradorId,
+            bloqueado: estado.dadosBloqueados,
+          });
+          estado.telaDia = {
+            ...estado.telaDia,
+            modalPosto: manterModal ? estado.telaDia.modalPosto : null,
+            mensagem: null,
+          };
+          agendarSyncNuvem();
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao remover alocação.",
             tipoMensagem: "erro",
           };
         }
@@ -826,15 +879,124 @@ function renderizarAbaAtiva() {
           estado.telaDia = {
             ...estado.telaDia,
             modalPosto: null,
-            mensagem: "Todos os ajustes pontuais deste dia foram restaurados.",
+            mensagem: "Escala do dia limpa. Os colaboradores voltaram para disponíveis sem posto.",
             tipoMensagem: "sucesso",
           };
           agendarSyncNuvem();
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
-            mensagem: erro instanceof Error ? erro.message : "Erro ao limpar ajustes do dia.",
+            mensagem: erro instanceof Error ? erro.message : "Erro ao limpar escala do dia.",
             tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onSalvarExcecaoPeriodo: (params) => {
+        try {
+          estado.dadosLocais = salvarExcecaoPeriodo(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaDia = {
+            ...estado.telaDia,
+            modalAusenciaAberto: false,
+            erroModalAusencia: null,
+            mensagem:
+              params.inicioISO === params.fimISO
+                ? "Ausência registrada com sucesso."
+                : "Período de ausência registrado com sucesso.",
+            tipoMensagem: "sucesso",
+            ausenciaForm: { ...estado.telaDia.ausenciaForm, obs: "", conflitoPendente: null },
+          };
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            erroModalAusencia: erro instanceof Error ? erro.message : "Erro ao salvar ausência.",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onCriarTroca: (params) => {
+        try {
+          estado.dadosLocais = criarTrocaFolga(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            feriados: estado.feriados,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaDia = {
+            ...estado.telaDia,
+            modalAusenciaAberto: false,
+            erroModalAusencia: null,
+            mensagem: "Troca de folga registrada com sucesso.",
+            tipoMensagem: "sucesso",
+            ausenciaForm: {
+              ...estado.telaDia.ausenciaForm,
+              trocaDataTrabalho: "",
+              trocaObs: "",
+            },
+          };
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            erroModalAusencia: erro instanceof Error ? erro.message : "Erro ao registrar troca.",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onEditarTroca: (params) => {
+        try {
+          estado.dadosLocais = editarTrocaFolga(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            feriados: estado.feriados,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaDia = {
+            ...estado.telaDia,
+            modalAusenciaAberto: false,
+            erroModalAusencia: null,
+            mensagem: "Troca de folga atualizada.",
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            erroModalAusencia: erro instanceof Error ? erro.message : "Erro ao atualizar troca.",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onRemoverExcecao: (params) => {
+        try {
+          estado.dadosLocais = removerExcecao(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaDia = { ...estado.telaDia, erroModalAusencia: null };
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            erroModalAusencia: erro instanceof Error ? erro.message : "Erro ao remover registro.",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onRemoverPeriodoExcecoes: (params) => {
+        try {
+          estado.dadosLocais = removerPeriodoExcecoes(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaDia = { ...estado.telaDia, erroModalAusencia: null };
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            erroModalAusencia: erro instanceof Error ? erro.message : "Erro ao remover período.",
           };
         }
         renderizarAbaAtiva();
@@ -1789,11 +1951,15 @@ async function iniciar() {
         elModalApp.close();
         estado.telaEquipe.modalAberto = null;
         estado.telaDia.modalPosto = null;
+        estado.telaDia.modalAusenciaAberto = false;
+        estado.telaDia.erroModalAusencia = null;
       }
     });
     elModalApp.addEventListener("cancel", () => {
       estado.telaEquipe.modalAberto = null;
       estado.telaDia.modalPosto = null;
+      estado.telaDia.modalAusenciaAberto = false;
+      estado.telaDia.erroModalAusencia = null;
     });
   }
 
