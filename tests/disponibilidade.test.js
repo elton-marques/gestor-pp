@@ -9,10 +9,12 @@ import {
   calcularResumoSemana,
   filtrarDisponibilidadeDia,
   gerarTextoWhatsApp,
+  obterOrdemPosto,
   obterTextoHorarioTurno,
 } from "../public/js/disponibilidade.js";
 import {
   agruparExcecoesPorPeriodo,
+  filtrarColaboradoresEquipe,
   listarExcecoesOrdenadas,
 } from "../public/js/views/equipe.js";
 
@@ -311,4 +313,73 @@ test("prioridade de turno e posto respeita: ajuste do dia > definição do mês 
   assert.equal(janAjustado.disponiveis[0].turnoEfetivo, "intermedio");
   assert.equal(janAjustado.disponiveis[0].postoEfetivo, "CFTV");
   assert.equal(janAjustado.disponiveis[0].alocadoManual, true);
+});
+
+test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Self Checkout e Gestão", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  // 2026-12-28 (segunda, semana 3): D1 trabalha
+  const colaboradores = [
+    { id: "c1", nome: "Pessoa A", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Self Checkout", ativo: true },
+    { id: "c2", nome: "Pessoa B", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "P8", ativo: true },
+    { id: "c3", nome: "Pessoa C", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Móvel 3 Cinefoto", ativo: true },
+    { id: "c4", nome: "Pessoa D", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Móvel 1 Não Construção", ativo: true },
+    { id: "c5", nome: "Pessoa E", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Móvel 2 Construção", ativo: true },
+    { id: "c6", nome: "Pessoa F", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Móvel Geral", ativo: true },
+    { id: "c7", nome: "Pessoa G", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "P1", ativo: true },
+    { id: "c8", nome: "Pessoa H", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "CFTV", ativo: true },
+    { id: "c9", nome: "Pessoa I", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "P4", ativo: true },
+    { id: "c10", nome: "Pessoa J", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "Gestão", ativo: true },
+    { id: "c11", nome: "Pessoa K", grupoId: "d1", turnoPadrao: "abertura", postoPadrao: "", ativo: true },
+  ];
+
+  const dia = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+  });
+
+  const postosOrdenados = dia.disponiveis.map((item) => item.postoEfetivo);
+  assert.deepEqual(postosOrdenados, [
+    "CFTV",
+    "P1",
+    "P4",
+    "P8",
+    "Móvel Geral",
+    "Móvel 2 Construção",
+    "Móvel 1 Não Construção",
+    "Móvel 3 Cinefoto",
+    "Self Checkout",
+    "Gestão",
+    "",
+  ]);
+  assert.ok(obterOrdemPosto("CFTV") < obterOrdemPosto("P1"));
+  assert.ok(obterOrdemPosto("P1") < obterOrdemPosto("P8"));
+  assert.ok(obterOrdemPosto("Móvel Geral") < obterOrdemPosto("Móvel 2 Construção"));
+  assert.ok(obterOrdemPosto("Móvel 2 Construção") < obterOrdemPosto("Móvel 1 Não Construção"));
+  assert.ok(obterOrdemPosto("Móvel 1 Não Construção") < obterOrdemPosto("Móvel 3 Cinefoto"));
+  assert.ok(obterOrdemPosto("Móvel 3 Cinefoto") < obterOrdemPosto("Self Checkout"));
+});
+
+test("filtrarColaboradoresEquipe filtra por perfil (Auxiliares/Gestão) e horário padrão", async () => {
+  const { gruposConfig } = await carregarBase();
+  const gruposPorId = new Map(gruposConfig.grupos.map((g) => [g.id, g]));
+  const colaboradores = [
+    { id: "a1", nome: "Pessoa N1", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "abertura", ativo: true },
+    { id: "a2", nome: "Pessoa N2", cargo: "auxiliar_2", grupoId: "hp1", turnoPadrao: "fechamento", ativo: true },
+    { id: "g1", nome: "Pessoa Enc", cargo: "encarregado", grupoId: "x", turnoPadrao: "abertura", ativo: true },
+    { id: "g2", nome: "Pessoa Sup", cargo: "supervisor", grupoId: "y", turnoPadrao: "", ativo: true },
+    { id: "g3", nome: "Pessoa Ger", cargo: "gerente", grupoId: "z", turnoPadrao: "intermedio", ativo: true },
+  ];
+
+  const soAux = filtrarColaboradoresEquipe(colaboradores, gruposPorId, { filtroPerfil: "auxiliares" });
+  assert.deepEqual(soAux.map((c) => c.id), ["a1", "a2"]);
+
+  const soGestao = filtrarColaboradoresEquipe(colaboradores, gruposPorId, { filtroPerfil: "gestao" });
+  assert.deepEqual(soGestao.map((c) => c.id), ["g1", "g3", "g2"]);
+
+  const soAbertura = filtrarColaboradoresEquipe(colaboradores, gruposPorId, { filtroTurno: "abertura" });
+  assert.deepEqual(soAbertura.map((c) => c.id), ["g1", "a1"]);
+
+  const semTurno = filtrarColaboradoresEquipe(colaboradores, gruposPorId, { filtroTurno: "sem_turno" });
+  assert.deepEqual(semTurno.map((c) => c.id), ["g2"]);
 });

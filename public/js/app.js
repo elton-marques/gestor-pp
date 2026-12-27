@@ -40,7 +40,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.6.0";
+const VERSAO_APP = "1.7.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -73,6 +73,8 @@ const estado = {
   },
   telaEquipe: {
     busca: "",
+    filtroPerfil: "todos",
+    filtroTurno: "todos",
     filtroGrupo: "todos",
     mostrarInativos: false,
     modalAberto: null,
@@ -211,18 +213,6 @@ function atualizarCabecalho() {
 }
 
 function atualizarNavegacao() {
-  if (elModalApp) {
-    elModalApp.addEventListener("click", (evento) => {
-      if (evento.target === elModalApp) {
-        elModalApp.close();
-        estado.telaEquipe.modalAberto = null;
-      }
-    });
-    elModalApp.addEventListener("cancel", () => {
-      estado.telaEquipe.modalAberto = null;
-    });
-  }
-
   for (const botao of botoesNav) {
     const ativo = botao.dataset.aba === estado.abaAtiva;
     botao.setAttribute("aria-current", ativo ? "page" : "false");
@@ -755,7 +745,7 @@ function renderizarAbaAtiva() {
           });
           estado.telaConfig = {
             ...estado.telaConfig,
-            mensagem: "Os 12 postos padrão da Prevenção de Perdas foram restaurados.",
+            mensagem: "Os postos padrão da Prevenção de Perdas foram restaurados.",
             tipoMensagem: "sucesso",
           };
         } catch (erro) {

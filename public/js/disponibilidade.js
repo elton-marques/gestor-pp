@@ -222,11 +222,63 @@ export function classificarColaboradorNoDia(
   };
 }
 
+/**
+ * Retorna prioridade numérica de ordenação para um posto na Escala do Dia:
+ * CFTV -> P1..P8 -> Móvel Geral -> Móvel Construção -> Móvel Não Construção ->
+ * Móvel Cinefoto -> Self Checkout -> Gestão -> outros postos -> sem posto.
+ */
+export function obterOrdemPosto(posto) {
+  const bruto = typeof posto === "string" ? posto.trim() : "";
+  if (!bruto) return 900;
+
+  const norm = bruto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (norm === "cftv") return 100;
+
+  const matchP = norm.match(/^p\s*(\d+)$/);
+  if (matchP) {
+    const num = Number(matchP[1]);
+    return 200 + Math.min(num, 99);
+  }
+
+  if (norm.includes("movel")) {
+    if (norm.includes("geral")) return 310;
+    if (norm.includes("construcao") && !norm.includes("nao")) return 320;
+    if (norm.includes("nao") && norm.includes("construcao")) return 330;
+    if (norm.includes("cine")) return 340;
+    return 390;
+  }
+
+  if (norm.includes("self") && norm.includes("checkout")) return 400;
+  if (norm === "selfcheckout") return 400;
+
+  if (norm === "gestao") return 500;
+
+  return 600;
+}
+
 function ordenarDisponiveis(a, b) {
   const ordem = ["abertura", "intermedio", "fechamento", ""];
   const idxA = ordem.indexOf(a.turnoEfetivo || "");
   const idxB = ordem.indexOf(b.turnoEfetivo || "");
   if (idxA !== idxB) return idxA - idxB;
+
+  const postoA = typeof a.postoEfetivo === "string" ? a.postoEfetivo.trim() : "";
+  const postoB = typeof b.postoEfetivo === "string" ? b.postoEfetivo.trim() : "";
+  const rankA = obterOrdemPosto(postoA);
+  const rankB = obterOrdemPosto(postoB);
+  if (rankA !== rankB) return rankA - rankB;
+
+  if (rankA === 600 && postoA.toLowerCase() !== postoB.toLowerCase()) {
+    return postoA.localeCompare(postoB, "pt-BR", { sensitivity: "base" });
+  }
+
   return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
     encurtarNomeColaborador(b.colaborador.nome),
     "pt-BR",

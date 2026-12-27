@@ -92,6 +92,55 @@ function obterVigenciaGrupo(grupo) {
   return ultima && ultima.vigenteAte ? ultima.vigenteAte : null;
 }
 
+function obterPerfilColaborador(colab, grupo) {
+  if (colab && colab.cargo) {
+    return ehCargoGestao(colab.cargo) ? "gestao" : "auxiliares";
+  }
+  return grupo && grupo.perfil === "gestao" ? "gestao" : "auxiliares";
+}
+
+export function filtrarColaboradoresEquipe(
+  colaboradores = [],
+  gruposPorId = new Map(),
+  {
+    busca = "",
+    filtroPerfil = "todos",
+    filtroTurno = "todos",
+    filtroGrupo = "todos",
+    mostrarInativos = false,
+  } = {},
+) {
+  const termo = String(busca || "").trim().toLowerCase();
+  return colaboradores
+    .filter((c) => (mostrarInativos ? true : c.ativo !== false))
+    .filter((c) => {
+      if (filtroPerfil === "todos") return true;
+      const grupo = gruposPorId.get(c.grupoId) || null;
+      return obterPerfilColaborador(c, grupo) === filtroPerfil;
+    })
+    .filter((c) => {
+      if (filtroTurno === "todos") return true;
+      if (filtroTurno === "sem_turno") return !c.turnoPadrao;
+      return c.turnoPadrao === filtroTurno;
+    })
+    .filter((c) => (filtroGrupo === "todos" ? true : c.grupoId === filtroGrupo))
+    .filter((c) => {
+      if (!termo) return true;
+      return (
+        c.nome.toLowerCase().includes(termo) ||
+        (c.matricula || "").toLowerCase().includes(termo)
+      );
+    })
+    .sort((a, b) => {
+      if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;
+      return encurtarNomeColaborador(a.nome).localeCompare(
+        encurtarNomeColaborador(b.nome),
+        "pt-BR",
+        { sensitivity: "base" },
+      );
+    });
+}
+
 function filtrarGruposPorCargo(grupos, cargoId) {
   if (!cargoId) return grupos;
   const perfil = ehCargoGestao(cargoId) ? "gestao" : "operacao";
@@ -256,9 +305,6 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
   };
 
   popularGrupos(cargoInicial, colabEditando ? colabEditando.grupoId : "d1");
-  selectCargo.addEventListener("change", () => {
-    popularGrupos(selectCargo.value, selectGrupo.value);
-  });
 
   const turnoInicial = colabEditando ? colabEditando.turnoPadrao || "" : "";
   const selectTurno = criarEl(
@@ -290,6 +336,26 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
     postosCadastrados,
     dadosBloqueados,
   );
+
+  selectCargo.addEventListener("change", () => {
+    popularGrupos(selectCargo.value, selectGrupo.value);
+    const ehGestao = ehCargoGestao(selectCargo.value);
+    const temOpcaoGestao = Array.from(selectPosto.options).some((opt) => opt.value === "Gestão");
+    if (ehGestao && !selectPosto.value && temOpcaoGestao) {
+      selectPosto.value = "Gestão";
+    } else if (!ehGestao && selectPosto.value === "Gestão") {
+      selectPosto.value = "";
+    }
+  });
+
+  const checkCftv = criarEl("input", {
+    attrs: {
+      id: "modal-colab-cftv",
+      type: "checkbox",
+      checked: colabEditando && colabEditando.habilitadoCftv ? "" : undefined,
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
 
   const formId = "form-modal-colaborador";
   const form = criarEl("form", { className: "formulario", attrs: { id: formId } }, [
@@ -335,6 +401,16 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
         criarSelectEstilizado(selectPosto),
       ]),
     ]),
+    criarEl("div", { className: "campo-grupo" }, [
+      criarEl("label", { className: "check-linha" }, [
+        checkCftv,
+        criarEl("span", { text: "Habilitado para CFTV" }),
+      ]),
+      criarEl("span", {
+        className: "campo-ajuda",
+        text: "Normalmente Prevenção Nível 2 (outros cargos continuam permitidos em exceção).",
+      }),
+    ]),
   ]);
 
   form.addEventListener("submit", (evento) => {
@@ -347,6 +423,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
       grupoId: selectGrupo.value,
       turnoPadrao: selectTurno.value,
       postoPadrao: selectPosto.value,
+      habilitadoCftv: checkCftv.checked,
     };
     if (editando) {
       onAtualizarColaborador({ colaboradorId: colabEditando.id, ...payload });
@@ -1451,7 +1528,7 @@ export function renderEquipe(container, contexto) {
     ]),
   );
 
-  // 2. Busca e filtro por grupo
+  // 2. Busca e filtros (Perfil: Auxiliares/Gestão, Turno padrão e Grupo)
   const inputBusca = criarEl("input", {
     className: "campo-input",
     attrs: {
@@ -1463,11 +1540,84 @@ export function renderEquipe(container, contexto) {
     },
   });
 
-  const grupoFiltroAtivo = estadoEquipe.filtroGrupo || "todos";
+  const perfilFiltroAtivo = estadoEquipe.filtroPerfil || "todos";
+  const turnoFiltroAtivo = estadoEquipe.filtroTurno || "todos";
+
+  const gruposVisiveis =
+    perfilFiltroAtivo === "auxiliares"
+      ? grupos.filter((g) => (g.perfil || "operacao") === "operacao")
+      : perfilFiltroAtivo === "gestao"
+        ? grupos.filter((g) => g.perfil === "gestao")
+        : grupos;
+
+  const grupoFiltroRaw = estadoEquipe.filtroGrupo || "todos";
+  const grupoFiltroAtivo =
+    grupoFiltroRaw === "todos" || gruposVisiveis.some((g) => g.id === grupoFiltroRaw)
+      ? grupoFiltroRaw
+      : "todos";
+
+  const chipsPerfil = criarEl(
+    "div",
+    { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar por perfil" } },
+    [
+      { id: "todos", rotulo: "Todos" },
+      { id: "auxiliares", rotulo: "Auxiliares" },
+      { id: "gestao", rotulo: "Gestão" },
+    ].map((op) => {
+      const ativo = perfilFiltroAtivo === op.id;
+      const btn = criarEl("button", {
+        className: ativo ? "chip-filtro ativo" : "chip-filtro",
+        text: op.rotulo,
+        attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+      });
+      btn.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({ filtroPerfil: op.id, filtroGrupo: "todos" });
+      });
+      return btn;
+    }),
+  );
+
+  const selectFiltroTurno = criarEl(
+    "select",
+    {
+      attrs: { id: "eq-filtro-turno", "aria-label": "Filtrar por horário padrão" },
+    },
+    [
+      criarEl("option", {
+        text: "Todos os horários",
+        attrs: { value: "todos", selected: turnoFiltroAtivo === "todos" ? "" : undefined },
+      }),
+      criarEl("option", {
+        text: "Abertura (07:45 às 17:39)",
+        attrs: { value: "abertura", selected: turnoFiltroAtivo === "abertura" ? "" : undefined },
+      }),
+      criarEl("option", {
+        text: "Intermediário (09:00 às 18:54)",
+        attrs: { value: "intermedio", selected: turnoFiltroAtivo === "intermedio" ? "" : undefined },
+      }),
+      criarEl("option", {
+        text: "Fechamento (11:00 às 20:54)",
+        attrs: { value: "fechamento", selected: turnoFiltroAtivo === "fechamento" ? "" : undefined },
+      }),
+      criarEl("option", {
+        text: "Sem horário definido",
+        attrs: { value: "sem_turno", selected: turnoFiltroAtivo === "sem_turno" ? "" : undefined },
+      }),
+    ],
+  );
+  selectFiltroTurno.addEventListener("change", () => {
+    onAtualizarEstadoEquipe({ filtroTurno: selectFiltroTurno.value });
+  });
+
+  const linhaFiltrosPerfilTurno = criarEl("div", { className: "equipe-filtros-linha" }, [
+    chipsPerfil,
+    criarSelectEstilizado(selectFiltroTurno, { compacto: true, className: "filtro-cargo-select" }),
+  ]);
+
   const chipsGrupo = criarEl(
     "div",
     { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar por grupo" } },
-    [{ id: "todos", nome: "Todos" }, ...grupos.map((g) => ({ id: g.id, nome: g.nome }))].map(
+    [{ id: "todos", nome: "Todos os grupos" }, ...gruposVisiveis.map((g) => ({ id: g.id, nome: g.nome }))].map(
       (op) => {
         const ativo = grupoFiltroAtivo === op.id;
         const btn = criarEl("button", {
@@ -1504,25 +1654,13 @@ export function renderEquipe(container, contexto) {
   const areaLista = criarEl("div");
 
   const renderLista = (termoBusca) => {
-    const termo = (termoBusca || "").trim().toLowerCase();
-    const filtrados = dadosLocais.colaboradores
-      .filter((c) => (estadoEquipe.mostrarInativos ? true : c.ativo !== false))
-      .filter((c) => (grupoFiltroAtivo === "todos" ? true : c.grupoId === grupoFiltroAtivo))
-      .filter((c) => {
-        if (!termo) return true;
-        return (
-          c.nome.toLowerCase().includes(termo) ||
-          (c.matricula || "").toLowerCase().includes(termo)
-        );
-      })
-      .sort((a, b) => {
-        if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;
-        return encurtarNomeColaborador(a.nome).localeCompare(
-          encurtarNomeColaborador(b.nome),
-          "pt-BR",
-          { sensitivity: "base" },
-        );
-      });
+    const filtrados = filtrarColaboradoresEquipe(dadosLocais.colaboradores, gruposPorId, {
+      busca: termoBusca,
+      filtroPerfil: perfilFiltroAtivo,
+      filtroTurno: turnoFiltroAtivo,
+      filtroGrupo: grupoFiltroAtivo,
+      mostrarInativos: Boolean(estadoEquipe.mostrarInativos),
+    });
 
     if (filtrados.length === 0) {
       areaLista.replaceChildren(
@@ -1556,6 +1694,9 @@ export function renderEquipe(container, contexto) {
             text: cargoTxt,
           }),
         );
+      }
+      if (colab.habilitadoCftv) {
+        pills.push(criarEl("span", { className: "pill-cftv", text: "Hab. CFTV" }));
       }
       if (!colab.ativo) {
         pills.push(criarEl("span", { className: "pill-inativo", text: "Inativo" }));
@@ -1644,6 +1785,7 @@ export function renderEquipe(container, contexto) {
     container.append(
       criarEl("section", { className: "painel equipe-busca-barra" }, [
         inputBusca,
+        linhaFiltrosPerfilTurno,
         chipsGrupo,
         checkInativosBloco,
       ]),

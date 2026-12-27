@@ -69,6 +69,7 @@ test("storage usa prefixo escala-gestor-pp e CRUD de colaboradores preserva hist
     grupoId: "d1",
     turnoPadrao: "abertura",
     postoPadrao: "Portaria",
+    habilitadoCftv: true,
     gruposValidosIds: gruposIds,
   });
   dados = criado.dados;
@@ -78,6 +79,7 @@ test("storage usa prefixo escala-gestor-pp e CRUD de colaboradores preserva hist
   assert.equal(dados.colaboradores[0].ativo, true);
   assert.equal(dados.colaboradores[0].matricula, "10203");
   assert.equal(dados.colaboradores[0].cargo, "auxiliar_2");
+  assert.equal(dados.colaboradores[0].habilitadoCftv, true);
 
   dados = salvarExcecaoPeriodo(storage, dados, {
     colaboradorId: colabId,
@@ -201,7 +203,8 @@ test("alocação diária, postos, mínimo semanal e remoção de período funcio
     postoPadrao: "Portaria",
   });
 
-  assert.equal(dados.configuracoes.postos.length, 12);
+  assert.equal(dados.configuracoes.postos.length, 13);
+  assert.equal(dados.configuracoes.postos.includes("Gestão"), true);
   assert.deepEqual(dados.configuracoes.postos, [...POSTOS_PADRAO_PP]);
 
   dados = adicionarPosto(storage, dados, { nomePosto: "Recebimento" });
@@ -211,8 +214,9 @@ test("alocação diária, postos, mínimo semanal e remoção de período funcio
   assert.equal(dados.configuracoes.postos.includes("CFTV"), false);
 
   dados = restaurarPostosPadrao(storage, dados);
-  assert.equal(dados.configuracoes.postos.length, 12);
+  assert.equal(dados.configuracoes.postos.length, 13);
   assert.equal(dados.configuracoes.postos.includes("CFTV"), true);
+  assert.equal(dados.configuracoes.postos.includes("Gestão"), true);
 
   dados = definirMinimoEquipeDia(storage, dados, { minimo: 4 });
   assert.equal(dados.configuracoes.minimoEquipeDia, 4);
@@ -283,7 +287,7 @@ test("backup JSON atômico fornece prévia, rejeita arquivo inválido e desbloqu
   assert.equal(previa.ok, true);
   assert.equal(previa.previa.colaboradoresAtivos, 1);
   assert.equal(previa.previa.totalExcecoes, 1);
-  assert.equal(previa.previa.totalPostos, 13);
+  assert.equal(previa.previa.totalPostos, POSTOS_PADRAO_PP.length + 1);
 
   // Rejeita grupo fora de PP (ex.: n1 do Escala FC)
   const invalidoGrupo = JSON.parse(jsonValido);

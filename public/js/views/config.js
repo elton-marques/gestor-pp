@@ -17,6 +17,16 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.7.0",
+    data: "27/12/2026",
+    itens: [
+      "Escala do Dia e texto do WhatsApp ordenados por posto: CFTV, P1 a P8, Móvel Geral, Móvel Construção, Móvel Não Construção, Móvel Cinefoto, Self Checkout e Gestão.",
+      "Novo posto Gestão adicionado à lista padrão para Encarregado, Supervisor e Gerente (com ajuste livre para qualquer posto operacional quando necessário).",
+      "Nova marcação opcional Habilitado para CFTV no cadastro do colaborador, facilitando identificar quem pode cobrir o CFTV.",
+      "Novos filtros na aba Equipe por perfil (Todos, Auxiliares e Gestão) e por horário padrão (Abertura, Intermediário, Fechamento ou Sem horário definido).",
+    ],
+  },
+  {
     versao: "1.6.0",
     data: "27/12/2026",
     itens: [
@@ -362,7 +372,7 @@ export function renderConfig(container, contexto) {
       }),
       criarEl("p", {
         className: "campo-ajuda bloco-espacado",
-        text: "Os 12 postos principais já vêm cadastrados. Adicione novos postos ou remova conforme a necessidade da loja.",
+        text: "Os postos principais (incluindo Gestão) já vêm cadastrados. Adicione novos postos ou remova conforme a necessidade da loja.",
       }),
       criarEl("div", { className: "campo-grupo bloco-espacado" }, [
         formPosto,
@@ -372,7 +382,7 @@ export function renderConfig(container, contexto) {
               (() => {
                 const btnRest = criarEl("button", {
                   className: "btn btn-secundario btn-compacto",
-                  text: "Restaurar os 12 postos padrão",
+                  text: "Restaurar postos padrão",
                   attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
                 });
                 btnRest.addEventListener("click", () => onRestaurarPostosPadrao());

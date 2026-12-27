@@ -29,10 +29,11 @@ export const POSTOS_PADRAO_PP = Object.freeze([
   "P7",
   "P8",
   "Móvel Geral",
-  "Móvel 1 Não Construção",
   "Móvel 2 Construção",
+  "Móvel 1 Não Construção",
   "Móvel 3 Cinefoto",
   "Self Checkout",
+  "Gestão",
 ]);
 
 const REGEX_ID = /^[a-z0-9][a-z0-9_-]*$/i;
@@ -181,6 +182,9 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
           }
         }
       }
+    }
+    if (colab.habilitadoCftv !== undefined && typeof colab.habilitadoCftv !== "boolean") {
+      throw new Error(`Campo "habilitadoCftv" deve ser booleano para "${colab.nome}".`);
     }
     if (typeof colab.ativo !== "boolean") {
       throw new Error(`Campo "ativo" deve ser booleano para "${colab.nome}".`);
@@ -359,6 +363,7 @@ function normalizarDados(dados) {
           ? c.turnoPadrao
           : "",
       postoPadrao: limparPostoSeNomeSetor(c.postoPadrao),
+      habilitadoCftv: Boolean(c.habilitadoCftv),
       alocacaoMensal: mensalLimpo,
       ativo: Boolean(c.ativo),
     };
@@ -407,8 +412,15 @@ function normalizarDados(dados) {
   }
 
   const postosPersonalizados = Boolean(copia.configuracoes?.postosPersonalizados);
-  const postosFinais =
-    postosUnicos.length === 0 && !postosPersonalizados ? [...POSTOS_PADRAO_PP] : postosUnicos;
+  let postosFinais = postosUnicos;
+  if (!postosPersonalizados) {
+    postosFinais = [...POSTOS_PADRAO_PP];
+    for (const p of postosUnicos) {
+      if (!postosFinais.some((padrao) => padrao.toLowerCase() === p.toLowerCase())) {
+        postosFinais.push(p);
+      }
+    }
+  }
 
   copia.configuracoes = {
     postos: postosFinais,
@@ -536,6 +548,7 @@ export function adicionarColaborador(
     grupoId,
     turnoPadrao = "",
     postoPadrao = "",
+    habilitadoCftv = false,
     gruposValidosIds = null,
     bloqueado = false,
   },
@@ -576,6 +589,7 @@ export function adicionarColaborador(
     grupoId,
     turnoPadrao: turnoLimpo,
     postoPadrao: postoLimpo,
+    habilitadoCftv: Boolean(habilitadoCftv),
     alocacaoMensal: {},
     ativo: true,
   };
@@ -597,6 +611,7 @@ export function atualizarColaborador(
     grupoId,
     turnoPadrao,
     postoPadrao,
+    habilitadoCftv,
     ativo,
     gruposValidosIds = null,
     bloqueado = false,
@@ -649,6 +664,9 @@ export function atualizarColaborador(
       throw new Error(`O posto mensal deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
     }
     alvo.postoPadrao = postoLimpo;
+  }
+  if (habilitadoCftv !== undefined) {
+    alvo.habilitadoCftv = Boolean(habilitadoCftv);
   }
   if (ativo !== undefined) {
     alvo.ativo = Boolean(ativo);

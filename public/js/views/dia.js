@@ -41,6 +41,13 @@ function criarPillsIdentidadeDia(colab, item, { incluirPosto = false } = {}) {
   if (incluirPosto && item.postoEfetivo) {
     pills.push(criarEl("span", { className: "pill-posto", text: item.postoEfetivo }));
   }
+  if (
+    incluirPosto &&
+    colab.habilitadoCftv &&
+    (item.postoEfetivo || "").trim().toLowerCase() !== "cftv"
+  ) {
+    pills.push(criarEl("span", { className: "pill-cftv", text: "Hab. CFTV" }));
+  }
   if (item.tagDisponivel) {
     pills.push(criarEl("span", { className: "pill-extra", text: item.tagDisponivel }));
   }
@@ -513,11 +520,22 @@ export function renderDia(container, contexto) {
             acoesEditor.push(btnRestaurar);
           }
 
+          const avisoCftv =
+            (item.postoEfetivo || "").trim().toLowerCase() === "cftv" &&
+            !colab.habilitadoCftv &&
+            !ehCargoGestao(colab.cargo)
+              ? criarEl("p", {
+                  className: "campo-ajuda",
+                  text: "Atenção: colaborador não marcado como habilitado para CFTV (permitido em exceção).",
+                })
+              : null;
+
           painelEditor = criarEl("div", { className: "alocacao-editor" }, [
             criarEl("div", { className: "alocacao-campos" }, [
               criarSelectEstilizado(selectTurno, { compacto: true }),
               criarSelectEstilizado(selectPosto, { compacto: true }),
             ]),
+            avisoCftv,
             inputObs,
             acoesEditor.length > 0
               ? criarEl("div", { className: "alocacao-acoes-micro" }, acoesEditor)

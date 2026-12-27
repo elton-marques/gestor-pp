@@ -4,6 +4,12 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.7.0] - 2026-12-27
+- Escala do Dia e texto do WhatsApp agora ordenam os colaboradores por posto dentro de cada turno: CFTV, P1 até P8, Móvel Geral, Móvel Construção, Móvel Não Construção, Móvel Cinefoto, Self Checkout e Gestão.
+- Adicionado o posto padrão Gestão (pré-selecionado ao cadastrar Encarregado, Supervisor ou Gerente, mantendo liberdade para assumir qualquer posto operacional quando necessário).
+- Adicionada marcação opcional "Habilitado para CFTV" no cadastro do colaborador, com selo visual discreto na Equipe e na Escala do Dia.
+- Adicionados filtros por perfil (Todos, Auxiliares e Gestão) e por horário padrão (Abertura, Intermediário, Fechamento e Sem horário) na aba Equipe.
+
 ## [1.6.0] - 2026-12-27
 - Corrigido o horário de Abertura na Escala do Dia e no WhatsApp para exibir sempre 07:45 às 17:39 (inclusive domingos e feriados), e Fechamento sempre 11:00 às 20:54.
 - Folgas normais da escala agora exibem o rótulo DSR no lugar de Folga da escala.

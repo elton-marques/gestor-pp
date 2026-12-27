@@ -1273,6 +1273,7 @@ textarea {
 .pill-matricula,
 .pill-cargo,
 .pill-posto,
+.pill-cftv,
 .pill-extra,
 .pill-ajustado,
 .pill-mensal,
@@ -1319,6 +1320,13 @@ textarea {
   background: var(--verde-fundo);
   border: 1px solid var(--verde-borda);
   color: var(--verde-texto);
+}
+
+.pill-cftv {
+  background: var(--ferias-fundo);
+  border: 1px solid var(--ferias-borda);
+  color: var(--ferias-texto);
+  font-weight: 700;
 }
 
 .pill-mensal {
@@ -2097,6 +2105,14 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.equipe-filtros-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .btn-texto-sutil {
