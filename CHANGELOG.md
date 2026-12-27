@@ -4,6 +4,12 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.10.0] - 2026-12-27
+- Interface simplificada com paleta corporativa neutra e silenciosa (remoção do excesso de badges coloridas e caixas aninhadas na Escala do Dia, Folga / Ausentes e Equipe), destacando cor apenas onde há significado operacional.
+- Alerta automático de falta de cobertura para os 6 postos essenciais: CFTV, P1, P4, P5, P7 e Self Checkout (aviso no topo do turno e destaque vermelho na linha vaga).
+- Coluna de postos ajustada para exibir todos os nomes, incluindo Móvel 1 Não Construção, em uma única linha sem quebra.
+- Ordem dos móveis corrigida para exibir Móvel 1 Não Construção antes de Móvel 2 Construção.
+
 ## [1.9.0] - 2026-12-27
 - Escala do Dia redesenhada para montagem orientada por posto: cada slot (CFTV, P1 a P8, Móveis, Self Checkout e Gestão) abre modal corporativo para alocar pessoas, com filtro padrão de habilitados para CFTV e opção de exceção/treinamento.
 - Badges mais limpas com rótulos curtos Nível 1 e Nível 2 em tons sutis próximos, remoção da badge Ajustado, identificação visual colorida para os 10 grupos e faixa DSR exibindo os grupos em folga de escala ao lado de Folga / Ausentes.

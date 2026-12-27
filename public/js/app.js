@@ -40,7 +40,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.9.0";
+const VERSAO_APP = "1.10.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";

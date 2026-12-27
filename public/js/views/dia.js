@@ -1,14 +1,15 @@
 /**
- * Tela principal (Dia) no Painel Corporativo Claro:
- * montagem orientada por Posto (CFTV -> P1..P8 -> Móveis -> Self Checkout -> Gestão),
- * modal corporativo para alocar pessoas (com regra especial para CFTV + Exceção/Treinamento),
- * badges limpas (Nível 1 / Nível 2 + grupo identificado) e grupos em DSR ao lado de Folga / Ausentes.
+ * Tela principal (Dia) com hierarquia visual calma e corporativa:
+ * montagem orientada por Posto em 1 única linha por posto, paleta neutra
+ * reservando cor apenas para alertas de postos essenciais sem cobertura
+ * (CFTV, P1, P4, P5, P7 e Self Checkout), gestão e exceções reais.
  */
 
 import { somarDias } from "../motor.js";
 import {
   TURNOS_VALIDOS,
   calcularDisponibilidadeDia,
+  ehPostoEssencial,
   filtrarDisponibilidadeDia,
   gerarTextoWhatsApp,
   obterOrdemPosto,
@@ -22,12 +23,10 @@ import {
   criarDropdownCorporativo,
   criarEl,
   criarSeletorDataEstilizado,
+  ehCargoGestao,
   encurtarNomeColaborador,
   formatarDataAmigavel,
   formatarDataBR,
-  obterClasseCargo,
-  obterClasseGrupo,
-  obterClassePosto,
   obterRotuloCargo,
 } from "../ui.js";
 
@@ -41,24 +40,47 @@ function ehPostoCftv(posto) {
   return normalizarPostoChave(posto) === "cftv";
 }
 
-function criarPillsIdentidadeDia(colab, item, { incluirHabCftv = false } = {}) {
-  const pills = [];
+/**
+ * Monta metadados limpos em texto único (ex.: "Nível 2 · I1") evitando excesso de badges.
+ */
+function criarMetaPessoaLimpa(colab, item, { incluirHabCftv = false, detalheExtra = "" } = {}) {
+  const partes = [];
   if (colab.cargo) {
     const cargoCurto = obterRotuloCargo(colab.cargo, { curto: true });
-    if (cargoCurto) {
-      pills.push(criarEl("span", { className: obterClasseCargo(colab.cargo), text: cargoCurto }));
-    }
+    if (cargoCurto) partes.push(cargoCurto);
   }
   if (item.grupo) {
-    pills.push(criarEl("span", { className: obterClasseGrupo(item.grupo.id), text: item.grupo.nome }));
+    partes.push(item.grupo.nome);
   }
-  if (incluirHabCftv && colab.habilitadoCftv) {
-    pills.push(criarEl("span", { className: "pill-cftv", text: "Hab. CFTV" }));
+  if (detalheExtra) {
+    partes.push(detalheExtra);
   }
   if (item.tagDisponivel) {
-    pills.push(criarEl("span", { className: "pill-extra", text: item.tagDisponivel }));
+    partes.push(item.tagDisponivel);
   }
-  return pills;
+
+  const linha = criarEl("div", { className: "pessoa-meta-linha" });
+
+  if (ehCargoGestao(colab.cargo)) {
+    linha.append(
+      criarEl("span", {
+        className: "tag-gestao-sutil",
+        text: obterRotuloCargo(colab.cargo, { curto: true }),
+      }),
+    );
+    const resto = partes.slice(1);
+    if (resto.length > 0) {
+      linha.append(criarEl("span", { className: "pessoa-meta-texto", text: resto.join(" · ") }));
+    }
+  } else if (partes.length > 0) {
+    linha.append(criarEl("span", { className: "pessoa-meta-texto", text: partes.join(" · ") }));
+  }
+
+  if (incluirHabCftv && colab.habilitadoCftv) {
+    linha.append(criarEl("span", { className: "tag-cftv-sutil", text: "Hab. CFTV" }));
+  }
+
+  return linha;
 }
 
 function classeMotivoAusencia(motivoCodigo) {
@@ -102,18 +124,14 @@ function construirListaPostosOrdenada(postosCadastrados, itensTurno) {
   });
 }
 
-function criarBotaoPessoaModal(item, { obsTexto = "", detalheAtual = null, onEscolher }) {
+function criarBotaoPessoaModal(item, { acaoTexto = "Alocar", detalheExtra = "", onEscolher }) {
   const colab = item.colaborador;
-  const pills = criarPillsIdentidadeDia(colab, item, { incluirHabCftv: true });
-  if (detalheAtual) {
-    pills.push(detalheAtual);
-  }
   const btn = criarEl("button", { className: "modal-pessoa-btn", attrs: { type: "button" } }, [
     criarEl("div", { className: "alocacao-resumo-pessoa" }, [
       criarEl("strong", { className: "alocacao-nome", text: encurtarNomeColaborador(colab.nome) }),
-      criarEl("div", { className: "alocacao-identidade" }, pills),
+      criarMetaPessoaLimpa(colab, item, { incluirHabCftv: true, detalheExtra }),
     ]),
-    criarEl("span", { className: "modal-pessoa-acao", text: obsTexto || "Alocar" }),
+    criarEl("span", { className: "modal-pessoa-acao", text: acaoTexto }),
   ]);
   btn.addEventListener("click", onEscolher);
   return btn;
@@ -138,6 +156,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
   const postoAlvo = mp.posto;
   const chavePostoAlvo = normalizarPostoChave(postoAlvo);
   const cftv = ehPostoCftv(postoAlvo);
+  const essencial = ehPostoEssencial(postoAlvo);
   const mostrarExcecao = Boolean(mp.mostrarExcecao);
   const incluirOutrosTurnos = Boolean(mp.incluirOutrosTurnos);
   const marcarTreinamento = mp.marcarTreinamento !== false;
@@ -154,12 +173,12 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     criarEl("div", { className: "modal-titulo-bloco" }, [
       criarEl("h2", {
         className: "modal-titulo",
-        text: `Alocar em ${postoAlvo}`,
+        text: postoAlvo,
         attrs: { id: "modal-app-titulo" },
       }),
       criarEl("span", {
         className: "campo-ajuda",
-        text: `${ROTULOS_TURNO[turnoId]} · ${obterTextoHorarioTurno(turnoId)}`,
+        text: `${ROTULOS_TURNO[turnoId]} · ${obterTextoHorarioTurno(turnoId)}${essencial ? " · Posto essencial" : ""}`,
       }),
     ]),
     btnFechar,
@@ -206,11 +225,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                   className: "alocacao-nome",
                   text: encurtarNomeColaborador(colab.nome),
                 }),
-                criarEl(
-                  "div",
-                  { className: "alocacao-identidade" },
-                  criarPillsIdentidadeDia(colab, item),
-                ),
+                criarMetaPessoaLimpa(colab, item),
                 item.obsDia
                   ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
                   : null,
@@ -289,18 +304,15 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
               { className: "modal-lista-selecao" },
               listaHab.map((item) => {
                 const detalhe = item.postoEfetivo
-                  ? criarEl("span", {
-                      className: obterClassePosto(item.postoEfetivo),
-                      text: item.postoEfetivo,
-                    })
+                  ? `Hoje em ${item.postoEfetivo}`
                   : item.turnoEfetivo !== turnoId
-                    ? criarEl("span", {
-                        className: "pill-turno-origem",
-                        text: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
-                      })
-                    : null;
+                    ? item.turnoEfetivo
+                      ? ROTULOS_TURNO[item.turnoEfetivo]
+                      : "Sem turno"
+                    : "";
                 return criarBotaoPessoaModal(item, {
-                  detalheAtual: detalhe,
+                  acaoTexto: item.postoEfetivo ? "Mover" : "Alocar",
+                  detalheExtra: detalhe,
                   onEscolher: () => alocarPessoa(item),
                 });
               }),
@@ -395,19 +407,15 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                 { className: "modal-lista-selecao" },
                 naoHabilitadosTurno.map((item) => {
                   const detalhe = item.postoEfetivo
-                    ? criarEl("span", {
-                        className: obterClassePosto(item.postoEfetivo),
-                        text: item.postoEfetivo,
-                      })
+                    ? `Hoje em ${item.postoEfetivo}`
                     : item.turnoEfetivo !== turnoId
-                      ? criarEl("span", {
-                          className: "pill-turno-origem",
-                          text: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
-                        })
-                      : null;
+                      ? item.turnoEfetivo
+                        ? ROTULOS_TURNO[item.turnoEfetivo]
+                        : "Sem turno"
+                      : "";
                   return criarBotaoPessoaModal(item, {
-                    obsTexto: marcarTreinamento ? "Treinamento" : "Exceção",
-                    detalheAtual: detalhe,
+                    acaoTexto: marcarTreinamento ? "Treinamento" : "Exceção",
+                    detalheExtra: detalhe,
                     onEscolher: () => alocarPessoa(item, marcarTreinamento ? "Em treinamento" : ""),
                   });
                 }),
@@ -442,7 +450,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       criarEl("div", { className: "modal-secao-divisoria" }, [
         criarEl("h3", {
           className: "titulo-subsecao",
-          text: `Disponíveis sem posto neste turno (${semPostoTurno.length})`,
+          text: `Disponíveis sem posto (${semPostoTurno.length})`,
         }),
         semPostoTurno.length > 0
           ? criarEl(
@@ -471,11 +479,8 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
             { className: "modal-lista-selecao" },
             outroPostoTurno.map((item) =>
               criarBotaoPessoaModal(item, {
-                obsTexto: "Mover",
-                detalheAtual: criarEl("span", {
-                  className: obterClassePosto(item.postoEfetivo),
-                  text: item.postoEfetivo,
-                }),
+                acaoTexto: "Mover",
+                detalheExtra: `Hoje em ${item.postoEfetivo}`,
                 onEscolher: () => alocarPessoa(item),
               }),
             ),
@@ -518,11 +523,8 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
             { className: "modal-lista-selecao" },
             outrosTurnos.map((item) =>
               criarBotaoPessoaModal(item, {
-                obsTexto: "Trazer",
-                detalheAtual: criarEl("span", {
-                  className: "pill-turno-origem",
-                  text: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
-                }),
+                acaoTexto: "Trazer",
+                detalheExtra: item.turnoEfetivo ? ROTULOS_TURNO[item.turnoEfetivo] : "Sem turno",
                 onEscolher: () => alocarPessoa(item),
               }),
             ),
@@ -623,7 +625,7 @@ export function renderDia(container, contexto) {
     );
   }
 
-  // 1. Barra de comando do dia
+  // 1. Barra de comando limpa do dia
   const btnAnterior = criarEl("button", {
     className: "btn-icone-nav",
     text: "‹",
@@ -714,7 +716,7 @@ export function renderDia(container, contexto) {
   kpis.push(
     criarEl("div", { className: "kpi-chip" }, [
       criarEl("span", { className: "kpi-numero", text: String(resultado.resumo.totalIndisponiveis) }),
-      criarEl("span", { className: "kpi-rotulo", text: "Folga / Ausentes" }),
+      criarEl("span", { className: "kpi-rotulo", text: "Ausentes" }),
     ]),
   );
 
@@ -858,24 +860,24 @@ export function renderDia(container, contexto) {
     return;
   }
 
-  // 2. Coluna esquerda: Montagem da Escala por Posto
+  // 2. Coluna esquerda: Montagem da Escala por Posto (limpa, 1 linha por posto)
   const operFiltrados = filtrado.disponiveisFiltrados.filter((i) => !i.ehGestao).length;
   const gestFiltrados = filtrado.disponiveisFiltrados.length - operFiltrados;
   const tituloDisponiveis =
     gestFiltrados > 0
       ? operFiltrados > 0
-        ? `Escala por posto (${operFiltrados} oper. · ${gestFiltrados} gestão)`
-        : `Escala por posto (${gestFiltrados} gestão)`
+        ? `Escala do dia (${operFiltrados} oper. · ${gestFiltrados} gestão)`
+        : `Escala do dia (${gestFiltrados} gestão)`
       : temGestaoNaEquipe
-        ? `Escala por posto (${operFiltrados} oper.)`
-        : `Escala por posto (${operFiltrados})`;
+        ? `Escala do dia (${operFiltrados} oper.)`
+        : `Escala do dia (${operFiltrados})`;
 
   const filhosDisponiveis = [
     criarEl("div", { className: "secao-cabecalho" }, [
       criarEl("h2", { className: "titulo-secao", text: tituloDisponiveis }),
       criarEl("span", {
         className: "texto-micro",
-        text: "Clique em um posto para alocar",
+        text: "Essenciais: CFTV, P1, P4, P5, P7 e Self Checkout",
       }),
     ]),
   ];
@@ -935,11 +937,7 @@ export function renderDia(container, contexto) {
                   className: "alocacao-nome",
                   text: encurtarNomeColaborador(colab.nome),
                 }),
-                criarEl(
-                  "div",
-                  { className: "alocacao-identidade" },
-                  criarPillsIdentidadeDia(colab, item, { incluirHabCftv: true }),
-                ),
+                criarMetaPessoaLimpa(colab, item, { incluirHabCftv: true }),
               ]),
               criarEl("div", { className: "sem-turno-acoes" }, acoesTurno),
             ]);
@@ -966,12 +964,19 @@ export function renderDia(container, contexto) {
           ? `${operTurno} oper.`
           : `${operTurno}`;
 
+    // Todos os ocupantes do turno (sem filtro de cargo) para saber cobertura real dos postos essenciais
+    const todosNoTurno = resultado.disponiveis.filter((i) => i.turnoEfetivo === turnoId);
     const postosDoTurno = construirListaPostosOrdenada(postosCadastrados, itensTurno);
+    const essenciaisSemCobertura = [];
+
     const listaPostosEl = criarEl("ul", { className: "lista-postos-dia" });
 
     for (const posto of postosDoTurno) {
       const chave = normalizarPostoChave(posto);
       const ocupantes = itensTurno.filter(
+        (item) => normalizarPostoChave(item.postoEfetivo) === chave,
+      );
+      const ocupantesReais = todosNoTurno.filter(
         (item) => normalizarPostoChave(item.postoEfetivo) === chave,
       );
 
@@ -982,10 +987,22 @@ export function renderDia(container, contexto) {
         continue;
       }
 
+      const essencial = ehPostoEssencial(posto);
+      const essencialSemCobertura =
+        essencial && ocupantesReais.length === 0 && !resultado.ehLojaFechadaConfirmada;
+
+      if (essencialSemCobertura) {
+        essenciaisSemCobertura.push(posto);
+      }
+
       const ocupado = ocupantes.length > 0;
       const btnAlocar = criarEl("button", {
-        className: ocupado ? "btn-posto-alocar compacto" : "btn-posto-alocar",
-        text: ocupado ? "+" : "+ Alocar",
+        className: ocupado
+          ? "btn-posto-alocar compacto"
+          : essencialSemCobertura
+            ? "btn-posto-alocar alerta"
+            : "btn-posto-alocar",
+        text: ocupado ? "+" : "Alocar",
         attrs: {
           type: "button",
           "aria-label": ocupado
@@ -1032,17 +1049,15 @@ export function renderDia(container, contexto) {
                 });
               });
 
-              return criarEl("div", { className: "posto-ocupante-chip" }, [
+              return criarEl("div", { className: "posto-ocupante-linha" }, [
                 criarEl("div", { className: "posto-ocupante-info" }, [
-                  criarEl("strong", {
-                    className: "alocacao-nome",
-                    text: encurtarNomeColaborador(colab.nome),
-                  }),
-                  criarEl(
-                    "div",
-                    { className: "alocacao-identidade" },
-                    criarPillsIdentidadeDia(colab, item),
-                  ),
+                  criarEl("div", { className: "posto-ocupante-cabecalho" }, [
+                    criarEl("strong", {
+                      className: "alocacao-nome",
+                      text: encurtarNomeColaborador(colab.nome),
+                    }),
+                    criarMetaPessoaLimpa(colab, item),
+                  ]),
                   item.obsDia
                     ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
                     : null,
@@ -1051,12 +1066,23 @@ export function renderDia(container, contexto) {
               ]);
             }),
           )
-        : criarEl("span", { className: "posto-slot-vago-texto", text: "Vago" });
+        : essencialSemCobertura
+          ? criarEl("div", { className: "posto-alerta-vago" }, [
+              criarEl("span", { className: "tag-essencial-falta", text: "Sem cobertura" }),
+            ])
+          : criarEl("span", { className: "posto-slot-vago-texto", text: "Livre" });
+
+      const classesSlot = ["posto-slot"];
+      if (!ocupado) classesSlot.push("vago");
+      if (essencialSemCobertura) classesSlot.push("essencial-vago");
 
       listaPostosEl.append(
-        criarEl("li", { className: ocupado ? "posto-slot" : "posto-slot vago" }, [
-          criarEl("div", { className: "posto-slot-badge" }, [
-            criarEl("span", { className: obterClassePosto(posto), text: posto }),
+        criarEl("li", { className: classesSlot.join(" ") }, [
+          criarEl("div", { className: "posto-slot-nome-wrap" }, [
+            criarEl("span", {
+              className: essencial ? "posto-slot-nome essencial" : "posto-slot-nome",
+              text: posto,
+            }),
           ]),
           areaOcupantes,
           criarEl("div", { className: "posto-slot-acao" }, [btnAlocar]),
@@ -1066,6 +1092,19 @@ export function renderDia(container, contexto) {
 
     const semPostoTurno = itensTurno.filter((item) => !String(item.postoEfetivo || "").trim());
 
+    const alertaEssenciaisEl =
+      essenciaisSemCobertura.length > 0 && filtroCargoAtivo !== "gestao"
+        ? criarEl("div", { className: "alerta-essenciais-barra", attrs: { role: "alert" } }, [
+            criarEl("strong", {
+              text:
+                essenciaisSemCobertura.length === 1
+                  ? "1 posto essencial sem cobertura:"
+                  : `${essenciaisSemCobertura.length} postos essenciais sem cobertura:`,
+            }),
+            criarEl("span", { text: ` ${essenciaisSemCobertura.join(", ")}` }),
+          ])
+        : null;
+
     const filhosBloco = [
       criarEl("div", { className: "bloco-turno-cabecalho" }, [
         criarEl("h3", {
@@ -1074,6 +1113,7 @@ export function renderDia(container, contexto) {
         }),
         criarEl("span", { className: "bloco-turno-horario", text: horarioTxt }),
       ]),
+      alertaEssenciaisEl,
       listaPostosEl,
     ];
 
@@ -1082,7 +1122,7 @@ export function renderDia(container, contexto) {
         criarEl("div", { className: "sem-posto-bloco" }, [
           criarEl("h4", {
             className: "titulo-subsecao",
-            text: `Disponíveis sem posto neste turno (${semPostoTurno.length})`,
+            text: `Disponíveis sem posto (${semPostoTurno.length})`,
           }),
           criarEl(
             "ul",
@@ -1093,11 +1133,7 @@ export function renderDia(container, contexto) {
                   className: "alocacao-nome",
                   text: encurtarNomeColaborador(item.colaborador.nome),
                 }),
-                criarEl(
-                  "div",
-                  { className: "alocacao-identidade" },
-                  criarPillsIdentidadeDia(item.colaborador, item, { incluirHabCftv: true }),
-                ),
+                criarMetaPessoaLimpa(item.colaborador, item, { incluirHabCftv: true }),
               ]),
             ),
           ),
@@ -1122,17 +1158,12 @@ export function renderDia(container, contexto) {
 
   const painelDisponiveis = criarEl("section", { className: "painel" }, filhosDisponiveis);
 
-  // 3. Coluna direita: Folga / Ausentes (com grupos em DSR) + Sem confirmação + WhatsApp
+  // 3. Coluna direita: Folga / Ausentes (limpa + grupos em DSR) + Sem confirmação + WhatsApp
   const colunaLateral = criarEl("div", { className: "dia-coluna-lateral" });
 
-  const gruposDsrEl =
+  const textoDsrGrupos =
     Array.isArray(resultado.gruposEmDsr) && resultado.gruposEmDsr.length > 0
-      ? criarEl("div", { className: "dsr-grupos-linha" }, [
-          criarEl("span", { className: "dsr-grupos-rotulo", text: "DSR:" }),
-          ...resultado.gruposEmDsr.map((g) =>
-            criarEl("span", { className: obterClasseGrupo(g.id), text: g.nome }),
-          ),
-        ])
+      ? `DSR hoje: ${resultado.gruposEmDsr.map((g) => g.nome).join(" · ")}`
       : null;
 
   const filhosAusentes = [
@@ -1141,7 +1172,9 @@ export function renderDia(container, contexto) {
         className: "titulo-secao",
         text: `Folga / Ausentes (${filtrado.indisponiveisFiltrados.length})`,
       }),
-      gruposDsrEl,
+      textoDsrGrupos
+        ? criarEl("span", { className: "dsr-grupos-texto", text: textoDsrGrupos })
+        : null,
     ]),
   ];
 
@@ -1166,11 +1199,7 @@ export function renderDia(container, contexto) {
                 className: "alocacao-nome",
                 text: encurtarNomeColaborador(colab.nome),
               }),
-              criarEl(
-                "div",
-                { className: "alocacao-identidade" },
-                criarPillsIdentidadeDia(colab, item),
-              ),
+              criarMetaPessoaLimpa(colab, item),
               obsExcecao
                 ? criarEl("span", { className: "ausente-obs", text: obsExcecao })
                 : null,
@@ -1199,11 +1228,7 @@ export function renderDia(container, contexto) {
               className: "alocacao-nome",
               text: encurtarNomeColaborador(colab.nome),
             }),
-            criarEl(
-              "div",
-              { className: "alocacao-identidade" },
-              criarPillsIdentidadeDia(colab, item),
-            ),
+            criarMetaPessoaLimpa(colab, item),
             criarEl("span", { className: "ausente-obs", text: item.motivoAusencia }),
           ]),
           criarEl("span", {

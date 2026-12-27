@@ -243,22 +243,48 @@ export function classificarColaboradorNoDia(
   };
 }
 
-/**
- * Retorna prioridade numérica de ordenação para um posto na Escala do Dia:
- * CFTV -> P1..P8 -> Móvel Geral -> Móvel Construção -> Móvel Não Construção ->
- * Móvel Cinefoto -> Self Checkout -> Gestão -> outros postos -> sem posto.
- */
-export function obterOrdemPosto(posto) {
-  const bruto = typeof posto === "string" ? posto.trim() : "";
-  if (!bruto) return 900;
+export const POSTOS_ESSENCIAIS_PP = Object.freeze([
+  "CFTV",
+  "P1",
+  "P4",
+  "P5",
+  "P7",
+  "Self Checkout",
+]);
 
-  const norm = bruto
+function normalizarNomePosto(posto) {
+  return String(posto || "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[-_]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+const CHAVES_POSTOS_ESSENCIAIS = new Set(POSTOS_ESSENCIAIS_PP.map(normalizarNomePosto));
+
+/**
+ * Retorna true se o posto for essencial (não pode ficar sem cobertura):
+ * CFTV, P1, P4, P5, P7 e Self Checkout.
+ */
+export function ehPostoEssencial(posto) {
+  const norm = normalizarNomePosto(posto);
+  if (!norm) return false;
+  if (norm === "selfcheckout") return true;
+  return CHAVES_POSTOS_ESSENCIAIS.has(norm);
+}
+
+/**
+ * Retorna prioridade numérica de ordenação para um posto na Escala do Dia:
+ * CFTV -> P1..P8 -> Móvel Geral -> Móvel 1 Não Construção -> Móvel 2 Construção ->
+ * Móvel 3 Cinefoto -> Self Checkout -> Gestão -> outros postos -> sem posto.
+ */
+export function obterOrdemPosto(posto) {
+  const bruto = typeof posto === "string" ? posto.trim() : "";
+  if (!bruto) return 900;
+
+  const norm = normalizarNomePosto(bruto);
 
   if (norm === "cftv") return 100;
 
@@ -270,8 +296,8 @@ export function obterOrdemPosto(posto) {
 
   if (norm.includes("movel")) {
     if (norm.includes("geral")) return 310;
-    if (norm.includes("construcao") && !norm.includes("nao")) return 320;
-    if (norm.includes("nao") && norm.includes("construcao")) return 330;
+    if (norm.includes("nao") && norm.includes("construcao")) return 320;
+    if (norm.includes("construcao") && !norm.includes("nao")) return 330;
     if (norm.includes("cine")) return 340;
     return 390;
   }

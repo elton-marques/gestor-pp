@@ -2767,9 +2767,63 @@ textarea {
   border-bottom: 1px solid var(--hairline);
 }
 
+.equipe-secao-cargo-titulo {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--texto);
+}
+
 /* =========================================================
-   ESCALA DO DIA ORIENTADA POR POSTO + DSR + MODAL ALOCAÇÃO
+   ESCALA DO DIA CALMA E ORIENTADA POR POSTO (1 LINHA / POSTO)
    ========================================================= */
+.pessoa-meta-linha {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pessoa-meta-texto {
+  font-size: 0.77rem;
+  font-weight: 500;
+  color: var(--texto-secundario);
+}
+
+.tag-gestao-sutil {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--acento-fundo);
+  border: 1px solid var(--acento-borda);
+  color: var(--acento-texto);
+}
+
+.tag-cftv-sutil {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  color: var(--texto-secundario);
+}
+
+.alerta-essenciais-barra {
+  padding: 9px 12px;
+  border-radius: var(--raio-md);
+  background: var(--erro-fundo);
+  border: 1px solid var(--erro-borda);
+  color: var(--erro-texto);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
 .lista-postos-dia {
   list-style: none;
   margin: 0;
@@ -2780,52 +2834,95 @@ textarea {
 
 .posto-slot {
   display: grid;
-  grid-template-columns: minmax(112px, 148px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(186px, 204px) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 9px 2px;
+  gap: 12px;
+  padding: 9px 10px;
   border-top: 1px solid var(--hairline);
+  border-left: 3px solid transparent;
+  transition: background-color 120ms ease;
 }
 
 .posto-slot:first-child {
   border-top: none;
 }
 
-.posto-slot-badge {
+.posto-slot.essencial-vago {
+  background: var(--erro-fundo);
+  border-left-color: #dc2626;
+  border-radius: 4px;
+}
+
+.posto-slot-nome-wrap {
   display: flex;
   align-items: center;
   min-width: 0;
 }
 
+.posto-slot-nome {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--texto);
+  white-space: nowrap;
+}
+
+.posto-slot.vago:not(.essencial-vago) .posto-slot-nome {
+  color: var(--texto-secundario);
+  font-weight: 600;
+}
+
+.posto-slot.essencial-vago .posto-slot-nome {
+  color: var(--erro-texto);
+}
+
 .posto-slot-vago-texto {
-  font-size: 0.79rem;
+  font-size: 0.78rem;
   color: var(--texto-fraco);
-  font-style: italic;
+}
+
+.posto-alerta-vago {
+  display: flex;
+  align-items: center;
+}
+
+.tag-essencial-falta {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--erro-texto);
 }
 
 .posto-slot-ocupantes {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
 }
 
-.posto-ocupante-chip {
+.posto-ocupante-linha {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 9px;
-  border-radius: var(--raio-md);
-  background: var(--surface-2);
-  border: 1px solid var(--hairline);
+  min-width: 0;
+}
+
+.posto-ocupante-cabecalho {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 
 .posto-ocupante-info {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -2852,27 +2949,40 @@ textarea {
 }
 
 .btn-posto-alocar {
-  min-height: 30px;
+  min-height: 28px;
   padding: 4px 10px;
   border-radius: var(--raio-sm);
   border: 1px solid var(--hairline-strong);
   background: var(--surface);
-  color: var(--acento-texto);
-  font-size: 0.77rem;
+  color: var(--texto-secundario);
+  font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 .btn-posto-alocar.compacto {
-  min-width: 30px;
-  padding: 4px 8px;
+  min-width: 28px;
+  padding: 3px 8px;
+}
+
+.btn-posto-alocar.alerta {
+  border-color: var(--erro-borda);
+  background: var(--surface);
+  color: var(--erro-texto);
 }
 
 .btn-posto-alocar:hover:not(:disabled) {
   background: var(--acento-fundo);
   border-color: var(--acento);
+  color: var(--acento-texto);
+}
+
+.btn-posto-alocar.alerta:hover:not(:disabled) {
+  background: var(--erro-fundo);
+  border-color: #dc2626;
+  color: var(--erro-texto);
 }
 
 .btn-posto-alocar:disabled {
@@ -2903,7 +3013,7 @@ textarea {
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  padding: 6px 9px;
+  padding: 5px 9px;
   border-radius: var(--raio-md);
   background: var(--surface-2);
   border: 1px solid var(--hairline);
@@ -2925,24 +3035,14 @@ textarea {
 
 .ausentes-cabecalho {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.dsr-grupos-linha {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-.dsr-grupos-rotulo {
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  color: var(--texto-fraco);
+.dsr-grupos-texto {
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: var(--texto-secundario);
 }
 
 .modal-titulo-bloco {
@@ -3097,9 +3197,10 @@ textarea {
   .posto-slot {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
+    gap: 6px 10px;
   }
 
-  .posto-slot-badge {
+  .posto-slot-nome-wrap {
     grid-column: 1 / 2;
   }
 
@@ -3109,7 +3210,8 @@ textarea {
   }
 
   .posto-slot-ocupantes,
-  .posto-slot-vago-texto {
+  .posto-slot-vago-texto,
+  .posto-alerta-vago {
     grid-column: 1 / 3;
   }
 }

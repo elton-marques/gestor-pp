@@ -17,6 +17,16 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.10.0",
+    data: "27/12/2026",
+    itens: [
+      "Visual totalmente simplificado com base neutra e limpa (sem excesso de cores e sem cards dentro de cards), deixando a cor reservada para alertas reais, gestão e ações principais.",
+      "Alerta automático de cobertura para os 6 postos essenciais que não podem ficar vagos: CFTV, P1, P4, P5, P7 e Self Checkout (destaque vermelho na linha e aviso no topo do turno).",
+      "Formatação dos postos ajustada para manter nomes longos como Móvel 1 Não Construção em uma única linha.",
+      "Ordem dos postos corrigida: Móvel 1 Não Construção agora aparece antes de Móvel 2 Construção.",
+    ],
+  },
+  {
     versao: "1.9.0",
     data: "27/12/2026",
     itens: [

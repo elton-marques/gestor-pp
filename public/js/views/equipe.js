@@ -26,9 +26,6 @@ import {
   ehCargoGestao,
   encurtarNomeColaborador,
   formatarDataBR,
-  obterClasseCargo,
-  obterClasseGrupo,
-  obterClassePosto,
   obterRotuloCargo,
 } from "../ui.js";
 
@@ -1667,30 +1664,25 @@ export function renderEquipe(container, contexto) {
       const mapaExc = (dadosLocais.excecoes && dadosLocais.excecoes[colab.id]) || {};
       const totalExcFuturas = Object.keys(mapaExc).filter((d) => d >= dataHojeISO).length;
 
-      const pills = [];
-      if (grupo) {
-        pills.push(criarEl("span", { className: obterClasseGrupo(grupo.id), text: `Grupo ${grupo.nome}` }));
-      }
-      if (colab.postoPadrao) {
-        pills.push(
-          criarEl("span", {
-            className: obterClassePosto(colab.postoPadrao),
-            text: colab.postoPadrao,
-          }),
-        );
-      }
-      if (colab.habilitadoCftv) {
-        pills.push(criarEl("span", { className: "pill-cftv", text: "Hab. CFTV" }));
-      }
-      if (!colab.ativo) {
-        pills.push(criarEl("span", { className: "pill-inativo", text: "Inativo" }));
-      }
-
-      const metaPartes = [
-        colab.turnoPadrao ? ROTULOS_TURNO[colab.turnoPadrao] : "Turno não selecionado",
-      ];
+      const metaPartes = [];
+      if (grupo) metaPartes.push(`Grupo ${grupo.nome}`);
+      metaPartes.push(colab.turnoPadrao ? ROTULOS_TURNO[colab.turnoPadrao] : "Turno não selecionado");
+      if (colab.postoPadrao) metaPartes.push(colab.postoPadrao);
       if (totalExcFuturas > 0) {
         metaPartes.push(`${totalExcFuturas} ausência(s)`);
+      }
+
+      const tagsNome = [
+        criarEl("strong", {
+          className: "alocacao-nome",
+          text: encurtarNomeColaborador(colab.nome),
+        }),
+      ];
+      if (colab.habilitadoCftv) {
+        tagsNome.push(criarEl("span", { className: "tag-cftv-sutil", text: "Hab. CFTV" }));
+      }
+      if (!colab.ativo) {
+        tagsNome.push(criarEl("span", { className: "pill-inativo", text: "Inativo" }));
       }
 
       const btnAusencias = criarEl("button", {
@@ -1740,11 +1732,7 @@ export function renderEquipe(container, contexto) {
         { className: colab.ativo ? "equipe-linha-limpa" : "equipe-linha-limpa inativo" },
         [
           criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-            criarEl("strong", {
-              className: "alocacao-nome",
-              text: encurtarNomeColaborador(colab.nome),
-            }),
-            criarEl("div", { className: "alocacao-identidade" }, pills),
+            criarEl("div", { className: "alocacao-identidade" }, tagsNome),
             criarEl("p", { className: "colab-meta", text: metaPartes.join(" · ") }),
           ]),
           criarEl("div", { className: "equipe-linha-acoes" }, [btnAusencias, btnEditar]),
@@ -1759,8 +1747,8 @@ export function renderEquipe(container, contexto) {
       secoesCargos.push(
         criarEl("section", { className: "painel equipe-secao-cargo" }, [
           criarEl("div", { className: "equipe-secao-cargo-topo" }, [
-            criarEl("span", {
-              className: defCargo.id ? obterClasseCargo(defCargo.id) : "pill-cargo",
+            criarEl("h3", {
+              className: "equipe-secao-cargo-titulo",
               text: defCargo.titulo,
             }),
             criarEl("span", {

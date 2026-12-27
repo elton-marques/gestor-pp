@@ -5,8 +5,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  POSTOS_ESSENCIAIS_PP,
   calcularDisponibilidadeDia,
   calcularResumoSemana,
+  ehPostoEssencial,
   filtrarDisponibilidadeDia,
   gerarTextoWhatsApp,
   obterOrdemPosto,
@@ -352,8 +354,8 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
     "P4",
     "P8",
     "Móvel Geral",
-    "Móvel 2 Construção",
     "Móvel 1 Não Construção",
+    "Móvel 2 Construção",
     "Móvel 3 Cinefoto",
     "Self Checkout",
     "Gestão",
@@ -361,10 +363,20 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
   ]);
   assert.ok(obterOrdemPosto("CFTV") < obterOrdemPosto("P1"));
   assert.ok(obterOrdemPosto("P1") < obterOrdemPosto("P8"));
-  assert.ok(obterOrdemPosto("Móvel Geral") < obterOrdemPosto("Móvel 2 Construção"));
-  assert.ok(obterOrdemPosto("Móvel 2 Construção") < obterOrdemPosto("Móvel 1 Não Construção"));
-  assert.ok(obterOrdemPosto("Móvel 1 Não Construção") < obterOrdemPosto("Móvel 3 Cinefoto"));
+  assert.ok(obterOrdemPosto("Móvel Geral") < obterOrdemPosto("Móvel 1 Não Construção"));
+  assert.ok(obterOrdemPosto("Móvel 1 Não Construção") < obterOrdemPosto("Móvel 2 Construção"));
+  assert.ok(obterOrdemPosto("Móvel 2 Construção") < obterOrdemPosto("Móvel 3 Cinefoto"));
   assert.ok(obterOrdemPosto("Móvel 3 Cinefoto") < obterOrdemPosto("Self Checkout"));
+
+  // Postos essenciais (6 obrigatórios)
+  assert.deepEqual([...POSTOS_ESSENCIAIS_PP], ["CFTV", "P1", "P4", "P5", "P7", "Self Checkout"]);
+  for (const p of POSTOS_ESSENCIAIS_PP) {
+    assert.equal(ehPostoEssencial(p), true, `${p} deve ser essencial`);
+  }
+  assert.equal(ehPostoEssencial("P6"), false);
+  assert.equal(ehPostoEssencial("P8"), false);
+  assert.equal(ehPostoEssencial("Móvel Geral"), false);
+  assert.equal(ehPostoEssencial("Gestão"), false);
 });
 
 test("filtrarColaboradoresEquipe filtra por perfil (Auxiliares/Gestão) e horário padrão", async () => {
