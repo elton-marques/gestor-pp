@@ -3644,3 +3644,92 @@ textarea {
   text-transform: uppercase;
   color: var(--texto-secundario);
 }
+
+/* Horários especiais de domingos e feriados (intervalo 1h10) */
+.tag-horario-dia {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  color: var(--texto-secundario);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.opcoes-horario-domfer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.btn-opcao-horario {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--raio-md);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-2);
+  color: var(--texto);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.btn-opcao-horario strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-opcao-horario span {
+  font-size: 0.72rem;
+  color: var(--texto-secundario);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-opcao-horario:hover:not(:disabled) {
+  border-color: var(--acento);
+}
+
+.btn-opcao-horario.ativo {
+  border-color: var(--acento);
+  background: var(--acento-fundo);
+}
+
+.btn-opcao-horario.ativo strong,
+.btn-opcao-horario.ativo span {
+  color: var(--acento-texto);
+}
+
+.horario-domfer-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.btn-horario-mini {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface);
+  color: var(--texto-secundario);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.btn-horario-mini.ativo {
+  border-color: var(--acento);
+  background: var(--acento-fundo);
+  color: var(--acento-texto);
+}

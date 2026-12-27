@@ -5,12 +5,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  HORARIOS_ESPECIAIS_DOMFER,
+  POSTOS_ESSENCIAIS_DOMFER_PP,
   POSTOS_ESSENCIAIS_PP,
   calcularDisponibilidadeDia,
   calcularResumoSemana,
   ehPostoEssencial,
   filtrarDisponibilidadeDia,
   gerarTextoWhatsApp,
+  obterOpcoesHorarioDomFer,
   obterOrdemPosto,
   obterTextoHorarioTurno,
   obterTextoIntervaloTurno,
@@ -226,19 +229,32 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
 
   const texto = gerarTextoWhatsApp(diaDomingo);
   assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
-  assert.match(texto, /\*Abertura \(07:45 às 17:40 \| Int\. 11:30 às 13:00\)\*/);
+  assert.match(texto, /Funcionamento da loja: 09:00 às 19:00 \(intervalo 1h10\)/);
+  assert.match(texto, /\*Abertura \(08:45 às 18:00 \| Int\. 12:00 às 13:10\)\*/);
   assert.match(texto, /Pessoa Um \(Portaria\)/);
   assert.match(texto, /\*Ausentes \/ Folgas \(3\):\*/);
   assert.match(texto, /Pessoa Dois: DSR/);
   assert.match(texto, /Pessoa Quatro: Atestado/);
   assert.match(texto, /Pessoa Três: Férias/);
 
-  assert.equal(obterTextoHorarioTurno("abertura"), "07:45 às 17:40");
-  assert.equal(obterTextoHorarioTurno("intermedio"), "09:00 às 19:00");
-  assert.equal(obterTextoHorarioTurno("fechamento"), "11:00 às 20:54");
-  assert.equal(obterTextoIntervaloTurno("abertura"), "11:30 às 13:00");
-  assert.equal(obterTextoIntervaloTurno("intermedio"), "13:00 às 14:30");
-  assert.equal(obterTextoIntervaloTurno("fechamento"), "15:00 às 16:30");
+  // Dias de semana e sábados (intervalo 1h30)
+  assert.equal(obterTextoHorarioTurno("abertura", false), "07:45 às 17:40");
+  assert.equal(obterTextoHorarioTurno("intermedio", false), "09:00 às 19:00");
+  assert.equal(obterTextoHorarioTurno("fechamento", false), "11:00 às 20:54");
+  assert.equal(obterTextoIntervaloTurno("abertura", false), "11:30 às 13:00");
+  assert.equal(obterTextoIntervaloTurno("intermedio", false), "13:00 às 14:30");
+  assert.equal(obterTextoIntervaloTurno("fechamento", false), "15:00 às 16:30");
+
+  // Domingos e feriados (intervalo 1h10)
+  assert.equal(obterTextoHorarioTurno("abertura", true), "08:45 às 18:00");
+  assert.equal(obterTextoIntervaloTurno("abertura", true), "12:00 às 13:10");
+  assert.equal(obterTextoHorarioTurno("intermedio", true), "10:00 às 19:30");
+  assert.equal(obterTextoIntervaloTurno("intermedio", true), "13:10 às 14:20");
+  assert.match(obterTextoHorarioTurno("fechamento", true), /10:00 \/ 10:30 \/ 11:00/);
+  assert.equal(obterOpcoesHorarioDomFer("fechamento").length, 3);
+  assert.equal(HORARIOS_ESPECIAIS_DOMFER.dom_1000.rotuloCurto, "10:00 às 19:30");
+  assert.equal(HORARIOS_ESPECIAIS_DOMFER.dom_1030.rotuloCurto, "10:30 às 20:30");
+  assert.equal(HORARIOS_ESPECIAIS_DOMFER.dom_1100.rotuloCurto, "11:00 às 20:30");
 });
 
 test("colaboradores sem turno padrão definido são contabilizados em semTurno", async () => {
@@ -376,8 +392,22 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
   assert.ok(obterOrdemPosto("Móvel 2 Construção") < obterOrdemPosto("Móvel 3 Cinefoto"));
   assert.ok(obterOrdemPosto("Móvel 3 Cinefoto") < obterOrdemPosto("Self Checkout"));
 
-  // Postos essenciais (obrigatórios em Abertura e Fechamento; NENHUM posto obrigatório no Intermédio)
+  // Postos essenciais:
+  // - Seg a Sáb (ehDiaEspecial = false): Gestão, CFTV, P1, P4, P5, P6, P7, P8 e Self Checkout
+  // - Domingos e Feriados (ehDiaEspecial = true): Gestão, CFTV, P1, P4, P5, P7 e Self Checkout (P6 e P8 opcionais)
+  // - Intermédio: NENHUM posto obrigatório
   assert.deepEqual([...POSTOS_ESSENCIAIS_PP], [
+    "Gestão",
+    "CFTV",
+    "P1",
+    "P4",
+    "P5",
+    "P6",
+    "P7",
+    "P8",
+    "Self Checkout",
+  ]);
+  assert.deepEqual([...POSTOS_ESSENCIAIS_DOMFER_PP], [
     "Gestão",
     "CFTV",
     "P1",
@@ -386,17 +416,18 @@ test("ordena disponíveis na Escala do Dia por posto: CFTV, P1..P8, Móveis, Sel
     "P7",
     "Self Checkout",
   ]);
-  assert.equal(ehPostoEssencial("Gestão", "abertura"), true);
-  assert.equal(ehPostoEssencial("Gestão", "fechamento"), true);
-  assert.equal(ehPostoEssencial("Gestão", "intermedio"), false);
-  for (const p of ["Gestão", "CFTV", "P1", "P4", "P5", "P7", "Self Checkout"]) {
-    assert.equal(ehPostoEssencial(p, "abertura"), true, `${p} deve ser essencial na Abertura`);
-    assert.equal(ehPostoEssencial(p, "fechamento"), true, `${p} deve ser essencial no Fechamento`);
-    assert.equal(ehPostoEssencial(p, "intermedio"), false, `${p} não deve ser obrigatório no Intermédio`);
+  assert.equal(ehPostoEssencial("Gestão", "abertura", false), true);
+  assert.equal(ehPostoEssencial("Gestão", "fechamento", false), true);
+  assert.equal(ehPostoEssencial("Gestão", "intermedio", false), false);
+  for (const p of ["Gestão", "CFTV", "P1", "P4", "P5", "P6", "P7", "P8", "Self Checkout"]) {
+    assert.equal(ehPostoEssencial(p, "abertura", false), true, `${p} deve ser essencial seg-sáb na Abertura`);
+    assert.equal(ehPostoEssencial(p, "fechamento", false), true, `${p} deve ser essencial seg-sáb no Fechamento`);
+    assert.equal(ehPostoEssencial(p, "intermedio", false), false, `${p} não deve ser obrigatório no Intermédio`);
   }
-  assert.equal(ehPostoEssencial("P6"), false);
-  assert.equal(ehPostoEssencial("P8"), false);
-  assert.equal(ehPostoEssencial("Móvel Geral"), false);
+  assert.equal(ehPostoEssencial("P6", "abertura", true), false, "P6 é opcional aos domingos e feriados");
+  assert.equal(ehPostoEssencial("P8", "fechamento", true), false, "P8 é opcional aos domingos e feriados");
+  assert.equal(ehPostoEssencial("P1", "abertura", true), true, "P1 continua essencial aos domingos e feriados");
+  assert.equal(ehPostoEssencial("Móvel Geral", "abertura", false), false);
 
   // Normalização de acentos em Gestão e CFTV na tela Dia
   assert.equal(ehPostoGestao("Gestão"), true);
@@ -566,4 +597,21 @@ test("v2.1: dia começa sem alocação automática (usa sugestões) e agrupa aus
   assert.equal(diaAlocado.disponiveis[0].alocadoNoDia, true);
   assert.equal(diaAlocado.disponiveis[0].turnoAlocadoDia, "abertura");
   assert.equal(diaAlocado.disponiveis[0].postoAlocadoDia, "P1");
+
+  // Horário individual de domingo (ex.: Fechamento 10:00 às 19:30 int. 13:10 às 14:20) entra no WhatsApp
+  const diaDom = calcularDisponibilidadeDia("2026-12-27", {
+    colaboradores: [colaboradores[0]],
+    escalaDiaria: {
+      "2026-12-27": {
+        alocacoes: { c1: { turno: "fechamento", posto: "P1", obs: "", horario: "dom_1000" } },
+        observacaoGeral: "",
+      },
+    },
+    gruposConfig,
+    feriados,
+  });
+  assert.equal(diaDom.ehDiaEspecial, true);
+  assert.equal(diaDom.disponiveis[0].horarioDia, "dom_1000");
+  const wppDom = gerarTextoWhatsApp(diaDom);
+  assert.match(wppDom, /Pessoa A \(P1\) \[10:00 às 19:30 \| Int\. 13:10 às 14:20\]/);
 });

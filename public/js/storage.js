@@ -9,7 +9,7 @@ import {
   paraTimestampUTC,
   resolverDia,
 } from "./motor.js";
-import { TURNOS_VALIDOS } from "./disponibilidade.js";
+import { HORARIOS_ESPECIAIS_IDS, TURNOS_VALIDOS } from "./disponibilidade.js";
 import { CARGOS_VALIDOS } from "./ui.js";
 
 export const CHAVE_STORAGE = "escala-gestor-pp:dados";
@@ -290,6 +290,11 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
               throw new Error(`Observação inválida na alocação de ${dataISO}.`);
             }
           }
+          if (aloc.horario !== undefined && aloc.horario !== null && aloc.horario !== "") {
+            if (typeof aloc.horario !== "string" || !HORARIOS_ESPECIAIS_IDS.includes(aloc.horario)) {
+              throw new Error(`Horário inválido na alocação de ${dataISO}: "${String(aloc.horario)}".`);
+            }
+          }
         }
       }
       if (registroDia.observacaoGeral !== undefined && registroDia.observacaoGeral !== null) {
@@ -381,11 +386,15 @@ function normalizarDados(dados) {
     const alocacoesLimpas = {};
     if (dia.alocacoes) {
       for (const [cId, aloc] of Object.entries(dia.alocacoes)) {
-        alocacoesLimpas[cId] = {
+        const regLimpo = {
           turno: aloc.turno,
           posto: typeof aloc.posto === "string" ? aloc.posto.trim() : "",
           obs: typeof aloc.obs === "string" ? aloc.obs.trim() : "",
         };
+        if (typeof aloc.horario === "string" && HORARIOS_ESPECIAIS_IDS.includes(aloc.horario)) {
+          regLimpo.horario = aloc.horario;
+        }
+        alocacoesLimpas[cId] = regLimpo;
       }
     }
     const obsGeral = typeof dia.observacaoGeral === "string" ? dia.observacaoGeral.trim() : "";
@@ -1158,7 +1167,7 @@ export function removerPeriodoExcecoes(
 export function salvarAlocacaoDia(
   storage,
   dadosAtuais,
-  { dataISO, colaboradorId, turno = "", posto = "", obs = "", bloqueado = false },
+  { dataISO, colaboradorId, turno = "", posto = "", obs = "", horario = "", bloqueado = false },
 ) {
   paraTimestampUTC(dataISO);
   const turnoLimpo = String(turno || "").trim();
@@ -1173,6 +1182,10 @@ export function salvarAlocacaoDia(
   if (obsLimpa.length > MAX_OBS_LENGTH) {
     throw new Error(`Observação deve ter no máximo ${MAX_OBS_LENGTH} caracteres.`);
   }
+  const horarioLimpo = String(horario || "").trim();
+  if (horarioLimpo !== "" && !HORARIOS_ESPECIAIS_IDS.includes(horarioLimpo)) {
+    throw new Error("Horário de domingo/feriado inválido para alocação.");
+  }
 
   const colab = dadosAtuais.colaboradores.find((c) => c.id === colaboradorId);
   if (!colab) {
@@ -1184,16 +1197,21 @@ export function salvarAlocacaoDia(
     proximo.escalaDiaria[dataISO] = { alocacoes: {}, observacaoGeral: "" };
   }
 
-  const vazio = turnoLimpo === "" && postoLimpo === "" && obsLimpa.length === 0;
+  const vazio =
+    turnoLimpo === "" && postoLimpo === "" && obsLimpa.length === 0 && horarioLimpo === "";
 
   if (vazio) {
     delete proximo.escalaDiaria[dataISO].alocacoes[colaboradorId];
   } else {
-    proximo.escalaDiaria[dataISO].alocacoes[colaboradorId] = {
+    const regNovo = {
       turno: turnoLimpo,
       posto: postoLimpo,
       obs: obsLimpa,
     };
+    if (horarioLimpo) {
+      regNovo.horario = horarioLimpo;
+    }
+    proximo.escalaDiaria[dataISO].alocacoes[colaboradorId] = regNovo;
   }
 
   return salvarDadosLocais(storage, proximo, { bloqueado });

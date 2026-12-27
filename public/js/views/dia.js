@@ -14,6 +14,8 @@ import {
   ehPostoEssencial,
   filtrarDisponibilidadeDia,
   gerarTextoWhatsApp,
+  obterHorarioEspecial,
+  obterOpcoesHorarioDomFer,
   obterOrdemPosto,
   obterTextoHorarioTurno,
   obterTextoIntervaloTurno,
@@ -76,10 +78,20 @@ export function agruparAusentesDoDia(indisponiveis) {
   return grupos.filter((g) => g.itens.length > 0);
 }
 
-function formatarFaixaTurnoCompleta(turnoId) {
-  const horario = obterTextoHorarioTurno(turnoId);
-  const intervalo = obterTextoIntervaloTurno(turnoId);
+function formatarFaixaTurnoCompleta(turnoId, ehDiaEspecial = false) {
+  if (ehDiaEspecial && turnoId === "fechamento") {
+    return "10:00 / 10:30 / 11:00 · Int. 1h10";
+  }
+  const horario = obterTextoHorarioTurno(turnoId, ehDiaEspecial);
+  const intervalo = obterTextoIntervaloTurno(turnoId, ehDiaEspecial);
   return intervalo ? `${horario} · Int. ${intervalo}` : horario;
+}
+
+function obterHorarioPadraoDomFer(turnoId) {
+  if (turnoId === "abertura") return "dom_0845";
+  if (turnoId === "intermedio") return "dom_1000";
+  if (turnoId === "fechamento") return "dom_1030";
+  return "";
 }
 
 /**
@@ -244,13 +256,20 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
 
   const turnoId = mp.turnoId;
   const postoAlvo = mp.posto;
+  const ehDiaEspecial = Boolean(resultado.ehDiaEspecial);
   const chavePostoAlvo = normalizarPostoChave(postoAlvo);
   const cftv = ehPostoCftv(postoAlvo);
   const postoGestao = ehPostoGestao(postoAlvo);
-  const essencial = ehPostoEssencial(postoAlvo, turnoId);
+  const essencial = ehPostoEssencial(postoAlvo, turnoId, ehDiaEspecial);
   const mostrarExcecao = Boolean(mp.mostrarExcecao);
   const marcarTreinamento = mp.marcarTreinamento !== false;
   const obsDigitada = typeof mp.obs === "string" ? mp.obs : "";
+  const opcoesHorarioDomFer = ehDiaEspecial ? obterOpcoesHorarioDomFer(turnoId) : [];
+  const horarioSelecionado = ehDiaEspecial
+    ? opcoesHorarioDomFer.some((op) => op.id === mp.horario)
+      ? mp.horario
+      : obterHorarioPadraoDomFer(turnoId)
+    : "";
 
   const btnFechar = criarEl("button", {
     className: "modal-btn-fechar",
@@ -268,7 +287,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       }),
       criarEl("span", {
         className: "campo-ajuda",
-        text: `${ROTULOS_TURNO[turnoId]} · ${formatarFaixaTurnoCompleta(turnoId)}${essencial ? " · Posto essencial" : ""}`,
+        text: `${ROTULOS_TURNO[turnoId]} · ${formatarFaixaTurnoCompleta(turnoId, ehDiaEspecial)}${essencial ? " · Posto essencial" : ""}`,
       }),
     ]),
     btnFechar,
@@ -308,6 +327,39 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                 manterModal: true,
               });
             });
+            const hAtualObj = ehDiaEspecial ? obterHorarioEspecial(item.horarioDia) : null;
+            const seletorHorarioOcupante =
+              ehDiaEspecial && opcoesHorarioDomFer.length > 1
+                ? criarEl(
+                    "div",
+                    { className: "horario-domfer-pills", attrs: { role: "group", "aria-label": "Horário do colaborador" } },
+                    opcoesHorarioDomFer.map((op) => {
+                      const ativo = item.horarioDia === op.id;
+                      const bHor = criarEl("button", {
+                        className: ativo ? "btn-horario-mini ativo" : "btn-horario-mini",
+                        text: op.rotuloBotao,
+                        attrs: {
+                          type: "button",
+                          title: op.rotuloCompleto,
+                          "aria-pressed": ativo ? "true" : "false",
+                          disabled: dadosBloqueados ? "" : undefined,
+                        },
+                      });
+                      bHor.addEventListener("click", () => {
+                        onSalvarAlocacao({
+                          dataISO,
+                          colaboradorId: colab.id,
+                          turno: turnoId,
+                          posto: postoAlvo,
+                          obs: item.obsDia || "",
+                          horario: op.id,
+                        });
+                      });
+                      return bHor;
+                    }),
+                  )
+                : null;
+
             return criarEl("li", { className: "excecao-item" }, [
               criarEl("div", { className: "alocacao-resumo-pessoa" }, [
                 criarEl("strong", {
@@ -315,6 +367,10 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                   text: encurtarNomeColaborador(colab.nome),
                 }),
                 criarMetaPessoaLimpa(colab, item),
+                hAtualObj
+                  ? criarEl("span", { className: "tag-horario-dia", text: hAtualObj.rotuloCompleto })
+                  : null,
+                seletorHorarioOcupante,
                 item.obsDia
                   ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
                   : null,
@@ -351,9 +407,50 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       turno: turnoId,
       posto: postoAlvo,
       obs: textoObs,
+      horario: ehDiaEspecial ? horarioSelecionado : "",
     });
     fecharModal();
   };
+
+  // Seletor de horário específico para Domingos e Feriados (intervalo de 1h10)
+  if (ehDiaEspecial && opcoesHorarioDomFer.length > 0) {
+    corpoFilhos.push(
+      criarEl("div", { className: "modal-secao-divisoria" }, [
+        criarEl("h3", {
+          className: "titulo-subsecao",
+          text: "Horário (domingo/feriado · intervalo 1h10)",
+        }),
+        criarEl(
+          "div",
+          { className: "opcoes-horario-domfer", attrs: { role: "group", "aria-label": "Escolher horário de domingo ou feriado" } },
+          opcoesHorarioDomFer.map((op) => {
+            const ativo = horarioSelecionado === op.id;
+            const btn = criarEl("button", {
+              className: ativo ? "btn-opcao-horario ativo" : "btn-opcao-horario",
+              attrs: {
+                type: "button",
+                "aria-pressed": ativo ? "true" : "false",
+                disabled: dadosBloqueados ? "" : undefined,
+              },
+            }, [
+              criarEl("strong", { text: op.rotuloCurto }),
+              criarEl("span", { text: `Int. ${op.intervalo[0]} às ${op.intervalo[1]}` }),
+            ]);
+            btn.addEventListener("click", () => {
+              onAtualizarEstadoDia({
+                modalPosto: {
+                  ...mp,
+                  horario: op.id,
+                  obs: inputObs.value,
+                },
+              });
+            });
+            return btn;
+          }),
+        ),
+      ]),
+    );
+  }
 
   // Todos os disponíveis sem posto hoje (de QUALQUER turno padrão)
   const todosSemPosto = resultado.disponiveis.filter(
@@ -934,6 +1031,14 @@ export function renderDia(container, contexto) {
       criarEl("span", { className: "tag-contexto tag-feriado", text: rotuloFer }),
     );
   }
+  if (resultado.ehDiaEspecial && !resultado.ehLojaFechadaConfirmada) {
+    tagsContextoDia.push(
+      criarEl("span", {
+        className: "tag-contexto",
+        text: "Loja 09:00 às 19:00 · Intervalo 1h10",
+      }),
+    );
+  }
 
   const filhosBarraComando = [
     criarEl("div", { className: "comando-topo" }, [
@@ -1071,7 +1176,9 @@ export function renderDia(container, contexto) {
       criarEl("h2", { className: "titulo-secao", text: tituloDisponiveis }),
       criarEl("span", {
         className: "texto-micro",
-        text: "Essenciais (Ab/Fec): Gestão, CFTV, P1, P4, P5, P7 e Self Checkout",
+        text: resultado.ehDiaEspecial
+          ? "Essenciais (dom/fer): Gestão, CFTV, P1, P4, P5, P7 e Self Checkout (P6 e P8 opcionais)"
+          : "Essenciais (seg a sáb): Gestão, CFTV, P1, P4, P5, P6, P7, P8 e Self Checkout",
       }),
     ]),
   ];
@@ -1100,7 +1207,7 @@ export function renderDia(container, contexto) {
         (item) => item.alocadoNoDia && item.turnoAlocadoDia === turnoId,
       );
 
-      const faixaTxt = formatarFaixaTurnoCompleta(turnoId);
+      const faixaTxt = formatarFaixaTurnoCompleta(turnoId, resultado.ehDiaEspecial);
       const operTurno = alocadosVisiveisTurno.filter((i) => !i.ehGestao).length;
       const gestTurno = alocadosVisiveisTurno.length - operTurno;
       const contagemTurnoTxt =
@@ -1137,7 +1244,7 @@ export function renderDia(container, contexto) {
           continue;
         }
 
-        const essencial = ehPostoEssencial(posto, turnoId);
+        const essencial = ehPostoEssencial(posto, turnoId, resultado.ehDiaEspecial);
         const essencialSemCobertura =
           essencial && ocupantesReais.length === 0 && !resultado.ehLojaFechadaConfirmada;
 
@@ -1158,6 +1265,7 @@ export function renderDia(container, contexto) {
             turno: turnoId,
             posto,
             obs: "",
+            horario: resultado.ehDiaEspecial ? obterHorarioPadraoDomFer(turnoId) : "",
           });
         }
 
@@ -1183,6 +1291,7 @@ export function renderDia(container, contexto) {
               posto,
               mostrarExcecao: false,
               marcarTreinamento: true,
+              horario: resultado.ehDiaEspecial ? obterHorarioPadraoDomFer(turnoId) : "",
               obs: "",
             },
           });
@@ -1212,6 +1321,8 @@ export function renderDia(container, contexto) {
                 });
               });
 
+              const hDiaObj = resultado.ehDiaEspecial ? obterHorarioEspecial(item.horarioDia) : null;
+
               return criarEl("div", { className: "posto-ocupante-linha" }, [
                 criarEl("div", { className: "posto-ocupante-info" }, [
                   criarEl("div", { className: "posto-ocupante-cabecalho" }, [
@@ -1220,6 +1331,12 @@ export function renderDia(container, contexto) {
                       text: encurtarNomeColaborador(colab.nome),
                     }),
                     criarMetaPessoaLimpa(colab, item),
+                    hDiaObj
+                      ? criarEl("span", {
+                          className: "tag-horario-dia",
+                          text: hDiaObj.rotuloCompleto,
+                        })
+                      : null,
                   ]),
                   item.obsDia
                     ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
@@ -1256,6 +1373,7 @@ export function renderDia(container, contexto) {
                 turno: turnoId,
                 posto,
                 obs: "",
+                horario: resultado.ehDiaEspecial ? obterHorarioPadraoDomFer(turnoId) : "",
               });
             });
 

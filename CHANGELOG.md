@@ -4,6 +4,13 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [2.2.0] - 2026-12-27
+- Postos `P6` e `P8` passaram a ser obrigatórios (essenciais) na Abertura e no Fechamento em dias de semana e sábados, permanecendo opcionais aos domingos e feriados.
+- Implementados os horários específicos de domingos e feriados (funcionamento da loja `09:00 às 19:00`, intervalo de `1h10`):
+  - Abertura: `08:45 às 18:00` (int. `12:00 às 13:10`) e opção `10:00 às 19:30` (int. `13:10 às 14:20`).
+  - Fechamento: escolha individual por colaborador entre `10:00 às 19:30` (int. `13:10 às 14:20`), `10:30 às 20:30` (int. `14:20 às 15:30`) e `11:00 às 20:30` (int. `14:20 às 15:30`).
+- Horários individuais de domingos e feriados exibidos na linha de cada posto (com troca rápida dentro do modal) e incluídos automaticamente no texto para WhatsApp.
+
 ## [2.1.0] - 2026-12-27
 - Atualizados os horários oficiais e intervalos de 1h30 dos turnos: Abertura (`07:45 às 17:40`, intervalo `11:30 às 13:00`), Intermédio (`09:00 às 19:00`, intervalo `13:00 às 14:30`) e Fechamento (`11:00 às 20:54`, intervalo `15:00 às 16:30`).
 - Turno Intermédio agora é totalmente opcional (nenhum posto obrigatório) e fica recolhido por padrão na Escala do Dia.

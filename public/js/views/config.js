@@ -18,6 +18,15 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.2.0",
+    data: "27/12/2026",
+    itens: [
+      "Postos P6 e P8 agora são obrigatórios na Abertura e no Fechamento de segunda a sábado (ficando opcionais apenas aos domingos e feriados).",
+      "Horários diferenciados para domingos e feriados (loja 09:00 às 19:00, intervalo 1h10): Abertura 08:45 às 18:00 (int. 12:00 às 13:10) e opção 10:00 às 19:30 (int. 13:10 às 14:20); Fechamento com escolha individual entre 10:00 às 19:30 (int. 13:10 às 14:20), 10:30 às 20:30 (int. 14:20 às 15:30) e 11:00 às 20:30 (int. 14:20 às 15:30).",
+      "Os horários individuais escolhidos em domingos e feriados aparecem na linha do colaborador na Escala do Dia e entram automaticamente no texto copiado para WhatsApp.",
+    ],
+  },
+  {
     versao: "2.1.0",
     data: "27/12/2026",
     itens: [

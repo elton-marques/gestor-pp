@@ -22,6 +22,75 @@ import {
 export const TURNOS_VALIDOS = Object.freeze(["abertura", "intermedio", "fechamento"]);
 export const CATEGORIAS_VALIDAS = Object.freeze(["Masculino", "Feminino"]);
 
+export const HORARIOS_ESPECIAIS_DOMFER = Object.freeze({
+  dom_0845: Object.freeze({
+    id: "dom_0845",
+    rotuloCurto: "08:45 às 18:00",
+    rotuloBotao: "08:45",
+    rotuloCompleto: "08:45 às 18:00 · Int. 12:00 às 13:10",
+    entrada: "08:45",
+    saida: "18:00",
+    intervalo: Object.freeze(["12:00", "13:10"]),
+    turnos: Object.freeze(["abertura"]),
+  }),
+  dom_1000: Object.freeze({
+    id: "dom_1000",
+    rotuloCurto: "10:00 às 19:30",
+    rotuloBotao: "10:00",
+    rotuloCompleto: "10:00 às 19:30 · Int. 13:10 às 14:20",
+    entrada: "10:00",
+    saida: "19:30",
+    intervalo: Object.freeze(["13:10", "14:20"]),
+    turnos: Object.freeze(["abertura", "intermedio", "fechamento"]),
+  }),
+  dom_1030: Object.freeze({
+    id: "dom_1030",
+    rotuloCurto: "10:30 às 20:30",
+    rotuloBotao: "10:30",
+    rotuloCompleto: "10:30 às 20:30 · Int. 14:20 às 15:30",
+    entrada: "10:30",
+    saida: "20:30",
+    intervalo: Object.freeze(["14:20", "15:30"]),
+    turnos: Object.freeze(["fechamento"]),
+  }),
+  dom_1100: Object.freeze({
+    id: "dom_1100",
+    rotuloCurto: "11:00 às 20:30",
+    rotuloBotao: "11:00",
+    rotuloCompleto: "11:00 às 20:30 · Int. 14:20 às 15:30",
+    entrada: "11:00",
+    saida: "20:30",
+    intervalo: Object.freeze(["14:20", "15:30"]),
+    turnos: Object.freeze(["fechamento"]),
+  }),
+});
+
+export const HORARIOS_ESPECIAIS_IDS = Object.freeze(Object.keys(HORARIOS_ESPECIAIS_DOMFER));
+
+export function obterHorarioEspecial(horarioId) {
+  if (!horarioId || typeof horarioId !== "string") return null;
+  return Object.prototype.hasOwnProperty.call(HORARIOS_ESPECIAIS_DOMFER, horarioId)
+    ? HORARIOS_ESPECIAIS_DOMFER[horarioId]
+    : null;
+}
+
+export function obterOpcoesHorarioDomFer(turnoId) {
+  if (turnoId === "abertura") {
+    return [HORARIOS_ESPECIAIS_DOMFER.dom_0845, HORARIOS_ESPECIAIS_DOMFER.dom_1000];
+  }
+  if (turnoId === "intermedio") {
+    return [HORARIOS_ESPECIAIS_DOMFER.dom_1000];
+  }
+  if (turnoId === "fechamento") {
+    return [
+      HORARIOS_ESPECIAIS_DOMFER.dom_1000,
+      HORARIOS_ESPECIAIS_DOMFER.dom_1030,
+      HORARIOS_ESPECIAIS_DOMFER.dom_1100,
+    ];
+  }
+  return [];
+}
+
 export const TURNOS_REFERENCIA = Object.freeze({
   abertura: Object.freeze({
     id: "abertura",
@@ -30,6 +99,11 @@ export const TURNOS_REFERENCIA = Object.freeze({
       entrada: "07:45",
       saida: "17:40",
       intervalo: Object.freeze(["11:30", "13:00"]),
+    }),
+    domingoFeriado: Object.freeze({
+      entrada: "08:45",
+      saida: "18:00",
+      intervalo: Object.freeze(["12:00", "13:10"]),
     }),
   }),
   intermedio: Object.freeze({
@@ -40,6 +114,11 @@ export const TURNOS_REFERENCIA = Object.freeze({
       saida: "19:00",
       intervalo: Object.freeze(["13:00", "14:30"]),
     }),
+    domingoFeriado: Object.freeze({
+      entrada: "10:00",
+      saida: "19:30",
+      intervalo: Object.freeze(["13:10", "14:20"]),
+    }),
   }),
   fechamento: Object.freeze({
     id: "fechamento",
@@ -49,24 +128,41 @@ export const TURNOS_REFERENCIA = Object.freeze({
       saida: "20:54",
       intervalo: Object.freeze(["15:00", "16:30"]),
     }),
+    domingoFeriado: Object.freeze({
+      texto: "10:00 / 10:30 / 11:00 (saída 19:30 ou 20:30)",
+      intervaloTexto: "13:10 às 14:20 ou 14:20 às 15:30",
+    }),
   }),
 });
 
 /**
  * Retorna texto amigável do horário de referência de um turno.
+ * Em domingos e feriados (ehDiaEspecial = true), a loja funciona das 09:00 às 19:00 com intervalo de 1h10.
  */
-export function obterTextoHorarioTurno(turnoId) {
+export function obterTextoHorarioTurno(turnoId, ehDiaEspecial = false) {
   const ref = TURNOS_REFERENCIA[turnoId];
   if (!ref) return "";
+  if (ehDiaEspecial && ref.domingoFeriado) {
+    if (ref.domingoFeriado.texto) return ref.domingoFeriado.texto;
+    return `${ref.domingoFeriado.entrada} às ${ref.domingoFeriado.saida}`;
+  }
   return `${ref.semana.entrada} às ${ref.semana.saida}`;
 }
 
 /**
- * Retorna texto amigável do intervalo (1h30) de um turno.
+ * Retorna texto amigável do intervalo de um turno (1h30 seg a sáb; 1h10 dom/fer).
  */
-export function obterTextoIntervaloTurno(turnoId) {
+export function obterTextoIntervaloTurno(turnoId, ehDiaEspecial = false) {
   const ref = TURNOS_REFERENCIA[turnoId];
-  if (!ref || !Array.isArray(ref.semana.intervalo) || ref.semana.intervalo.length < 2) {
+  if (!ref) return "";
+  if (ehDiaEspecial && ref.domingoFeriado) {
+    if (ref.domingoFeriado.intervaloTexto) return ref.domingoFeriado.intervaloTexto;
+    if (Array.isArray(ref.domingoFeriado.intervalo) && ref.domingoFeriado.intervalo.length >= 2) {
+      return `${ref.domingoFeriado.intervalo[0]} às ${ref.domingoFeriado.intervalo[1]}`;
+    }
+    return "";
+  }
+  if (!Array.isArray(ref.semana.intervalo) || ref.semana.intervalo.length < 2) {
     return "";
   }
   return `${ref.semana.intervalo[0]} às ${ref.semana.intervalo[1]}`;
@@ -186,6 +282,12 @@ export function classificarColaboradorNoDia(
         : postoBaseMes;
     const obsDia =
       alocacaoDia && typeof alocacaoDia.obs === "string" ? alocacaoDia.obs : "";
+    const horarioDia =
+      alocacaoDia &&
+      typeof alocacaoDia.horario === "string" &&
+      HORARIOS_ESPECIAIS_IDS.includes(alocacaoDia.horario)
+        ? alocacaoDia.horario
+        : "";
     const alocadoManual = Boolean(alocacaoDia);
 
     return {
@@ -206,6 +308,7 @@ export function classificarColaboradorNoDia(
       postoSugerido: postoBaseMes,
       turnoAlocadoDia,
       postoAlocadoDia,
+      horarioDia,
       alocadoNoDia,
       turnoEfetivo,
       postoEfetivo,
@@ -257,7 +360,19 @@ export function classificarColaboradorNoDia(
   };
 }
 
-export const POSTOS_ESSENCIAIS_PP = Object.freeze([
+export const POSTOS_ESSENCIAIS_SEMANA_PP = Object.freeze([
+  "Gestão",
+  "CFTV",
+  "P1",
+  "P4",
+  "P5",
+  "P6",
+  "P7",
+  "P8",
+  "Self Checkout",
+]);
+
+export const POSTOS_ESSENCIAIS_DOMFER_PP = Object.freeze([
   "Gestão",
   "CFTV",
   "P1",
@@ -266,6 +381,8 @@ export const POSTOS_ESSENCIAIS_PP = Object.freeze([
   "P7",
   "Self Checkout",
 ]);
+
+export const POSTOS_ESSENCIAIS_PP = POSTOS_ESSENCIAIS_SEMANA_PP;
 
 function normalizarNomePosto(posto) {
   return String(posto || "")
@@ -277,16 +394,20 @@ function normalizarNomePosto(posto) {
     .trim();
 }
 
-const CHAVES_POSTOS_ESSENCIAIS_OPERACAO = new Set(
+const CHAVES_POSTOS_ESSENCIAIS_SEMPRE = new Set(
   ["CFTV", "P1", "P4", "P5", "P7", "Self Checkout"].map(normalizarNomePosto),
+);
+const CHAVES_POSTOS_ESSENCIAIS_SEMANA_SABADO = new Set(
+  ["P6", "P8"].map(normalizarNomePosto),
 );
 
 /**
  * Retorna true se o posto for essencial (não pode ficar sem cobertura):
  * - No Intermédio, NENHUM posto é obrigatório.
- * - Na Abertura e no Fechamento: Gestão, CFTV, P1, P4, P5, P7 e Self Checkout.
+ * - Dias de semana e sábados (ehDiaEspecial = false): Gestão, CFTV, P1, P4, P5, P6, P7, P8 e Self Checkout.
+ * - Domingos e feriados (ehDiaEspecial = true): Gestão, CFTV, P1, P4, P5, P7 e Self Checkout (P6 e P8 opcionais).
  */
-export function ehPostoEssencial(posto, turnoId = null) {
+export function ehPostoEssencial(posto, turnoId = null, ehDiaEspecial = false) {
   if (turnoId === "intermedio") return false;
   const norm = normalizarNomePosto(posto);
   if (!norm) return false;
@@ -294,7 +415,9 @@ export function ehPostoEssencial(posto, turnoId = null) {
     return turnoId === null || turnoId === "abertura" || turnoId === "fechamento";
   }
   if (norm === "selfcheckout") return true;
-  return CHAVES_POSTOS_ESSENCIAIS_OPERACAO.has(norm);
+  if (CHAVES_POSTOS_ESSENCIAIS_SEMPRE.has(norm)) return true;
+  if (CHAVES_POSTOS_ESSENCIAIS_SEMANA_SABADO.has(norm)) return !ehDiaEspecial;
+  return false;
 }
 
 /**
@@ -404,7 +527,7 @@ export function calcularDisponibilidadeDia(
   const ehLojaFechadaPrevista = Boolean(
     feriado && feriado.status === "loja_fechada" && feriado.previsto === true,
   );
-  const ehDiaEspecial = ehDomingo || ehFeriadoTrabalhado;
+  const ehDiaEspecial = ehDomingo || Boolean(feriado);
 
   const disponiveis = [];
   const indisponiveis = [];
@@ -667,6 +790,10 @@ export function gerarTextoWhatsApp(resultadoDia) {
     linhas.push(`Feriado: ${resultadoDia.feriado.nome} (${statusTxt})`);
   }
 
+  if (resultadoDia.ehDiaEspecial && !resultadoDia.ehLojaFechadaConfirmada) {
+    linhas.push("Funcionamento da loja: 09:00 às 19:00 (intervalo 1h10)");
+  }
+
   linhas.push("");
 
   if (resultadoDia.disponiveis.length === 0) {
@@ -707,8 +834,8 @@ export function gerarTextoWhatsApp(resultadoDia) {
             : `${qtdGest} gestão`
           : `${qtdOper} oper.`;
 
-      const horarioTxt = obterTextoHorarioTurno(turnoId);
-      const intervaloTxt = obterTextoIntervaloTurno(turnoId);
+      const horarioTxt = obterTextoHorarioTurno(turnoId, resultadoDia.ehDiaEspecial);
+      const intervaloTxt = obterTextoIntervaloTurno(turnoId, resultadoDia.ehDiaEspecial);
       const nomeTurno = ROTULOS_TURNO[turnoId];
       const faixaTxt = intervaloTxt ? `${horarioTxt} | Int. ${intervaloTxt}` : horarioTxt;
       linhas.push(`*${nomeTurno} (${faixaTxt})* (${contagemTxt})`);
@@ -718,6 +845,12 @@ export function gerarTextoWhatsApp(resultadoDia) {
         const postoUsado = temAlocacaoExplicita ? item.postoAlocadoDia : item.postoEfetivo;
         const postoTxt = postoUsado && postoUsado.trim() ? ` (${postoUsado.trim()})` : "";
         const extras = [];
+        if (resultadoDia.ehDiaEspecial && item.horarioDia) {
+          const hEsp = obterHorarioEspecial(item.horarioDia);
+          if (hEsp) {
+            extras.push(`${hEsp.rotuloCurto} | Int. ${hEsp.intervalo[0]} às ${hEsp.intervalo[1]}`);
+          }
+        }
         if (item.tagDisponivel) extras.push(item.tagDisponivel);
         if (item.obsDia && item.obsDia.trim()) extras.push(item.obsDia.trim());
         const sufixoExtra = extras.length > 0 ? ` [${extras.join(" | ")}]` : "";
