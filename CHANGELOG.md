@@ -4,6 +4,13 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.2.0] - 2026-12-27
+- Nova identidade visual Console Operacional própria (azul-petróleo escuro + acento âmbar, tema claro de alto contraste, menu lateral no desktop e barra própria no celular).
+- Aba Dia com layout em duas colunas no computador (Disponíveis ao lado de Folga / Ausentes) e linhas compactas para conferência rápida com o Excel.
+- Importação em lote de colaboradores colando direto do Excel/Google Sheets ou carregando arquivo CSV/TXT, com prévia antes de confirmar.
+- Modo Edição rápida na aba Equipe (trocar grupo, cargo e turno direto na linha) e exclusão permanente de colaborador com confirmação.
+- Suporte a turno e posto mensais por colaborador (`AAAA-MM`) respeitando prioridade: ajuste do dia > definição do mês > padrão do colaborador.
+
 ## [1.1.0] - 2026-12-26
 - Adicionados campos de matrícula (opcional) e cargo de Prevenção de Perdas (Auxiliar Nível 1, Auxiliar Nível 2, Encarregado, Supervisor e Gerente), com busca por nome ou matrícula e filtro por cargo.
 - Tela Dia reorganizada para consulta rápida de Disponíveis e Folga / Ausentes, mantendo ajustes pontuais de turno/posto recolhidos sob o botão Ajustar.

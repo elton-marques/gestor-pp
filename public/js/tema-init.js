@@ -24,6 +24,6 @@
   document.documentElement.setAttribute("data-tema", efetivo);
   var metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute("content", efetivo === "claro" ? "#f6f7f9" : "#090a0c");
+    metaTheme.setAttribute("content", efetivo === "claro" ? "#f2f5f9" : "#080e1a");
   }
 })();

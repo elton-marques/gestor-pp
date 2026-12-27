@@ -1,6 +1,6 @@
 /**
- * Orquestrador principal do Escala Builder (Prevenção de Perdas).
- * 4 abas com deslize suave: Dia, Semana, Equipe e Configurações.
+ * Orquestrador principal do Escala Builder (Console Operacional de Prevenção de Perdas).
+ * Sidebar fixa no desktop + navegação inferior própria no celular.
  */
 
 import {
@@ -19,13 +19,17 @@ import {
   criarTrocaFolga,
   definirMinimoEquipeDia,
   editarTrocaFolga,
+  excluirColaborador,
   importarBackupAtomico,
+  importarListaColaboradores,
   limparAjustesDia,
   limparAlocacaoDia,
+  removerAlocacaoMensal,
   removerExcecao,
   removerPeriodoExcecoes,
   removerPosto,
   salvarAlocacaoDia,
+  salvarAlocacaoMensal,
   salvarExcecaoPeriodo,
   salvarObservacaoDia,
   solicitarPersistenciaArmazenamento,
@@ -35,13 +39,13 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.1.0";
+const VERSAO_APP = "1.2.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
 const CHAVE_ULTIMA_SESSAO = "escala-gestor-pp:ultima-sessao";
 const DURACAO_SESSAO_MS = 30 * 60 * 1000;
-const DURACAO_SPLASH_MS = 780;
+const DURACAO_SPLASH_MS = 720;
 const ORDEM_ABAS = ["dia", "semana", "equipe", "config"];
 
 const hojeInicial = obterDataLocalHoje();
@@ -70,8 +74,11 @@ const estado = {
     busca: "",
     filtroGrupo: "todos",
     mostrarInativos: false,
+    modoEdicaoRapida: false,
     formularioAberto: false,
+    importadorAberto: false,
     editandoId: null,
+    confirmandoExclusaoId: null,
     formNome: "",
     formMatricula: "",
     formCargo: "auxiliar_1",
@@ -79,6 +86,13 @@ const estado = {
     formTurnoPadrao: "abertura",
     formPostoPadrao: "",
     colaboradorExcecoesId: null,
+    colaboradorMensalId: null,
+    mesMensalSelecionado: hojeInicial.slice(0, 7),
+    importacao: {
+      texto: "",
+      modo: "mesclar",
+      previa: null,
+    },
     excecaoForm: {
       modo: "excecao",
       dataInicio: hojeInicial,
@@ -107,14 +121,15 @@ const estado = {
 
 const elConteudo = document.getElementById("conteudo-principal");
 const elBtnMarcaInicio = document.getElementById("btn-marca-inicio");
+const elBtnMarcaSidebar = document.getElementById("btn-marca-sidebar");
 const elSubtituloApp = document.getElementById("subtitulo-app");
+const elSidebarResumo = document.getElementById("sidebar-resumo-equipe");
 const elBannerAlerta = document.getElementById("banner-alerta");
 const elBannerPrimeiraAbertura = document.getElementById("banner-primeira-abertura");
 const elBtnFecharAviso = document.getElementById("btn-fechar-aviso");
 const elBannerAtualizacao = document.getElementById("banner-atualizacao");
 const elBtnAtualizarApp = document.getElementById("btn-atualizar-app");
 const elSplashAbertura = document.getElementById("splash-abertura");
-const elNavIndicador = document.getElementById("nav-indicador");
 const botoesNav = Array.from(document.querySelectorAll(".nav-item[data-aba]"));
 
 let timerMeiaNoite = null;
@@ -123,11 +138,6 @@ let recarregouPorAtualizacao = false;
 let registroSW = null;
 let atualizarAoEncontrarSW = false;
 let timerAtualizarMarca = null;
-let elTrilhoAbas = null;
-let paineisAbas = null;
-let navegandoProgramaticamente = false;
-let timerFimNavegacao = null;
-let timerTransicaoTema = null;
 
 function prefereMovimentoReduzido() {
   return (
@@ -168,7 +178,7 @@ function criarRodapeApp() {
 
   const titulo = document.createElement("p");
   titulo.className = "rodape-texto";
-  titulo.textContent = "Escala Builder · Prevenção de Perdas";
+  titulo.textContent = `Escala Builder v${VERSAO_APP} · Prevenção de Perdas`;
 
   const aviso = document.createElement("p");
   aviso.className = "rodape-aviso";
@@ -181,164 +191,36 @@ function criarRodapeApp() {
 
 function atualizarCabecalho() {
   const ativos = estado.dadosLocais.colaboradores.filter((c) => c.ativo !== false).length;
-  elSubtituloApp.textContent =
+  const textoEquipe =
     ativos > 0
-      ? `Prevenção de Perdas · ${ativos} ${ativos === 1 ? "ativo" : "ativos"}`
-      : "Prevenção de Perdas";
-}
-
-function resetarScrollAbasInativas() {
-  if (!paineisAbas) return;
-  for (const abaId of ORDEM_ABAS) {
-    if (abaId !== estado.abaAtiva && paineisAbas[abaId]?.painel) {
-      paineisAbas[abaId].painel.scrollTop = 0;
-    }
+      ? `${ativos} ${ativos === 1 ? "colaborador ativo" : "colaboradores ativos"}`
+      : "Nenhum colaborador cadastrado";
+  if (elSubtituloApp) {
+    elSubtituloApp.textContent =
+      ativos > 0 ? `Prevenção de Perdas · ${ativos} ativos` : "Prevenção de Perdas";
+  }
+  if (elSidebarResumo) {
+    elSidebarResumo.textContent = textoEquipe;
   }
 }
 
-function alinharTrilhoNaAbaAtiva(suave = false) {
-  if (!elTrilhoAbas) return;
-  const idx = ORDEM_ABAS.indexOf(estado.abaAtiva);
-  if (idx === -1) return;
-  const largura = elTrilhoAbas.clientWidth;
-  if (largura <= 0) return;
-
-  const destino = idx * largura;
-  if (suave && !prefereMovimentoReduzido()) {
-    navegandoProgramaticamente = true;
-    if (timerFimNavegacao !== null) clearTimeout(timerFimNavegacao);
-    timerFimNavegacao = setTimeout(() => {
-      navegandoProgramaticamente = false;
-      timerFimNavegacao = null;
-      resetarScrollAbasInativas();
-    }, 480);
-    elTrilhoAbas.scrollTo({ left: destino, behavior: "smooth" });
-  } else {
-    elTrilhoAbas.scrollLeft = destino;
-    resetarScrollAbasInativas();
-  }
-}
-
-function atualizarNavegacao(duranteArraste = false) {
-  const idxAtivo = Math.max(0, ORDEM_ABAS.indexOf(estado.abaAtiva));
+function atualizarNavegacao() {
   for (const botao of botoesNav) {
     const ativo = botao.dataset.aba === estado.abaAtiva;
     botao.setAttribute("aria-current", ativo ? "page" : "false");
   }
-  if (elNavIndicador) {
-    elNavIndicador.dataset.indice = String(idxAtivo);
-    if (!duranteArraste) {
-      elNavIndicador.classList.remove("arrastando");
-      elNavIndicador.style.transform = "";
-    }
-  }
-  if (paineisAbas) {
-    for (const abaId of ORDEM_ABAS) {
-      const painelObj = paineisAbas[abaId];
-      if (painelObj && painelObj.painel) {
-        painelObj.painel.inert = abaId !== estado.abaAtiva;
-      }
-    }
-  }
-}
-
-function garantirTrilhoAbas() {
-  if (elTrilhoAbas && elTrilhoAbas.parentElement === elConteudo) {
-    return;
-  }
-
-  const trilho = document.createElement("div");
-  trilho.className = "abas-trilho";
-
-  const mapa = {};
-  for (const abaId of ORDEM_ABAS) {
-    const painel = document.createElement("div");
-    painel.className = "aba-painel";
-    painel.dataset.aba = abaId;
-
-    const interno = document.createElement("div");
-    interno.className = "aba-painel-interno";
-
-    painel.append(interno, criarRodapeApp());
-    trilho.append(painel);
-    mapa[abaId] = { painel, interno };
-  }
-
-  trilho.addEventListener(
-    "scroll",
-    () => {
-      const largura = trilho.clientWidth;
-      if (largura <= 0) return;
-
-      const progresso = Math.max(
-        0,
-        Math.min(ORDEM_ABAS.length - 1, trilho.scrollLeft / largura),
-      );
-      if (elNavIndicador) {
-        elNavIndicador.classList.add("arrastando");
-        elNavIndicador.style.transform = `translate3d(${progresso * 100}%, 0, 0)`;
-      }
-
-      if (navegandoProgramaticamente) return;
-      const idx = Math.round(progresso);
-      const novaAba = ORDEM_ABAS[idx];
-      if (novaAba && novaAba !== estado.abaAtiva) {
-        estado.abaAtiva = novaAba;
-        atualizarNavegacao(true);
-      }
-    },
-    { passive: true },
-  );
-
-  trilho.addEventListener("scrollend", () => {
-    navegandoProgramaticamente = false;
-    if (timerFimNavegacao !== null) {
-      clearTimeout(timerFimNavegacao);
-      timerFimNavegacao = null;
-    }
-    const largura = trilho.clientWidth;
-    if (largura > 0) {
-      const idx = Math.max(
-        0,
-        Math.min(ORDEM_ABAS.length - 1, Math.round(trilho.scrollLeft / largura)),
-      );
-      const novaAba = ORDEM_ABAS[idx];
-      if (novaAba && novaAba !== estado.abaAtiva) {
-        estado.abaAtiva = novaAba;
-      }
-    }
-    if (elNavIndicador) {
-      elNavIndicador.classList.remove("arrastando");
-      elNavIndicador.style.transform = "";
-    }
-    atualizarNavegacao();
-    resetarScrollAbasInativas();
-  });
-
-  elTrilhoAbas = trilho;
-  paineisAbas = mapa;
-  elConteudo.replaceChildren(trilho);
-  alinharTrilhoNaAbaAtiva(false);
 }
 
 function navegarParaAba(novaAba) {
   if (!ORDEM_ABAS.includes(novaAba)) return;
-
   if (novaAba === estado.abaAtiva) {
-    const ativo = paineisAbas && paineisAbas[novaAba];
-    if (ativo && ativo.painel) {
-      ativo.painel.scrollTo({
-        top: 0,
-        behavior: prefereMovimentoReduzido() ? "instant" : "smooth",
-      });
-    }
+    window.scrollTo({ top: 0, behavior: prefereMovimentoReduzido() ? "instant" : "smooth" });
     return;
   }
-
   estado.abaAtiva = novaAba;
   atualizarNavegacao();
-  garantirTrilhoAbas();
-  alinharTrilhoNaAbaAtiva(true);
+  renderizarAbaAtiva();
+  window.scrollTo({ top: 0, behavior: "instant" });
 }
 
 function estaEmModoStandalone() {
@@ -359,11 +241,8 @@ function lerAppJaInstalado() {
 
 function salvarAppJaInstalado(valor) {
   try {
-    if (valor) {
-      window.localStorage.setItem(CHAVE_APP_INSTALADO, "1");
-    } else {
-      window.localStorage.removeItem(CHAVE_APP_INSTALADO);
-    }
+    if (valor) window.localStorage.setItem(CHAVE_APP_INSTALADO, "1");
+    else window.localStorage.removeItem(CHAVE_APP_INSTALADO);
   } catch {
     // Ignora indisponibilidade de localStorage
   }
@@ -376,23 +255,23 @@ async function acionarInstalacaoPWA() {
     evento.prompt();
     await evento.userChoice;
   } catch {
-    // Usuário cancelou ou navegador bloqueou o prompt
+    // Usuário cancelou
   } finally {
     estado.eventoInstalacaoPWA = null;
-    renderizarAbas("config");
+    if (estado.abaAtiva === "config") renderizarAbaAtiva();
   }
 }
 
-function renderizarAbas(apenasAba = null) {
+function renderizarAbaAtiva() {
   atualizarCabecalho();
   atualizarNavegacao();
-  garantirTrilhoAbas();
 
-  const deveRenderizar = (aba) => !apenasAba || apenasAba === aba;
+  const container = document.createElement("div");
+  container.className = "console-container";
   const gruposValidosIds = obterGruposValidosIds();
 
-  if (deveRenderizar("dia")) {
-    renderDia(paineisAbas.dia.interno, {
+  if (estado.abaAtiva === "dia") {
+    renderDia(container, {
       gruposConfig: estado.gruposConfig,
       feriados: estado.feriados,
       dadosLocais: estado.dadosLocais,
@@ -401,7 +280,7 @@ function renderizarAbas(apenasAba = null) {
       estadoDia: estado.telaDia,
       onAtualizarEstadoDia: (parcial) => {
         estado.telaDia = { ...estado.telaDia, ...parcial };
-        renderizarAbas("dia");
+        renderizarAbaAtiva();
       },
       onSalvarAlocacao: (params) => {
         try {
@@ -409,19 +288,15 @@ function renderizarAbas(apenasAba = null) {
             ...params,
             bloqueado: estado.dadosBloqueados,
           });
-          estado.telaDia = {
-            ...estado.telaDia,
-            mensagem: null,
-          };
-          renderizarAbas();
+          estado.telaDia = { ...estado.telaDia, mensagem: null };
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
             mensagem: erro instanceof Error ? erro.message : "Erro ao salvar alocação.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("dia");
         }
+        renderizarAbaAtiva();
       },
       onLimparAlocacao: (params) => {
         try {
@@ -432,18 +307,17 @@ function renderizarAbas(apenasAba = null) {
           estado.telaDia = {
             ...estado.telaDia,
             editandoAlocacaoColabId: null,
-            mensagem: "Alocação restaurada para o padrão do colaborador.",
+            mensagem: "Alocação restaurada para a definição padrão/mensal.",
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
             mensagem: erro instanceof Error ? erro.message : "Erro ao restaurar alocação.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("dia");
         }
+        renderizarAbaAtiva();
       },
       onSalvarObservacaoDia: (params) => {
         try {
@@ -451,15 +325,14 @@ function renderizarAbas(apenasAba = null) {
             ...params,
             bloqueado: estado.dadosBloqueados,
           });
-          renderizarAbas("dia");
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
             mensagem: erro instanceof Error ? erro.message : "Erro ao salvar observação do dia.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("dia");
         }
+        renderizarAbaAtiva();
       },
       onLimparAjustesDia: ({ dataISO }) => {
         try {
@@ -473,31 +346,26 @@ function renderizarAbas(apenasAba = null) {
             mensagem: "Todos os ajustes pontuais deste dia foram restaurados.",
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaDia = {
             ...estado.telaDia,
             mensagem: erro instanceof Error ? erro.message : "Erro ao limpar ajustes do dia.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("dia");
         }
+        renderizarAbaAtiva();
       },
       onIrParaEquipe: () => {
         estado.telaEquipe = {
           ...estado.telaEquipe,
-          formularioAberto: true,
-          editandoId: null,
           colaboradorExcecoesId: null,
+          colaboradorMensalId: null,
         };
-        renderizarAbas("equipe");
         navegarParaAba("equipe");
       },
     });
-  }
-
-  if (deveRenderizar("semana")) {
-    renderSemana(paineisAbas.semana.interno, {
+  } else if (estado.abaAtiva === "semana") {
+    renderSemana(container, {
       gruposConfig: estado.gruposConfig,
       feriados: estado.feriados,
       dadosLocais: estado.dadosLocais,
@@ -505,7 +373,7 @@ function renderizarAbas(apenasAba = null) {
       estadoSemana: estado.telaSemana,
       onAtualizarEstadoSemana: (parcial) => {
         estado.telaSemana = { ...estado.telaSemana, ...parcial };
-        renderizarAbas("semana");
+        renderizarAbaAtiva();
       },
       onAbrirDia: (dataISO) => {
         estado.telaDia = {
@@ -514,24 +382,14 @@ function renderizarAbas(apenasAba = null) {
           editandoAlocacaoColabId: null,
           mensagem: null,
         };
-        renderizarAbas("dia");
         navegarParaAba("dia");
       },
       onIrParaEquipe: () => {
-        estado.telaEquipe = {
-          ...estado.telaEquipe,
-          formularioAberto: true,
-          editandoId: null,
-          colaboradorExcecoesId: null,
-        };
-        renderizarAbas("equipe");
         navegarParaAba("equipe");
       },
     });
-  }
-
-  if (deveRenderizar("equipe")) {
-    renderEquipe(paineisAbas.equipe.interno, {
+  } else if (estado.abaAtiva === "equipe") {
+    renderEquipe(container, {
       gruposConfig: estado.gruposConfig,
       feriados: estado.feriados,
       dadosLocais: estado.dadosLocais,
@@ -540,18 +398,14 @@ function renderizarAbas(apenasAba = null) {
       estadoEquipe: estado.telaEquipe,
       onAtualizarEstadoEquipe: (parcial) => {
         estado.telaEquipe = { ...estado.telaEquipe, ...parcial };
-        renderizarAbas("equipe");
+        renderizarAbaAtiva();
       },
       onAdicionarColaborador: (payload) => {
         try {
           const { dados, colaborador } = adicionarColaborador(
             obterStorageSeguro(),
             estado.dadosLocais,
-            {
-              ...payload,
-              gruposValidosIds,
-              bloqueado: estado.dadosBloqueados,
-            },
+            { ...payload, gruposValidosIds, bloqueado: estado.dadosBloqueados },
           );
           estado.dadosLocais = dados;
           estado.telaEquipe = {
@@ -565,18 +419,18 @@ function renderizarAbas(apenasAba = null) {
             mensagem: `${colaborador.nome} adicionado(a) à equipe.`,
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao adicionar colaborador.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("equipe");
         }
+        renderizarAbaAtiva();
       },
       onAtualizarColaborador: (payload) => {
         try {
+          const silencioso = Boolean(payload.silencioso);
           estado.dadosLocais = atualizarColaborador(obterStorageSeguro(), estado.dadosLocais, {
             ...payload,
             gruposValidosIds,
@@ -584,49 +438,133 @@ function renderizarAbas(apenasAba = null) {
           });
           estado.telaEquipe = {
             ...estado.telaEquipe,
-            formularioAberto: false,
-            editandoId: null,
-            mensagem: "Dados do colaborador atualizados.",
+            formularioAberto: silencioso ? estado.telaEquipe.formularioAberto : false,
+            editandoId: silencioso ? estado.telaEquipe.editandoId : null,
+            mensagem: silencioso ? null : "Dados do colaborador atualizados.",
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao atualizar colaborador.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("equipe");
         }
+        renderizarAbaAtiva();
       },
       onAlternarAtivoColaborador: ({ colaboradorId, ativo }) => {
         try {
           estado.dadosLocais = alternarAtivoColaborador(
             obterStorageSeguro(),
             estado.dadosLocais,
-            {
-              colaboradorId,
-              ativo,
-              gruposValidosIds,
-              bloqueado: estado.dadosBloqueados,
-            },
+            { colaboradorId, ativo, gruposValidosIds, bloqueado: estado.dadosBloqueados },
           );
           estado.telaEquipe = {
             ...estado.telaEquipe,
+            confirmandoExclusaoId: null,
             mensagem: ativo
               ? "Colaborador reativado na equipe."
               : "Colaborador desativado. O histórico de exceções foi preservado.",
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao alterar status.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("equipe");
         }
+        renderizarAbaAtiva();
+      },
+      onExcluirColaborador: ({ colaboradorId, nome }) => {
+        try {
+          estado.dadosLocais = excluirColaborador(obterStorageSeguro(), estado.dadosLocais, {
+            colaboradorId,
+            gruposValidosIds,
+            bloqueado: estado.dadosBloqueados,
+          });
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            confirmandoExclusaoId: null,
+            mensagem: `${nome} foi excluído(a) permanentemente da equipe.`,
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            confirmandoExclusaoId: null,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao excluir colaborador.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onImportarListaColaboradores: ({ itens, modo }) => {
+        try {
+          const { dados, resumo } = importarListaColaboradores(
+            obterStorageSeguro(),
+            estado.dadosLocais,
+            { itens, modo, gruposValidosIds, bloqueado: estado.dadosBloqueados },
+          );
+          estado.dadosLocais = dados;
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            importadorAberto: false,
+            modoEdicaoRapida: true,
+            importacao: { texto: "", modo: "mesclar", previa: null },
+            mensagem: `Importação concluída: ${resumo.adicionados} adicionado(s), ${resumo.atualizados} atualizado(s)${resumo.ignorados > 0 ? `, ${resumo.ignorados} ignorado(s)` : ""}. Edição rápida ativada para facilitar ajustes.`,
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao importar lista.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onSalvarAlocacaoMensal: (params) => {
+        try {
+          estado.dadosLocais = salvarAlocacaoMensal(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            gruposValidosIds,
+            bloqueado: estado.dadosBloqueados,
+          });
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            mensagem: `Definição mensal (${params.mesISO}) salva com sucesso.`,
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao salvar definição mensal.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onRemoverAlocacaoMensal: (params) => {
+        try {
+          estado.dadosLocais = removerAlocacaoMensal(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            gruposValidosIds,
+            bloqueado: estado.dadosBloqueados,
+          });
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            mensagem: `Definição do mês ${params.mesISO} removida.`,
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao remover definição mensal.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
       },
       onSalvarExcecaoPeriodo: (params) => {
         try {
@@ -641,21 +579,16 @@ function renderizarAbas(apenasAba = null) {
                 ? "Exceção registrada com sucesso."
                 : "Período de exceções registrado com sucesso.",
             tipoMensagem: "sucesso",
-            excecaoForm: {
-              ...estado.telaEquipe.excecaoForm,
-              obs: "",
-              conflitoPendente: null,
-            },
+            excecaoForm: { ...estado.telaEquipe.excecaoForm, obs: "", conflitoPendente: null },
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao salvar exceção.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("equipe");
         }
+        renderizarAbaAtiva();
       },
       onCriarTroca: (params) => {
         try {
@@ -674,15 +607,14 @@ function renderizarAbas(apenasAba = null) {
               trocaObs: "",
             },
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao registrar troca.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("equipe");
         }
+        renderizarAbaAtiva();
       },
       onEditarTroca: (params) => {
         try {
@@ -702,15 +634,14 @@ function renderizarAbas(apenasAba = null) {
               trocaObs: "",
             },
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao atualizar troca.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("equipe");
         }
+        renderizarAbaAtiva();
       },
       onRemoverExcecao: (params) => {
         try {
@@ -723,15 +654,14 @@ function renderizarAbas(apenasAba = null) {
             mensagem: "Registro removido.",
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao remover registro.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("equipe");
         }
+        renderizarAbaAtiva();
       },
       onRemoverPeriodoExcecoes: (params) => {
         try {
@@ -744,21 +674,18 @@ function renderizarAbas(apenasAba = null) {
             mensagem: "Período removido.",
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao remover período.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("equipe");
         }
+        renderizarAbaAtiva();
       },
     });
-  }
-
-  if (deveRenderizar("config")) {
-    renderConfig(paineisAbas.config.interno, {
+  } else if (estado.abaAtiva === "config") {
+    renderConfig(container, {
       gruposConfig: estado.gruposConfig,
       dadosLocais: estado.dadosLocais,
       dadosBloqueados: estado.dadosBloqueados,
@@ -771,7 +698,7 @@ function renderizarAbas(apenasAba = null) {
       emModoStandalone: estaEmModoStandalone(),
       onAtualizarEstadoConfig: (parcial) => {
         estado.telaConfig = { ...estado.telaConfig, ...parcial };
-        renderizarAbas("config");
+        renderizarAbaAtiva();
       },
       onAlterarTema: (novoTema) => {
         definirTema(novoTema);
@@ -787,15 +714,14 @@ function renderizarAbas(apenasAba = null) {
             mensagem: `Posto "${nomePosto}" adicionado.`,
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem: erro instanceof Error ? erro.message : "Erro ao adicionar posto.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("config");
         }
+        renderizarAbaAtiva();
       },
       onRemoverPosto: (nomePosto) => {
         try {
@@ -808,15 +734,14 @@ function renderizarAbas(apenasAba = null) {
             mensagem: `Posto "${nomePosto}" removido das sugestões.`,
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem: erro instanceof Error ? erro.message : "Erro ao remover posto.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("config");
         }
+        renderizarAbaAtiva();
       },
       onDefinirMinimoEquipe: (minimo) => {
         try {
@@ -832,15 +757,14 @@ function renderizarAbas(apenasAba = null) {
                 : `Alerta semanal configurado para menos de ${minimo} disponíveis.`,
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem: erro instanceof Error ? erro.message : "Valor inválido.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("config");
         }
+        renderizarAbaAtiva();
       },
       onImportarBackup: (textoJSON) => {
         try {
@@ -857,7 +781,6 @@ function renderizarAbas(apenasAba = null) {
             mensagem: "Backup importado com sucesso.",
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaConfig = {
             ...estado.telaConfig,
@@ -865,8 +788,8 @@ function renderizarAbas(apenasAba = null) {
             mensagem: erro instanceof Error ? erro.message : "Não foi possível importar o backup.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("config");
         }
+        renderizarAbaAtiva();
       },
       onApagarDados: () => {
         try {
@@ -876,8 +799,11 @@ function renderizarAbas(apenasAba = null) {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             colaboradorExcecoesId: null,
+            colaboradorMensalId: null,
             formularioAberto: false,
+            importadorAberto: false,
             editandoId: null,
+            confirmandoExclusaoId: null,
           };
           estado.telaConfig = {
             ...estado.telaConfig,
@@ -886,7 +812,6 @@ function renderizarAbas(apenasAba = null) {
             mensagem: "Todos os dados locais foram apagados.",
             tipoMensagem: "sucesso",
           };
-          renderizarAbas();
         } catch (erro) {
           estado.telaConfig = {
             ...estado.telaConfig,
@@ -894,16 +819,18 @@ function renderizarAbas(apenasAba = null) {
             mensagem: erro instanceof Error ? erro.message : "Erro ao apagar dados.",
             tipoMensagem: "erro",
           };
-          renderizarAbas("config");
         }
+        renderizarAbaAtiva();
       },
       onInstalarPWA: acionarInstalacaoPWA,
     });
   }
+
+  elConteudo.replaceChildren(container, criarRodapeApp());
 }
 
 /* =========================================================
-   TEMA, SPLASH, ACORDEÕES, SERVICE WORKER E CICLO DE VIDA
+   TEMA, SPLASH, SERVICE WORKER E CICLO DE VIDA
    ========================================================= */
 
 function resolverTemaEfetivo(preferencia) {
@@ -922,7 +849,7 @@ function aplicarTema(preferencia) {
   document.documentElement.setAttribute("data-tema", efetivo);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute("content", efetivo === "claro" ? "#f6f7f9" : "#090a0c");
+    metaTheme.setAttribute("content", efetivo === "claro" ? "#f2f5f9" : "#080e1a");
   }
 }
 
@@ -932,18 +859,8 @@ function definirTema(preferencia) {
   try {
     window.localStorage.setItem(CHAVE_TEMA, valido);
   } catch {
-    // Ignora indisponibilidade de localStorage
+    // Ignora
   }
-
-  if (!prefereMovimentoReduzido()) {
-    document.documentElement.classList.add("tema-transicao");
-    if (timerTransicaoTema !== null) clearTimeout(timerTransicaoTema);
-    timerTransicaoTema = setTimeout(() => {
-      document.documentElement.classList.remove("tema-transicao");
-      timerTransicaoTema = null;
-    }, 360);
-  }
-
   aplicarTema(valido);
 }
 
@@ -962,13 +879,10 @@ function configurarTema() {
 
   if (typeof window.matchMedia === "function") {
     const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const listener = () => {
-      if (estado.temaPreferencia === "sistema") {
-        aplicarTema("sistema");
-      }
-    };
     if (typeof mq.addEventListener === "function") {
-      mq.addEventListener("change", listener);
+      mq.addEventListener("change", () => {
+        if (estado.temaPreferencia === "sistema") aplicarTema("sistema");
+      });
     }
   }
 }
@@ -990,77 +904,9 @@ function configurarAvisoPrimeiraAbertura() {
     try {
       window.localStorage.setItem(CHAVE_AVISO_VISTO, "1");
     } catch {
-      // Ignora indisponibilidade de localStorage
+      // Ignora
     }
   });
-}
-
-function configurarAnimacaoAcordeoes() {
-  const animacoes = new WeakMap();
-
-  document.addEventListener(
-    "click",
-    (evento) => {
-      if (prefereMovimentoReduzido()) return;
-      const alvo = evento.target instanceof Element ? evento.target : null;
-      if (!alvo) return;
-      const summary = alvo.closest("summary.acordeao-titulo");
-      if (!summary) return;
-      const details = summary.parentElement;
-      if (!details || details.tagName !== "DETAILS" || typeof details.animate !== "function") {
-        return;
-      }
-
-      evento.preventDefault();
-
-      const animAnterior = animacoes.get(details);
-      if (animAnterior) animAnterior.cancel();
-
-      const alturaInicial = details.getBoundingClientRect().height;
-      const estaAbrindo = !details.open;
-
-      if (estaAbrindo) {
-        details.open = true;
-        const alturaFinal = details.scrollHeight;
-        details.classList.add("animando");
-        const anim = details.animate(
-          [{ height: `${alturaInicial}px` }, { height: `${alturaFinal}px` }],
-          { duration: 230, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        );
-        animacoes.set(details, anim);
-        anim.onfinish = () => {
-          details.classList.remove("animando");
-          animacoes.delete(details);
-        };
-        anim.oncancel = () => {
-          details.classList.remove("animando");
-        };
-      } else {
-        const estilo = window.getComputedStyle(details);
-        const extras =
-          parseFloat(estilo.paddingTop) +
-          parseFloat(estilo.paddingBottom) +
-          parseFloat(estilo.borderTopWidth) +
-          parseFloat(estilo.borderBottomWidth);
-        const alturaFechada = Math.ceil(summary.getBoundingClientRect().height + extras);
-        details.classList.add("animando");
-        const anim = details.animate(
-          [{ height: `${alturaInicial}px` }, { height: `${alturaFechada}px` }],
-          { duration: 190, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-        );
-        animacoes.set(details, anim);
-        anim.onfinish = () => {
-          details.open = false;
-          details.classList.remove("animando");
-          animacoes.delete(details);
-        };
-        anim.oncancel = () => {
-          details.classList.remove("animando");
-        };
-      }
-    },
-    true,
-  );
 }
 
 function exibirBannerAtualizacao(worker) {
@@ -1080,12 +926,10 @@ function ativarAtualizacaoSW(worker) {
   worker.postMessage({ tipo: "ATIVAR_ATUALIZACAO" });
 }
 
-async function voltarAoDiaEAtualizar() {
-  if (elBtnMarcaInicio) {
-    elBtnMarcaInicio.classList.add("atualizando");
-    setTimeout(() => {
-      elBtnMarcaInicio.classList.remove("atualizando");
-    }, 320);
+async function voltarAoDiaEAtualizar(botaoEl) {
+  if (botaoEl) {
+    botaoEl.classList.add("atualizando");
+    setTimeout(() => botaoEl.classList.remove("atualizando"), 260);
   }
 
   if (estado.swAguardando) {
@@ -1102,8 +946,8 @@ async function voltarAoDiaEAtualizar() {
     dataSelecionada: estado.dataHojeISO,
     mensagem: null,
   };
-  renderizarAbas("dia");
-  navegarParaAba("dia");
+  estado.abaAtiva = "dia";
+  renderizarAbaAtiva();
 
   if (registroSW) {
     atualizarAoEncontrarSW = true;
@@ -1115,7 +959,7 @@ async function voltarAoDiaEAtualizar() {
         return;
       }
     } catch {
-      // Offline ou indisponível
+      // Offline
     } finally {
       timerAtualizarMarca = setTimeout(() => {
         atualizarAoEncontrarSW = false;
@@ -1147,11 +991,8 @@ function registrarServiceWorker() {
       registroSW = registro;
 
       if (registro.waiting) {
-        if (atualizarAoEncontrarSW) {
-          ativarAtualizacaoSW(registro.waiting);
-        } else {
-          exibirBannerAtualizacao(registro.waiting);
-        }
+        if (atualizarAoEncontrarSW) ativarAtualizacaoSW(registro.waiting);
+        else exibirBannerAtualizacao(registro.waiting);
       }
 
       registro.addEventListener("updatefound", () => {
@@ -1159,30 +1000,25 @@ function registrarServiceWorker() {
         if (!novoWorker) return;
         novoWorker.addEventListener("statechange", () => {
           if (novoWorker.state === "installed" && navigator.serviceWorker.controller) {
-            if (atualizarAoEncontrarSW) {
-              ativarAtualizacaoSW(novoWorker);
-            } else {
-              exibirBannerAtualizacao(novoWorker);
-            }
+            if (atualizarAoEncontrarSW) ativarAtualizacaoSW(novoWorker);
+            else exibirBannerAtualizacao(novoWorker);
           }
         });
       });
     } catch {
-      // Não impede o uso caso o SW não registre
+      // Não impede o uso online
     }
   });
 }
 
 function configurarInstalacaoPWA() {
-  if (estaEmModoStandalone()) {
-    salvarAppJaInstalado(true);
-  }
+  if (estaEmModoStandalone()) salvarAppJaInstalado(true);
 
   window.addEventListener("beforeinstallprompt", (evento) => {
     evento.preventDefault();
     salvarAppJaInstalado(false);
     estado.eventoInstalacaoPWA = evento;
-    renderizarAbas("config");
+    if (estado.abaAtiva === "config") renderizarAbaAtiva();
   });
 
   window.addEventListener("appinstalled", () => {
@@ -1193,7 +1029,7 @@ function configurarInstalacaoPWA() {
       mensagem: "Aplicativo instalado com sucesso.",
       tipoMensagem: "sucesso",
     };
-    renderizarAbas("config");
+    if (estado.abaAtiva === "config") renderizarAbaAtiva();
   });
 }
 
@@ -1214,10 +1050,8 @@ function agendarViradaMeiaNoite() {
     if (novoHoje !== estado.dataHojeISO) {
       const estavaEmHoje = estado.telaDia.dataSelecionada === estado.dataHojeISO;
       estado.dataHojeISO = novoHoje;
-      if (estavaEmHoje) {
-        estado.telaDia.dataSelecionada = novoHoje;
-      }
-      renderizarAbas();
+      if (estavaEmHoje) estado.telaDia.dataSelecionada = novoHoje;
+      renderizarAbaAtiva();
     }
     agendarViradaMeiaNoite();
   }, espera);
@@ -1231,10 +1065,8 @@ function registrarObservadoresDeCiclo() {
       if (novoHoje !== estado.dataHojeISO) {
         const estavaEmHoje = estado.telaDia.dataSelecionada === estado.dataHojeISO;
         estado.dataHojeISO = novoHoje;
-        if (estavaEmHoje) {
-          estado.telaDia.dataSelecionada = novoHoje;
-        }
-        renderizarAbas();
+        if (estavaEmHoje) estado.telaDia.dataSelecionada = novoHoje;
+        renderizarAbaAtiva();
       }
     }
   });
@@ -1261,10 +1093,6 @@ function iniciarSplashSeNovaSessao() {
 
   elSplashAbertura.classList.remove("saindo");
   elSplashAbertura.hidden = false;
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) {
-    metaTheme.setAttribute("content", "#0ea5e9");
-  }
 
   const inicioTS = Date.now();
   return () => {
@@ -1275,7 +1103,7 @@ function iniciarSplashSeNovaSessao() {
       setTimeout(() => {
         elSplashAbertura.hidden = true;
         elSplashAbertura.classList.remove("saindo");
-      }, 320);
+      }, 300);
     }, restante);
   };
 }
@@ -1318,13 +1146,8 @@ async function iniciar() {
   configurarTema();
   const encerrarSplash = iniciarSplashSeNovaSessao();
   configurarAvisoPrimeiraAbertura();
-  configurarAnimacaoAcordeoes();
   configurarInstalacaoPWA();
   registrarServiceWorker();
-
-  window.addEventListener("resize", () => {
-    alinharTrilhoNaAbaAtiva(false);
-  });
 
   for (const botao of botoesNav) {
     botao.addEventListener("click", () => {
@@ -1333,41 +1156,36 @@ async function iniciar() {
   }
 
   if (elBtnMarcaInicio) {
-    elBtnMarcaInicio.addEventListener("click", () => {
-      voltarAoDiaEAtualizar();
-    });
+    elBtnMarcaInicio.addEventListener("click", () => voltarAoDiaEAtualizar(elBtnMarcaInicio));
+  }
+  if (elBtnMarcaSidebar) {
+    elBtnMarcaSidebar.addEventListener("click", () => voltarAoDiaEAtualizar(elBtnMarcaSidebar));
   }
 
   try {
     limparAlerta();
     await carregarDadosIniciais();
     registrarObservadoresDeCiclo();
-    renderizarAbas();
+    renderizarAbaAtiva();
     encerrarSplash();
   } catch (erro) {
     encerrarSplash();
-    elSubtituloApp.textContent = "Erro ao carregar";
+    if (elSubtituloApp) elSubtituloApp.textContent = "Erro ao carregar";
     mostrarAlerta(
       erro instanceof Error ? erro.message : "Erro inesperado ao carregar o app.",
       "erro",
     );
-    elTrilhoAbas = null;
-    paineisAbas = null;
-    elConteudo.replaceChildren();
-    const wrapper = document.createElement("div");
-    wrapper.className = "conteudo-simples";
-    const interno = document.createElement("div");
-    interno.className = "conteudo-simples-interno";
-    const cardErro = document.createElement("section");
-    cardErro.className = "card";
+    const container = document.createElement("div");
+    container.className = "console-container";
+    const painelErro = document.createElement("section");
+    painelErro.className = "painel";
     const p = document.createElement("p");
     p.className = "texto-suave";
     p.textContent =
       "Não foi possível inicializar o aplicativo. Recarregue a página para tentar novamente.";
-    cardErro.append(p);
-    interno.append(cardErro);
-    wrapper.append(interno, criarRodapeApp());
-    elConteudo.append(wrapper);
+    painelErro.append(p);
+    container.append(painelErro);
+    elConteudo.replaceChildren(container, criarRodapeApp());
   }
 }
 

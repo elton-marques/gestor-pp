@@ -237,3 +237,57 @@ test("agruparExcecoesPorPeriodo agrupa dias consecutivos e preserva trocas indiv
   assert.equal(agrupadas[1].trocaId, "troca-abc");
   assert.equal(agrupadas[2].trocaId, "troca-abc");
 });
+
+test("prioridade de turno e posto respeita: ajuste do dia > definição do mês > padrão do colaborador", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  const colaboradores = [
+    {
+      id: "c1",
+      nome: "Pessoa Rotativa",
+      grupoId: "d1",
+      turnoPadrao: "abertura",
+      postoPadrao: "Salão",
+      alocacaoMensal: {
+        "2027-01": { turno: "fechamento", posto: "Portaria" },
+      },
+      ativo: true,
+    },
+  ];
+
+  // Em 2026-12-28 (Dezembro): usa padrão (abertura / Salão)
+  const dez = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+  });
+  assert.equal(dez.disponiveis[0].turnoEfetivo, "abertura");
+  assert.equal(dez.disponiveis[0].postoEfetivo, "Salão");
+  assert.equal(dez.disponiveis[0].usaDefinicaoMensal, false);
+
+  // Em 2027-01-05 (Janeiro, D1 trabalha): usa definição do mês (fechamento / Portaria)
+  const jan = calcularDisponibilidadeDia("2027-01-05", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+  });
+  assert.equal(jan.disponiveis[0].turnoEfetivo, "fechamento");
+  assert.equal(jan.disponiveis[0].postoEfetivo, "Portaria");
+  assert.equal(jan.disponiveis[0].usaDefinicaoMensal, true);
+  assert.equal(jan.disponiveis[0].alocadoManual, false);
+
+  // Com ajuste pontual no dia 2027-01-05: vence sobre a definição mensal
+  const janAjustado = calcularDisponibilidadeDia("2027-01-05", {
+    colaboradores,
+    escalaDiaria: {
+      "2027-01-05": {
+        alocacoes: { c1: { turno: "intermedio", posto: "CFTV", obs: "Cobertura" } },
+        observacaoGeral: "",
+      },
+    },
+    gruposConfig,
+    feriados,
+  });
+  assert.equal(janAjustado.disponiveis[0].turnoEfetivo, "intermedio");
+  assert.equal(janAjustado.disponiveis[0].postoEfetivo, "CFTV");
+  assert.equal(janAjustado.disponiveis[0].alocadoManual, true);
+});

@@ -17,6 +17,17 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.2.0",
+    data: "27/12/2026",
+    itens: [
+      "Nova identidade visual Console Operacional (azul-petróleo escuro + acento âmbar, tema claro de alto contraste, menu lateral no computador e barra própria no celular).",
+      "Aba Dia em duas colunas no computador (Disponíveis ao lado de Folga / Ausentes) com linhas compactas para cruzamento rápido com planilhas.",
+      "Importação em lote de colaboradores colando direto do Excel ou carregando arquivo CSV/TXT, com prévia antes de aplicar.",
+      "Modo Edição rápida na aba Equipe para ajustar grupo, cargo ou turno em um clique, além de exclusão permanente de colaborador com confirmação.",
+      "Suporte a turno e posto mensais por colaborador (AAAA-MM) para quem alterna mensalmente.",
+    ],
+  },
+  {
     versao: "1.1.0",
     data: "26/12/2026",
     itens: [

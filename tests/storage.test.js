@@ -18,13 +18,17 @@ import {
   criarTrocaFolga,
   definirMinimoEquipeDia,
   editarTrocaFolga,
+  excluirColaborador,
   exportarBackupJSON,
   importarBackupAtomico,
+  importarListaColaboradores,
   limparAjustesDia,
+  removerAlocacaoMensal,
   removerExcecao,
   removerPeriodoExcecoes,
   removerPosto,
   salvarAlocacaoDia,
+  salvarAlocacaoMensal,
   salvarExcecaoPeriodo,
   salvarObservacaoDia,
 } from "../public/js/storage.js";
@@ -295,4 +299,82 @@ test("backup JSON atômico fornece prévia, rejeita arquivo inválido e desbloqu
   const limpo = apagarDadosLocais(storage);
   assert.equal(limpo.colaboradores.length, 0);
   assert.equal(storage.getItem(CHAVE_STORAGE), null);
+});
+
+test("exclusão permanente limpa colaborador, exceções e ajustes; turno/posto mensal e importação em lote funcionam", () => {
+  const storage = criarStorageMemoria();
+  let { dados, colaborador } = adicionarColaborador(storage, criarDadosVazios(), {
+    nome: "Pessoa Mensal",
+    matricula: "3001",
+    cargo: "auxiliar_1",
+    grupoId: "d1",
+    turnoPadrao: "abertura",
+  });
+
+  // Define turno e posto mensal para 2027-01
+  dados = salvarAlocacaoMensal(storage, dados, {
+    colaboradorId: colaborador.id,
+    mesISO: "2027-01",
+    turno: "fechamento",
+    posto: "Portaria",
+  });
+  assert.deepEqual(dados.colaboradores[0].alocacaoMensal["2027-01"], {
+    turno: "fechamento",
+    posto: "Portaria",
+  });
+
+  dados = removerAlocacaoMensal(storage, dados, {
+    colaboradorId: colaborador.id,
+    mesISO: "2027-01",
+  });
+  assert.equal(dados.colaboradores[0].alocacaoMensal["2027-01"], undefined);
+
+  // Importação em lote mesclando existente e adicionando novo
+  const imp = importarListaColaboradores(storage, dados, {
+    modo: "mesclar",
+    itens: [
+      {
+        nome: "Pessoa Mensal",
+        matricula: "3001",
+        cargo: "auxiliar_2",
+        grupoId: "d4",
+        grupoPendente: false,
+        turnoPadrao: "intermedio",
+        postoPadrao: "",
+        existenteId: colaborador.id,
+      },
+      {
+        nome: "Pessoa Nova",
+        matricula: "3002",
+        cargo: "encarregado",
+        grupoId: "hp1",
+        grupoPendente: false,
+        turnoPadrao: "abertura",
+        postoPadrao: "",
+        existenteId: null,
+      },
+    ],
+  });
+  dados = imp.dados;
+  assert.equal(imp.resumo.adicionados, 1);
+  assert.equal(imp.resumo.atualizados, 1);
+  assert.equal(dados.colaboradores.length, 2);
+  assert.equal(dados.colaboradores[0].cargo, "auxiliar_2");
+
+  // Cria exceção e alocação diária e exclui permanentemente
+  dados = salvarExcecaoPeriodo(storage, dados, {
+    colaboradorId: colaborador.id,
+    inicioISO: "2026-12-28",
+    fimISO: "2026-12-28",
+    tipo: "folga_extra",
+  });
+  dados = salvarAlocacaoDia(storage, dados, {
+    dataISO: "2026-12-29",
+    colaboradorId: colaborador.id,
+    turno: "fechamento",
+  });
+  dados = excluirColaborador(storage, dados, { colaboradorId: colaborador.id });
+  assert.equal(dados.colaboradores.length, 1);
+  assert.equal(dados.excecoes[colaborador.id], undefined);
+  assert.equal(dados.escalaDiaria["2026-12-29"], undefined);
 });

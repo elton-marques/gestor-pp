@@ -1,6 +1,7 @@
 /**
- * Visão semanal (Segunda a Domingo): quantitativo de disponíveis por dia e por turno,
- * destaque de domingos/feriados e alerta opcional de equipe reduzida.
+ * Visão semanal (Segunda a Domingo) no Console Operacional:
+ * quantitativo de disponíveis por dia e por turno, destaque de domingos/feriados
+ * e alerta configurável de equipe reduzida.
  */
 
 import { somarDias } from "../motor.js";
@@ -41,7 +42,6 @@ export function renderSemana(container, contexto) {
 
   const ehSemanaAtual = resumoSemana.inicioSemanaISO === inicioSemanaAtual;
 
-  // 1. Navegação da semana
   const btnSemAnterior = criarEl("button", {
     className: "btn-icone-nav",
     text: "‹",
@@ -78,25 +78,22 @@ export function renderSemana(container, contexto) {
   }
 
   const tituloPeriodo = `${formatarDiaMes(resumoSemana.inicioSemanaISO)} a ${formatarDataBR(resumoSemana.fimSemanaISO)}`;
-
   const notaMinimo =
     resumoSemana.minimoEquipeDia !== null
       ? `Alerta ativo para dias com menos de ${resumoSemana.minimoEquipeDia} disponíveis.`
-      : "Toque em um dia para abrir e ajustar a escala detalhada.";
+      : "Clique em qualquer dia para abrir a lista completa de disponíveis e folgas.";
 
   container.append(
-    criarEl("section", { className: "card card-nav-data" }, [
-      criarEl("div", { className: "nav-data-topo" }, [
-        btnSemAnterior,
-        criarEl("div", { className: "nav-data-centro" }, [
+    criarEl("section", { className: "barra-comando-dia" }, [
+      criarEl("div", { className: "comando-topo" }, [
+        criarEl("div", { className: "nav-data-bloco" }, [
+          btnSemAnterior,
           criarEl("h2", { className: "nav-data-titulo", text: tituloPeriodo }),
-          btnEstaSemana
-            ? criarEl("div", { className: "nav-data-controles" }, [btnEstaSemana])
-            : null,
+          btnSemProxima,
+          btnEstaSemana,
         ]),
-        btnSemProxima,
+        criarEl("span", { className: "campo-ajuda", text: notaMinimo }),
       ]),
-      criarEl("p", { className: "campo-ajuda texto-central", text: notaMinimo }),
     ]),
   );
 
@@ -104,7 +101,7 @@ export function renderSemana(container, contexto) {
   if (totalAtivos === 0) {
     const btnEquipe = criarEl("button", {
       className: "btn btn-primario",
-      text: "Cadastrar equipe",
+      text: "Cadastrar ou importar equipe",
       attrs: { type: "button" },
     });
     btnEquipe.addEventListener("click", () => {
@@ -112,11 +109,11 @@ export function renderSemana(container, contexto) {
     });
 
     container.append(
-      criarEl("section", { className: "card estado-vazio-card" }, [
+      criarEl("section", { className: "painel" }, [
         criarEl("h2", { className: "titulo-secao", text: "Sem colaboradores ativos" }),
         criarEl("p", {
           className: "texto-suave",
-          text: "Cadastre a equipe na aba Equipe para acompanhar o quantitativo diário da semana.",
+          text: "Cadastre ou importe a equipe na aba Equipe para acompanhar o quantitativo diário da semana.",
         }),
         criarEl("div", { className: "acoes-linha" }, [btnEquipe]),
       ]),
@@ -124,7 +121,6 @@ export function renderSemana(container, contexto) {
     return;
   }
 
-  // 2. Lista de dias (segunda a domingo)
   const listaDias = criarEl(
     "div",
     { className: "semana-lista", attrs: { role: "list", "aria-label": "Dias da semana" } },
@@ -132,8 +128,6 @@ export function renderSemana(container, contexto) {
       const ehHoje = dia.data === dataHojeISO;
       const classes = ["semana-dia-btn"];
       if (ehHoje) classes.push("eh-hoje");
-      if (dia.ehDomingo) classes.push("eh-domingo");
-      if (dia.feriado) classes.push("eh-feriado");
       if (dia.equipeReduzida) classes.push("equipe-reduzida");
 
       const tags = [];
@@ -218,16 +212,14 @@ export function renderSemana(container, contexto) {
             }),
             criarEl("span", {
               className: "semana-turno-pill ausente",
-              text: `Aus: ${dia.resumo.totalIndisponiveis}`,
+              text: `Folga/Aus: ${dia.resumo.totalIndisponiveis}`,
             }),
           ]),
         ],
       );
 
       btn.addEventListener("click", () => {
-        if (typeof onAbrirDia === "function") {
-          onAbrirDia(dia.data);
-        }
+        if (typeof onAbrirDia === "function") onAbrirDia(dia.data);
       });
 
       return btn;
@@ -238,10 +230,10 @@ export function renderSemana(container, contexto) {
 
   if (resumoSemana.dias.some((d) => d.temSemConfirmacao)) {
     container.append(
-      criarEl("section", { className: "card card-alerta" }, [
+      criarEl("section", { className: "painel painel-alerta" }, [
         criarEl("p", {
           className: "texto-suave",
-          text: "Alguns dias desta semana têm colaboradores de grupos parciais (D2, D3, HP2 ou I1) sem escala confirmada. Abra o dia para ver os detalhes.",
+          text: "Alguns dias desta semana têm colaboradores de grupos parciais (D2, D3, HP2 ou I1) sem escala confirmada. Abra o dia para conferir.",
         }),
       ]),
     );

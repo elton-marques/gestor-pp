@@ -22,6 +22,7 @@ export const MAX_OBS_GERAL_LENGTH = 280;
 
 const REGEX_ID = /^[a-z0-9][a-z0-9_-]*$/i;
 const REGEX_ID_GRUPO = /^[a-z0-9][a-z0-9_-]*$/;
+const REGEX_MES_ISO = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 function ehObjetoSimples(valor) {
   return valor !== null && typeof valor === "object" && !Array.isArray(valor);
@@ -122,6 +123,29 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
       }
       if (colab.postoPadrao.length > MAX_POSTO_LENGTH) {
         throw new Error(`Posto padrão de "${colab.nome}" excede ${MAX_POSTO_LENGTH} caracteres.`);
+      }
+    }
+    if (colab.alocacaoMensal !== undefined && colab.alocacaoMensal !== null) {
+      if (!ehObjetoSimples(colab.alocacaoMensal)) {
+        throw new Error(`Alocação mensal inválida para "${colab.nome}".`);
+      }
+      for (const [mesISO, regMes] of Object.entries(colab.alocacaoMensal)) {
+        if (!REGEX_MES_ISO.test(mesISO)) {
+          throw new Error(`Mês inválido em alocacaoMensal de "${colab.nome}": "${mesISO}".`);
+        }
+        if (!ehObjetoSimples(regMes)) {
+          throw new Error(`Registro mensal inválido em ${mesISO} para "${colab.nome}".`);
+        }
+        if (regMes.turno !== undefined && regMes.turno !== null && regMes.turno !== "") {
+          if (!TURNOS_VALIDOS.includes(regMes.turno)) {
+            throw new Error(`Turno mensal inválido em ${mesISO} para "${colab.nome}".`);
+          }
+        }
+        if (regMes.posto !== undefined && regMes.posto !== null) {
+          if (typeof regMes.posto !== "string" || regMes.posto.length > MAX_POSTO_LENGTH) {
+            throw new Error(`Posto mensal inválido em ${mesISO} para "${colab.nome}".`);
+          }
+        }
       }
     }
     if (typeof colab.ativo !== "boolean") {
@@ -275,16 +299,33 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
 
 function normalizarDados(dados) {
   const copia = clonar(dados);
-  copia.colaboradores = copia.colaboradores.map((c) => ({
-    id: c.id,
-    nome: c.nome.trim(),
-    matricula: typeof c.matricula === "string" ? c.matricula.trim() : "",
-    cargo: typeof c.cargo === "string" && CARGOS_VALIDOS.includes(c.cargo) ? c.cargo : "",
-    grupoId: c.grupoId,
-    turnoPadrao: c.turnoPadrao,
-    postoPadrao: typeof c.postoPadrao === "string" ? c.postoPadrao.trim() : "",
-    ativo: Boolean(c.ativo),
-  }));
+  copia.colaboradores = copia.colaboradores.map((c) => {
+    const mensalLimpo = {};
+    if (ehObjetoSimples(c.alocacaoMensal)) {
+      for (const [mesISO, regMes] of Object.entries(c.alocacaoMensal)) {
+        if (!REGEX_MES_ISO.test(mesISO) || !ehObjetoSimples(regMes)) continue;
+        const turno =
+          typeof regMes.turno === "string" && TURNOS_VALIDOS.includes(regMes.turno)
+            ? regMes.turno
+            : "";
+        const posto = typeof regMes.posto === "string" ? regMes.posto.trim() : "";
+        if (turno || posto) {
+          mensalLimpo[mesISO] = { turno, posto };
+        }
+      }
+    }
+    return {
+      id: c.id,
+      nome: c.nome.trim(),
+      matricula: typeof c.matricula === "string" ? c.matricula.trim() : "",
+      cargo: typeof c.cargo === "string" && CARGOS_VALIDOS.includes(c.cargo) ? c.cargo : "",
+      grupoId: c.grupoId,
+      turnoPadrao: c.turnoPadrao,
+      postoPadrao: typeof c.postoPadrao === "string" ? c.postoPadrao.trim() : "",
+      alocacaoMensal: mensalLimpo,
+      ativo: Boolean(c.ativo),
+    };
+  });
 
   if (!copia.excecoes) copia.excecoes = {};
   for (const mapa of Object.values(copia.excecoes)) {
@@ -492,6 +533,7 @@ export function adicionarColaborador(
     grupoId,
     turnoPadrao,
     postoPadrao: postoLimpo,
+    alocacaoMensal: {},
     ativo: true,
   };
   proximo.colaboradores.push(novo);
@@ -582,6 +624,173 @@ export function alternarAtivoColaborador(
     gruposValidosIds,
     bloqueado,
   });
+}
+
+/**
+ * Exclui permanentemente um colaborador e limpa suas exceções e alocações diárias.
+ */
+export function excluirColaborador(
+  storage,
+  dadosAtuais,
+  { colaboradorId, gruposValidosIds = null, bloqueado = false },
+) {
+  const existe = dadosAtuais.colaboradores.some((c) => c.id === colaboradorId);
+  if (!existe) {
+    throw new Error("Colaborador não encontrado.");
+  }
+
+  const proximo = clonar(dadosAtuais);
+  proximo.colaboradores = proximo.colaboradores.filter((c) => c.id !== colaboradorId);
+  delete proximo.excecoes[colaboradorId];
+
+  for (const [dataISO, regDia] of Object.entries(proximo.escalaDiaria || {})) {
+    if (regDia.alocacoes && Object.prototype.hasOwnProperty.call(regDia.alocacoes, colaboradorId)) {
+      delete regDia.alocacoes[colaboradorId];
+      if (
+        Object.keys(regDia.alocacoes).length === 0 &&
+        !(regDia.observacaoGeral && regDia.observacaoGeral.trim())
+      ) {
+        delete proximo.escalaDiaria[dataISO];
+      }
+    }
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds });
+}
+
+/**
+ * Define ou atualiza turno e/ou posto mensal (AAAA-MM) para um colaborador.
+ * Se turno e posto ficarem vazios, remove a definição daquele mês.
+ */
+export function salvarAlocacaoMensal(
+  storage,
+  dadosAtuais,
+  {
+    colaboradorId,
+    mesISO,
+    turno = "",
+    posto = "",
+    gruposValidosIds = null,
+    bloqueado = false,
+  },
+) {
+  if (typeof mesISO !== "string" || !REGEX_MES_ISO.test(mesISO)) {
+    throw new Error("Informe um mês válido no formato AAAA-MM.");
+  }
+  const turnoLimpo = String(turno || "").trim();
+  if (turnoLimpo !== "" && !TURNOS_VALIDOS.includes(turnoLimpo)) {
+    throw new Error("Selecione um turno mensal válido ou deixe no padrão.");
+  }
+  const postoLimpo = String(posto || "").trim();
+  if (postoLimpo.length > MAX_POSTO_LENGTH) {
+    throw new Error(`O posto mensal deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
+  }
+
+  const proximo = clonar(dadosAtuais);
+  const alvo = proximo.colaboradores.find((c) => c.id === colaboradorId);
+  if (!alvo) {
+    throw new Error("Colaborador não encontrado.");
+  }
+  if (!ehObjetoSimples(alvo.alocacaoMensal)) {
+    alvo.alocacaoMensal = {};
+  }
+
+  if (!turnoLimpo && !postoLimpo) {
+    delete alvo.alocacaoMensal[mesISO];
+  } else {
+    alvo.alocacaoMensal[mesISO] = {
+      turno: turnoLimpo,
+      posto: postoLimpo,
+    };
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds });
+}
+
+export function removerAlocacaoMensal(
+  storage,
+  dadosAtuais,
+  { colaboradorId, mesISO, gruposValidosIds = null, bloqueado = false },
+) {
+  return salvarAlocacaoMensal(storage, dadosAtuais, {
+    colaboradorId,
+    mesISO,
+    turno: "",
+    posto: "",
+    gruposValidosIds,
+    bloqueado,
+  });
+}
+
+/**
+ * Importa em lote colaboradores analisados do Excel/CSV de forma atômica.
+ * modo: "mesclar" (atualiza existentes e adiciona novos) ou "apenas_novos".
+ */
+export function importarListaColaboradores(
+  storage,
+  dadosAtuais,
+  { itens = [], modo = "mesclar", gruposValidosIds = null, bloqueado = false },
+) {
+  if (!Array.isArray(itens) || itens.length === 0) {
+    throw new Error("Nenhum colaborador para importar.");
+  }
+
+  const proximo = clonar(dadosAtuais);
+  let adicionados = 0;
+  let atualizados = 0;
+  let ignorados = 0;
+
+  for (const item of itens) {
+    const nomeLimpo = String(item.nome || "").trim().slice(0, MAX_NOME_LENGTH);
+    if (!nomeLimpo) continue;
+
+    const matLimpa = String(item.matricula || "").trim().slice(0, MAX_MATRICULA_LENGTH);
+    const cargoLimpo = CARGOS_VALIDOS.includes(item.cargo) ? item.cargo : "";
+    const grupoId =
+      Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(item.grupoId)
+        ? gruposValidosIds[0]
+        : item.grupoId || "d1";
+    const turnoPadrao = TURNOS_VALIDOS.includes(item.turnoPadrao) ? item.turnoPadrao : "abertura";
+    const postoLimpo = String(item.postoPadrao || "").trim().slice(0, MAX_POSTO_LENGTH);
+
+    const existente = item.existenteId
+      ? proximo.colaboradores.find((c) => c.id === item.existenteId)
+      : null;
+
+    if (existente) {
+      if (modo === "apenas_novos") {
+        ignorados += 1;
+        continue;
+      }
+      existente.nome = nomeLimpo;
+      if (matLimpa) existente.matricula = matLimpa;
+      if (cargoLimpo) existente.cargo = cargoLimpo;
+      if (!item.grupoPendente) existente.grupoId = grupoId;
+      if (item.turnoPadrao) existente.turnoPadrao = turnoPadrao;
+      if (postoLimpo) existente.postoPadrao = postoLimpo;
+      existente.ativo = true;
+      atualizados += 1;
+    } else {
+      proximo.colaboradores.push({
+        id: gerarColaboradorId(),
+        nome: nomeLimpo,
+        matricula: matLimpa,
+        cargo: cargoLimpo,
+        grupoId,
+        turnoPadrao,
+        postoPadrao: postoLimpo,
+        alocacaoMensal: {},
+        ativo: true,
+      });
+      adicionados += 1;
+    }
+  }
+
+  const salvo = salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds });
+  return {
+    dados: salvo,
+    resumo: { adicionados, atualizados, ignorados },
+  };
 }
 
 /* =========================================================
@@ -912,9 +1121,18 @@ export function salvarAlocacaoDia(
     proximo.escalaDiaria[dataISO] = { alocacoes: {}, observacaoGeral: "" };
   }
 
+  const mesISO = dataISO.slice(0, 7);
+  const regMes = colab.alocacaoMensal && colab.alocacaoMensal[mesISO];
+  const turnoBase =
+    regMes && TURNOS_VALIDOS.includes(regMes.turno) ? regMes.turno : colab.turnoPadrao;
+  const postoBase =
+    regMes && typeof regMes.posto === "string" && regMes.posto.trim()
+      ? regMes.posto.trim()
+      : colab.postoPadrao || "";
+
   const igualAoPadrao =
-    turno === colab.turnoPadrao &&
-    postoLimpo === (colab.postoPadrao || "") &&
+    turno === turnoBase &&
+    postoLimpo === postoBase &&
     obsLimpa.length === 0;
 
   if (igualAoPadrao) {

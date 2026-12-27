@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#090a0c" />
+    <meta name="theme-color" content="#080e1a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Escala Builder" />
     <meta
       name="description"
-      content="Ferramenta independente e não oficial para montagem de escala diária e disponibilidade da equipe de Prevenção de Perdas."
+      content="Console independente e não oficial para gestão de disponibilidade e escala diária da equipe de Prevenção de Perdas."
     />
     <title>Escala Builder</title>
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -30,79 +30,144 @@
           height="84"
         />
         <p class="splash-titulo">Escala Builder</p>
-        <p class="splash-subtitulo">Prevenção de Perdas</p>
+        <p class="splash-subtitulo">Console de Prevenção de Perdas</p>
       </div>
     </div>
 
     <a class="pular-conteudo" href="#conteudo-principal">Ir para o conteúdo principal</a>
 
-    <header class="cabecalho-app">
-      <div class="cabecalho-interno">
-        <h1 class="marca-heading">
+    <div class="console-shell">
+      <aside class="sidebar-console" aria-label="Menu lateral">
+        <div class="sidebar-topo">
           <button
             type="button"
             class="marca-app"
-            id="btn-marca-inicio"
+            id="btn-marca-sidebar"
             aria-label="Escala Builder, voltar para o dia de hoje e verificar atualizações"
           >
             <img
               class="marca-icone"
               src="./icons/icon-64.png"
               alt=""
-              width="28"
-              height="28"
+              width="32"
+              height="32"
             />
-            <span class="titulo-app">Escala Builder</span>
+            <span class="marca-bloco">
+              <span class="titulo-app">Escala Builder</span>
+              <span class="marca-setor">Prevenção de Perdas</span>
+            </span>
           </button>
-        </h1>
-        <p class="subtitulo-app" id="subtitulo-app">Prevenção de Perdas</p>
-      </div>
-    </header>
-
-    <div class="banner-aviso" id="banner-primeira-abertura" role="region" aria-label="Aviso importante" hidden>
-      <div class="banner-aviso-conteudo">
-        <p class="banner-aviso-texto">
-          Ferramenta independente e não oficial para apoio à gestão de Prevenção de Perdas. Todos os dados ficam salvos apenas neste aparelho. Confirme sempre na escala oficial em caso de dúvida.
-        </p>
-        <button type="button" class="btn btn-secundario btn-compacto" id="btn-fechar-aviso">
-          Entendi
-        </button>
-      </div>
-    </div>
-
-    <div class="banner-atualizacao" id="banner-atualizacao" role="region" aria-label="Atualização disponível" hidden>
-      <div class="banner-aviso-conteudo">
-        <p class="banner-aviso-texto">Atualização disponível para o aplicativo.</p>
-        <button type="button" class="btn btn-primario btn-compacto" id="btn-atualizar-app">
-          Atualizar
-        </button>
-      </div>
-    </div>
-
-    <div class="banner-alerta" id="banner-alerta" role="status" aria-live="polite" hidden></div>
-
-    <main id="conteudo-principal" class="conteudo-principal" tabindex="-1">
-      <div class="conteudo-simples">
-        <div class="conteudo-simples-interno">
-          <section class="card estado-carregando">
-            <p>Carregando escalas de Prevenção de Perdas...</p>
-          </section>
         </div>
-      </div>
-    </main>
 
-    <nav class="nav-inferior" aria-label="Navegação principal">
-      <span class="nav-indicador" id="nav-indicador" data-indice="0" aria-hidden="true"></span>
+        <nav class="sidebar-nav" aria-label="Navegação principal">
+          <button type="button" class="nav-item" data-aba="dia" aria-current="page">
+            <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4.5" width="18" height="16.5" rx="2" />
+              <path d="M8 2.5v4M16 2.5v4M3 9.5h18M9 14.5l2 2 4-4" />
+            </svg>
+            <span class="nav-rotulo">Escala do Dia</span>
+          </button>
+          <button type="button" class="nav-item" data-aba="semana" aria-current="false">
+            <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="4.5" width="18" height="16.5" rx="2" />
+              <path d="M8 2.5v4M16 2.5v4M3 9.5h18M8 14h8M8 17.5h5" />
+            </svg>
+            <span class="nav-rotulo">Visão Semanal</span>
+          </button>
+          <button type="button" class="nav-item" data-aba="equipe" aria-current="false">
+            <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="9" cy="8.5" r="3.5" />
+              <path d="M2.5 19.5c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5" />
+              <circle cx="17" cy="9.5" r="2.5" />
+              <path d="M16.5 14.2c2.5.3 5 1.9 5 5.3" />
+            </svg>
+            <span class="nav-rotulo">Equipe e Exceções</span>
+          </button>
+          <button type="button" class="nav-item" data-aba="config" aria-current="false">
+            <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+            </svg>
+            <span class="nav-rotulo">Configurações</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-rodape">
+          <div class="sidebar-status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="sidebar-resumo-equipe">Dados locais no aparelho</span>
+          </div>
+          <p class="sidebar-nota">Ferramenta independente e não oficial.</p>
+        </div>
+      </aside>
+
+      <div class="console-area">
+        <header class="cabecalho-mobile">
+          <div class="cabecalho-interno">
+            <h1 class="marca-heading">
+              <button
+                type="button"
+                class="marca-app"
+                id="btn-marca-inicio"
+                aria-label="Escala Builder, voltar para o dia de hoje e verificar atualizações"
+              >
+                <img
+                  class="marca-icone"
+                  src="./icons/icon-64.png"
+                  alt=""
+                  width="26"
+                  height="26"
+                />
+                <span class="titulo-app">Escala Builder</span>
+              </button>
+            </h1>
+            <p class="subtitulo-app" id="subtitulo-app">Prevenção de Perdas</p>
+          </div>
+        </header>
+
+        <div class="banner-aviso" id="banner-primeira-abertura" role="region" aria-label="Aviso importante" hidden>
+          <div class="banner-aviso-conteudo">
+            <p class="banner-aviso-texto">
+              Ferramenta independente e não oficial para gestão de Prevenção de Perdas. Todos os dados ficam salvos apenas neste aparelho. Confirme sempre na escala oficial em caso de dúvida.
+            </p>
+            <button type="button" class="btn btn-secundario btn-compacto" id="btn-fechar-aviso">
+              Entendi
+            </button>
+          </div>
+        </div>
+
+        <div class="banner-atualizacao" id="banner-atualizacao" role="region" aria-label="Atualização disponível" hidden>
+          <div class="banner-aviso-conteudo">
+            <p class="banner-aviso-texto">Nova versão do Escala Builder disponível.</p>
+            <button type="button" class="btn btn-primario btn-compacto" id="btn-atualizar-app">
+              Atualizar
+            </button>
+          </div>
+        </div>
+
+        <div class="banner-alerta" id="banner-alerta" role="status" aria-live="polite" hidden></div>
+
+        <main id="conteudo-principal" class="conteudo-principal" tabindex="-1">
+          <div class="console-container">
+            <section class="painel estado-carregando">
+              <p>Carregando escalas de Prevenção de Perdas...</p>
+            </section>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <nav class="nav-mobile" aria-label="Navegação móvel">
       <button type="button" class="nav-item" data-aba="dia" aria-current="page">
         <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
+          <rect x="3" y="4.5" width="18" height="16.5" rx="2" />
           <path d="M8 2.5v4M16 2.5v4M3 9.5h18M9 14.5l2 2 4-4" />
         </svg>
         <span class="nav-rotulo">Dia</span>
       </button>
       <button type="button" class="nav-item" data-aba="semana" aria-current="false">
         <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
+          <rect x="3" y="4.5" width="18" height="16.5" rx="2" />
           <path d="M8 2.5v4M16 2.5v4M3 9.5h18M8 14h8M8 17.5h5" />
         </svg>
         <span class="nav-rotulo">Semana</span>
@@ -121,7 +186,7 @@
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
         </svg>
-        <span class="nav-rotulo">Configurações</span>
+        <span class="nav-rotulo">Config</span>
       </button>
     </nav>
 

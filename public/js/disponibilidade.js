@@ -90,10 +90,29 @@ export function classificarColaboradorNoDia(
   alocacaoDia = null,
 ) {
   const grupo = gruposPorId instanceof Map ? gruposPorId.get(colaborador.grupoId) || null : null;
+  const mesISO = dataISO.slice(0, 7);
+  const regMensal =
+    colaborador.alocacaoMensal &&
+    typeof colaborador.alocacaoMensal === "object" &&
+    Object.prototype.hasOwnProperty.call(colaborador.alocacaoMensal, mesISO)
+      ? colaborador.alocacaoMensal[mesISO]
+      : null;
+
   const turnoPadrao = TURNOS_VALIDOS.includes(colaborador.turnoPadrao)
     ? colaborador.turnoPadrao
     : "abertura";
   const postoPadrao = typeof colaborador.postoPadrao === "string" ? colaborador.postoPadrao : "";
+
+  const turnoMensal =
+    regMensal && TURNOS_VALIDOS.includes(regMensal.turno) ? regMensal.turno : null;
+  const postoMensal =
+    regMensal && typeof regMensal.posto === "string" && regMensal.posto.trim().length > 0
+      ? regMensal.posto.trim()
+      : null;
+
+  const turnoBaseMes = turnoMensal || turnoPadrao;
+  const postoBaseMes = postoMensal !== null ? postoMensal : postoPadrao;
+  const usaDefinicaoMensal = Boolean(turnoMensal || postoMensal);
 
   if (!grupo) {
     return {
@@ -104,8 +123,9 @@ export function classificarColaboradorNoDia(
       motivoCodigo: "sem_escala",
       motivoAusencia: "Grupo não encontrado",
       tagDisponivel: null,
-      turnoEfetivo: turnoPadrao,
-      postoEfetivo: postoPadrao,
+      turnoEfetivo: turnoBaseMes,
+      postoEfetivo: postoBaseMes,
+      usaDefinicaoMensal,
       obsDia: "",
       alocadoManual: false,
       vigenteAte: null,
@@ -132,8 +152,9 @@ export function classificarColaboradorNoDia(
         ? `Confirmada até ${formatarDataBR(vigenteAte)}`
         : "Escala não confirmada",
       tagDisponivel: null,
-      turnoEfetivo: turnoPadrao,
-      postoEfetivo: postoPadrao,
+      turnoEfetivo: turnoBaseMes,
+      postoEfetivo: postoBaseMes,
+      usaDefinicaoMensal,
       obsDia: "",
       alocadoManual: false,
       vigenteAte,
@@ -153,17 +174,17 @@ export function classificarColaboradorNoDia(
     const turnoEfetivo =
       alocacaoDia && TURNOS_VALIDOS.includes(alocacaoDia.turno)
         ? alocacaoDia.turno
-        : turnoPadrao;
+        : turnoBaseMes;
     const postoEfetivo =
       alocacaoDia && typeof alocacaoDia.posto === "string"
         ? alocacaoDia.posto
-        : postoPadrao;
+        : postoBaseMes;
     const obsDia =
       alocacaoDia && typeof alocacaoDia.obs === "string" ? alocacaoDia.obs : "";
     const alocadoManual = Boolean(
       alocacaoDia &&
-        (turnoEfetivo !== turnoPadrao ||
-          postoEfetivo !== postoPadrao ||
+        (turnoEfetivo !== turnoBaseMes ||
+          postoEfetivo !== postoBaseMes ||
           obsDia.trim().length > 0),
     );
 
@@ -177,6 +198,7 @@ export function classificarColaboradorNoDia(
       tagDisponivel,
       turnoEfetivo,
       postoEfetivo,
+      usaDefinicaoMensal,
       obsDia,
       alocadoManual,
       vigenteAte,

@@ -1,10 +1,12 @@
 /**
- * Tela de Equipe: cadastro, edição e desativação de colaboradores,
- * busca/filtro por grupo e gestão de exceções, períodos e troca de folga por pessoa.
+ * Tela de Equipe no Console Operacional:
+ * cadastro, importação direta do Excel/CSV, edição rápida em linha,
+ * turno e posto mensais, desativação/exclusão permanente e exceções/troca por pessoa.
  */
 
 import { somarDias } from "../motor.js";
 import { TURNOS_VALIDOS } from "../disponibilidade.js";
+import { analisarImportacaoTexto } from "../importador.js";
 import {
   MAX_MATRICULA_LENGTH,
   MAX_NOME_LENGTH,
@@ -15,6 +17,7 @@ import {
 } from "../storage.js";
 import {
   CARGOS_PP,
+  NOMES_MESES_CURTOS,
   ROTULOS_EXCECAO,
   ROTULOS_TURNO,
   criarEl,
@@ -33,9 +36,6 @@ const OPCOES_TIPO_EXCECAO = Object.freeze([
   { valor: "afastamento", rotulo: "Afastamento" },
 ]);
 
-/**
- * Organiza as exceções de um colaborador por data crescente, enriquecendo com parceiro de troca.
- */
 export function listarExcecoesOrdenadas(excecoesColab = {}) {
   return Object.entries(excecoesColab)
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -51,9 +51,6 @@ export function listarExcecoesOrdenadas(excecoesColab = {}) {
     });
 }
 
-/**
- * Agrupa datas consecutivas com mesmo tipo e observação (sem trocaId) em um período único.
- */
 export function agruparExcecoesPorPeriodo(excecoesOrdenadas = []) {
   const grupos = [];
 
@@ -94,6 +91,190 @@ function obterVigenciaGrupo(grupo) {
   return ultima && ultima.vigenteAte ? ultima.vigenteAte : null;
 }
 
+function formatarMesCurto(mesISO) {
+  const [ano, mes] = mesISO.split("-");
+  const nome = NOMES_MESES_CURTOS[Number(mes) - 1] || mes;
+  return `${nome}/${ano}`;
+}
+
+function renderPainelMensalColaborador(container, contexto, colab, grupo, datalistId) {
+  const {
+    dadosBloqueados,
+    dataHojeISO,
+    estadoEquipe,
+    onAtualizarEstadoEquipe,
+    onSalvarAlocacaoMensal,
+    onRemoverAlocacaoMensal,
+  } = contexto;
+
+  const mesPadrao = estadoEquipe.mesMensalSelecionado || dataHojeISO.slice(0, 7);
+  const mapaMensal = colab.alocacaoMensal || {};
+  const regAtual = mapaMensal[mesPadrao] || { turno: "", posto: "" };
+
+  const btnVoltar = criarEl("button", {
+    className: "btn btn-secundario btn-compacto",
+    text: "← Voltar para a equipe",
+    attrs: { type: "button" },
+  });
+  btnVoltar.addEventListener("click", () => {
+    onAtualizarEstadoEquipe({
+      colaboradorMensalId: null,
+      mensagem: null,
+    });
+  });
+
+  const inputMes = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "eq-mensal-mes",
+      type: "month",
+      value: mesPadrao,
+      required: "",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+  inputMes.addEventListener("change", () => {
+    if (inputMes.value) {
+      onAtualizarEstadoEquipe({ mesMensalSelecionado: inputMes.value });
+    }
+  });
+
+  const selectTurnoMes = criarEl(
+    "select",
+    {
+      className: "campo-select",
+      attrs: { id: "eq-mensal-turno", disabled: dadosBloqueados ? "" : undefined },
+    },
+    [
+      criarEl("option", {
+        text: `Usar padrão (${ROTULOS_TURNO[colab.turnoPadrao] || colab.turnoPadrao})`,
+        attrs: { value: "", selected: !regAtual.turno ? "" : undefined },
+      }),
+      ...TURNOS_VALIDOS.map((tId) =>
+        criarEl("option", {
+          text: ROTULOS_TURNO[tId],
+          attrs: { value: tId, selected: regAtual.turno === tId ? "" : undefined },
+        }),
+      ),
+    ],
+  );
+
+  const inputPostoMes = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "eq-mensal-posto",
+      type: "text",
+      value: regAtual.posto || "",
+      list: datalistId,
+      maxlength: String(MAX_POSTO_LENGTH),
+      placeholder: colab.postoPadrao ? `Padrão: ${colab.postoPadrao}` : "Posto no mês (opcional)",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+
+  const formMensal = criarEl("form", { className: "formulario" }, [
+    criarEl("div", { className: "grade-tres-colunas" }, [
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", { className: "campo-rotulo", text: "Mês", attrs: { for: "eq-mensal-mes" } }),
+        inputMes,
+      ]),
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Turno neste mês",
+          attrs: { for: "eq-mensal-turno" },
+        }),
+        selectTurnoMes,
+      ]),
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Posto neste mês (opcional)",
+          attrs: { for: "eq-mensal-posto" },
+        }),
+        inputPostoMes,
+      ]),
+    ]),
+    criarEl("div", { className: "acoes-linha" }, [
+      criarEl("button", {
+        className: "btn btn-primario",
+        text: "Salvar definição do mês",
+        attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
+      }),
+    ]),
+  ]);
+
+  formMensal.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    if (dadosBloqueados) return;
+    onSalvarAlocacaoMensal({
+      colaboradorId: colab.id,
+      mesISO: inputMes.value,
+      turno: selectTurnoMes.value,
+      posto: inputPostoMes.value,
+    });
+  });
+
+  const mesesCadastrados = Object.entries(mapaMensal).sort(([a], [b]) => (a < b ? -1 : 1));
+  const blocoMeses =
+    mesesCadastrados.length > 0
+      ? criarEl(
+          "ul",
+          { className: "lista-excecoes" },
+          mesesCadastrados.map(([mesISO, reg]) => {
+            const partes = [];
+            if (reg.turno) partes.push(`Turno: ${ROTULOS_TURNO[reg.turno]}`);
+            if (reg.posto) partes.push(`Posto: ${reg.posto}`);
+
+            const btnRem = criarEl("button", {
+              className: "btn-link-micro perigo",
+              text: "Remover",
+              attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+            });
+            btnRem.addEventListener("click", () => {
+              onRemoverAlocacaoMensal({ colaboradorId: colab.id, mesISO });
+            });
+
+            return criarEl("li", { className: "excecao-item" }, [
+              criarEl("div", { className: "excecao-info" }, [
+                criarEl("strong", { className: "excecao-data", text: formatarMesCurto(mesISO) }),
+                criarEl("span", { className: "ausente-obs", text: partes.join(" · ") }),
+              ]),
+              btnRem,
+            ]);
+          }),
+        )
+      : criarEl("p", {
+          className: "texto-suave",
+          text: "Nenhum mês específico configurado. Este colaborador segue o turno e posto padrão em todos os meses.",
+        });
+
+  container.append(
+    criarEl("section", { className: "painel" }, [
+      criarEl("div", { className: "etapa-cabecalho" }, [
+        btnVoltar,
+        criarEl("span", {
+          className: "pill-grupo",
+          text: grupo ? `${grupo.nome} · ${grupo.categoria || ""}` : colab.grupoId.toUpperCase(),
+        }),
+      ]),
+      criarEl("h2", { className: "titulo-secao", text: `Turno e posto mensais de ${colab.nome}` }),
+      criarEl("p", {
+        className: "texto-suave",
+        text: "Ideal para quem alterna de turno ou posto a cada mês. Os ajustes pontuais feitos na aba Dia continuam tendo prioridade.",
+      }),
+      formMensal,
+    ]),
+    criarEl("section", { className: "painel" }, [
+      criarEl("h3", {
+        className: "titulo-subsecao",
+        text: `Meses configurados (${mesesCadastrados.length})`,
+      }),
+      blocoMeses,
+    ]),
+  );
+}
+
 function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
   const {
     dadosLocais,
@@ -131,7 +312,7 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
   const vigenciaAte = obterVigenciaGrupo(grupo);
 
   container.append(
-    criarEl("section", { className: "card" }, [
+    criarEl("section", { className: "painel" }, [
       criarEl("div", { className: "etapa-cabecalho" }, [
         btnVoltar,
         criarEl("span", {
@@ -139,17 +320,16 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
           text: grupo ? `${grupo.nome} · ${grupo.categoria || ""}` : colab.grupoId.toUpperCase(),
         }),
       ]),
-      criarEl("h2", { className: "titulo-secao", text: `Exceções de ${colab.nome}` }),
+      criarEl("h2", { className: "titulo-secao", text: `Exceções e trocas de ${colab.nome}` }),
       criarEl("p", {
         className: "texto-suave",
         text: vigenciaAte
-          ? `Registre folgas extras, banco de horas, férias, afastamentos ou trocas pontuais sem alterar o ciclo do grupo. Escala confirmada até ${formatarDataBR(vigenciaAte)}.`
+          ? `Registre folgas extras, banco de horas, férias, afastamentos ou trocas pontuais. Escala confirmada até ${formatarDataBR(vigenciaAte)}.`
           : "Registre folgas extras, banco de horas, férias, afastamentos ou trocas pontuais sem alterar o ciclo do grupo.",
       }),
     ]),
   );
 
-  // Alternador Exceção / Troca de folga
   const modo = excState.modo || "excecao";
   const btnModoExc = criarEl("button", {
     className: "cal-alternador-btn",
@@ -184,11 +364,15 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
     });
   });
 
-  const cardForm = criarEl("section", { className: "card form-card" }, [
-    criarEl("div", { className: "cal-alternador alternador-dois", attrs: { role: "group", "aria-label": "Modo de registro" } }, [
-      btnModoExc,
-      btnModoTroca,
-    ]),
+  const painelForm = criarEl("section", { className: "painel" }, [
+    criarEl(
+      "div",
+      {
+        className: "cal-alternador alternador-dois",
+        attrs: { role: "group", "aria-label": "Modo de registro" },
+      },
+      [btnModoExc, btnModoTroca],
+    ),
   ]);
 
   if (modo === "excecao") {
@@ -384,7 +568,7 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
       }
     });
 
-    cardForm.append(form);
+    painelForm.append(form);
 
     if (excState.conflitoPendente) {
       const cp = excState.conflitoPendente;
@@ -416,7 +600,7 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
         });
       });
 
-      cardForm.append(
+      painelForm.append(
         criarEl("div", { className: "caixa-confirmacao", attrs: { role: "alert" } }, [
           criarEl("p", {
             className: "caixa-confirmacao-texto",
@@ -427,7 +611,6 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
       );
     }
   } else {
-    // Modo troca de folga atômica
     const editandoTroca = Boolean(excState.trocaEmEdicao);
     const inputFolga = criarEl("input", {
       className: "campo-input",
@@ -548,15 +731,13 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
       }
     });
 
-    cardForm.append(formTroca);
+    painelForm.append(formTroca);
   }
 
-  container.append(cardForm);
+  container.append(painelForm);
 
-  // Lista de exceções agrupadas + histórico recolhível
   const ordenadas = listarExcecoesOrdenadas(excecoesColab);
   const agrupadas = agruparExcecoesPorPeriodo(ordenadas);
-
   const atuaisEFuturas = agrupadas.filter((g) => g.dataFim >= dataHojeISO);
   const passadas = agrupadas.filter((g) => g.dataFim < dataHojeISO).reverse();
 
@@ -577,12 +758,8 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
           : ROTULOS_EXCECAO[item.tipo] || item.tipo;
 
         const subDetalhes = [];
-        if (item.parceiroData) {
-          subDetalhes.push(`Vinculada a ${formatarDataBR(item.parceiroData)}`);
-        }
-        if (item.obs) {
-          subDetalhes.push(item.obs);
-        }
+        if (item.parceiroData) subDetalhes.push(`Vinculada a ${formatarDataBR(item.parceiroData)}`);
+        if (item.obs) subDetalhes.push(item.obs);
 
         const acoes = [];
         if (item.trocaId && item.parceiroData) {
@@ -666,7 +843,223 @@ function renderPainelExcecoesColaborador(container, contexto, colab, grupo) {
     );
   }
 
-  container.append(criarEl("section", { className: "card" }, filhosCardLista));
+  container.append(criarEl("section", { className: "painel" }, filhosCardLista));
+}
+
+function renderPainelImportacao(container, contexto, grupos) {
+  const {
+    dadosLocais,
+    dadosBloqueados,
+    estadoEquipe,
+    onAtualizarEstadoEquipe,
+    onImportarListaColaboradores,
+  } = contexto;
+
+  const imp = estadoEquipe.importacao || {
+    texto: "",
+    modo: "mesclar",
+    previa: null,
+  };
+  const gruposIds = grupos.map((g) => g.id);
+
+  const textarea = criarEl("textarea", {
+    className: "campo-textarea campo-textarea-mono",
+    attrs: {
+      id: "eq-import-texto",
+      placeholder:
+        "Cole aqui direto do Excel ou CSV (com ou sem cabeçalho).\nExemplo:\nMatrícula\tNome\tCargo\tGrupo\tTurno\n10203\tColaborador Exemplo\tAuxiliar Nível 1\tD1\tAbertura",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+  textarea.value = imp.texto || "";
+  textarea.addEventListener("input", () => {
+    imp.texto = textarea.value;
+  });
+
+  const inputArquivoCSV = criarEl("input", {
+    className: "sr-only",
+    attrs: { id: "eq-import-csv", type: "file", accept: ".csv,.tsv,.txt,text/csv,text/plain" },
+  });
+  inputArquivoCSV.addEventListener("change", async () => {
+    const arq = inputArquivoCSV.files && inputArquivoCSV.files[0];
+    if (!arq) return;
+    try {
+      const conteudo = await arq.text();
+      inputArquivoCSV.value = "";
+      const analise = analisarImportacaoTexto(conteudo, {
+        colaboradoresExistentes: dadosLocais.colaboradores,
+        gruposValidosIds: gruposIds,
+      });
+      onAtualizarEstadoEquipe({
+        mensagem: analise.ok ? null : analise.erro,
+        tipoMensagem: "erro",
+        importacao: {
+          ...imp,
+          texto: conteudo,
+          previa: analise.ok ? analise : null,
+        },
+      });
+    } catch {
+      onAtualizarEstadoEquipe({
+        mensagem: "Não foi possível ler o arquivo selecionado.",
+        tipoMensagem: "erro",
+      });
+    }
+  });
+
+  const selectModo = criarEl(
+    "select",
+    {
+      className: "campo-select campo-compacto",
+      attrs: { id: "eq-import-modo", disabled: dadosBloqueados ? "" : undefined },
+    },
+    [
+      criarEl("option", {
+        text: "Mesclar (atualizar existentes e adicionar novos)",
+        attrs: { value: "mesclar", selected: imp.modo === "mesclar" ? "" : undefined },
+      }),
+      criarEl("option", {
+        text: "Apenas adicionar novos (ignorar já cadastrados)",
+        attrs: { value: "apenas_novos", selected: imp.modo === "apenas_novos" ? "" : undefined },
+      }),
+    ],
+  );
+  selectModo.addEventListener("change", () => {
+    onAtualizarEstadoEquipe({
+      importacao: { ...imp, texto: textarea.value, modo: selectModo.value },
+    });
+  });
+
+  const btnAnalisar = criarEl("button", {
+    className: "btn btn-primario",
+    text: "Analisar lista",
+    attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+  });
+  btnAnalisar.addEventListener("click", () => {
+    const analise = analisarImportacaoTexto(textarea.value, {
+      colaboradoresExistentes: dadosLocais.colaboradores,
+      gruposValidosIds: gruposIds,
+    });
+    if (!analise.ok) {
+      onAtualizarEstadoEquipe({
+        mensagem: analise.erro,
+        tipoMensagem: "erro",
+        importacao: { ...imp, texto: textarea.value, previa: null },
+      });
+      return;
+    }
+    onAtualizarEstadoEquipe({
+      mensagem: null,
+      importacao: { ...imp, texto: textarea.value, previa: analise },
+    });
+  });
+
+  const labelArquivo = criarEl(
+    "label",
+    { className: "btn btn-secundario", attrs: { for: "eq-import-csv", tabindex: "0" } },
+    [criarEl("span", { text: "Carregar arquivo CSV/TXT" })],
+  );
+
+  const btnFechar = criarEl("button", {
+    className: "btn btn-secundario",
+    text: "Fechar",
+    attrs: { type: "button" },
+  });
+  btnFechar.addEventListener("click", () => {
+    onAtualizarEstadoEquipe({
+      importadorAberto: false,
+      mensagem: null,
+    });
+  });
+
+  const filhos = [
+    criarEl("h3", { className: "titulo-subsecao", text: "Importar lista do Excel ou CSV" }),
+    criarEl("p", {
+      className: "texto-suave",
+      text: "Copie as células no Excel e cole abaixo (ou carregue um CSV). Os dados ficam salvos apenas no navegador deste aparelho. Depois de importar, use o botão Edição rápida para ajustar grupos, cargos ou excluir quem saiu.",
+    }),
+    textarea,
+    criarEl("div", { className: "campo-grupo" }, [
+      criarEl("label", { className: "campo-rotulo", text: "Quando encontrar pessoa já cadastrada", attrs: { for: "eq-import-modo" } }),
+      selectModo,
+    ]),
+    criarEl("div", { className: "acoes-linha" }, [
+      btnAnalisar,
+      labelArquivo,
+      inputArquivoCSV,
+      btnFechar,
+    ]),
+  ];
+
+  if (imp.previa && imp.previa.ok) {
+    const { itens, resumo, avisos } = imp.previa;
+    const btnConfirmar = criarEl("button", {
+      className: "btn btn-primario",
+      text: `Confirmar importação (${resumo.total})`,
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnConfirmar.addEventListener("click", () => {
+      onImportarListaColaboradores({
+        itens,
+        modo: selectModo.value,
+      });
+    });
+
+    const tabela = criarEl("div", { className: "tabela-previa-wrap" }, [
+      criarEl("table", { className: "tabela-previa" }, [
+        criarEl("thead", {}, [
+          criarEl("tr", {}, [
+            criarEl("th", { text: "Ação" }),
+            criarEl("th", { text: "Mat." }),
+            criarEl("th", { text: "Nome" }),
+            criarEl("th", { text: "Cargo" }),
+            criarEl("th", { text: "Grupo" }),
+            criarEl("th", { text: "Turno" }),
+          ]),
+        ]),
+        criarEl(
+          "tbody",
+          {},
+          itens.slice(0, 60).map((it) =>
+            criarEl("tr", {}, [
+              criarEl("td", {
+                text: it.acao === "novo" ? "Novo" : "Atualizar",
+              }),
+              criarEl("td", { text: it.matricula || "-" }),
+              criarEl("td", { text: it.nome }),
+              criarEl("td", { text: obterRotuloCargo(it.cargo, { curto: true }) || "-" }),
+              criarEl("td", {
+                text: it.grupoPendente
+                  ? `${it.grupoId.toUpperCase()} (ajustar)`
+                  : it.grupoId.toUpperCase(),
+              }),
+              criarEl("td", { text: ROTULOS_TURNO[it.turnoPadrao] || it.turnoPadrao }),
+            ]),
+          ),
+        ),
+      ]),
+    ]);
+
+    filhos.push(
+      criarEl("div", { className: "caixa-confirmacao" }, [
+        criarEl("p", {
+          className: "caixa-confirmacao-texto",
+          text: `Prévia: ${resumo.total} colaborador(es) (${resumo.novos} novo(s), ${resumo.existentes} já cadastrado(s)).`,
+        }),
+        ...(avisos || []).map((av) => criarEl("p", { className: "campo-ajuda", text: av })),
+        tabela,
+        itens.length > 60
+          ? criarEl("p", {
+              className: "campo-ajuda",
+              text: `Mostrando os primeiros 60 de ${itens.length} registros. Todos serão importados.`,
+            })
+          : null,
+        criarEl("div", { className: "acoes-linha" }, [btnConfirmar]),
+      ]),
+    );
+  }
+
+  container.append(criarEl("section", { className: "painel" }, filhos));
 }
 
 export function renderEquipe(container, contexto) {
@@ -680,6 +1073,7 @@ export function renderEquipe(container, contexto) {
     onAdicionarColaborador,
     onAtualizarColaborador,
     onAlternarAtivoColaborador,
+    onExcluirColaborador,
   } = contexto;
 
   container.replaceChildren();
@@ -699,7 +1093,7 @@ export function renderEquipe(container, contexto) {
 
   if (dadosBloqueados) {
     container.append(
-      criarEl("section", { className: "card card-alerta", attrs: { role: "alert" } }, [
+      criarEl("section", { className: "painel painel-alerta", attrs: { role: "alert" } }, [
         criarEl("h2", { className: "titulo-secao", text: "Edição temporariamente bloqueada" }),
         criarEl("p", {
           className: "texto-suave",
@@ -727,14 +1121,33 @@ export function renderEquipe(container, contexto) {
     );
   }
 
-  // Se estiver gerenciando exceções de um colaborador específico
   if (estadoEquipe.colaboradorExcecoesId) {
     const colabAlvo = dadosLocais.colaboradores.find(
       (c) => c.id === estadoEquipe.colaboradorExcecoesId,
     );
     if (colabAlvo) {
-      const grupoAlvo = gruposPorId.get(colabAlvo.grupoId) || null;
-      renderPainelExcecoesColaborador(container, contexto, colabAlvo, grupoAlvo);
+      renderPainelExcecoesColaborador(
+        container,
+        contexto,
+        colabAlvo,
+        gruposPorId.get(colabAlvo.grupoId) || null,
+      );
+      return;
+    }
+  }
+
+  if (estadoEquipe.colaboradorMensalId) {
+    const colabAlvo = dadosLocais.colaboradores.find(
+      (c) => c.id === estadoEquipe.colaboradorMensalId,
+    );
+    if (colabAlvo) {
+      renderPainelMensalColaborador(
+        container,
+        contexto,
+        colabAlvo,
+        gruposPorId.get(colabAlvo.grupoId) || null,
+        datalistId,
+      );
       return;
     }
   }
@@ -742,22 +1155,21 @@ export function renderEquipe(container, contexto) {
   const ativos = dadosLocais.colaboradores.filter((c) => c.ativo !== false);
   const inativos = dadosLocais.colaboradores.filter((c) => c.ativo === false);
 
-  // 1. Cabeçalho da equipe + botão Novo colaborador
+  // 1. Cabeçalho e ações da equipe
   const btnNovo = criarEl("button", {
-    className: estadoEquipe.formularioAberto ? "btn btn-secundario btn-compacto" : "btn btn-primario btn-compacto",
+    className: estadoEquipe.formularioAberto
+      ? "btn btn-secundario btn-compacto"
+      : "btn btn-primario btn-compacto",
     text: estadoEquipe.formularioAberto ? "Fechar formulário" : "+ Novo colaborador",
     attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
   });
   btnNovo.addEventListener("click", () => {
     if (estadoEquipe.formularioAberto) {
-      onAtualizarEstadoEquipe({
-        formularioAberto: false,
-        editandoId: null,
-        mensagem: null,
-      });
+      onAtualizarEstadoEquipe({ formularioAberto: false, editandoId: null, mensagem: null });
     } else {
       onAtualizarEstadoEquipe({
         formularioAberto: true,
+        importadorAberto: false,
         editandoId: null,
         formNome: "",
         formMatricula: "",
@@ -770,8 +1182,43 @@ export function renderEquipe(container, contexto) {
     }
   });
 
+  const btnImportar = criarEl("button", {
+    className: estadoEquipe.importadorAberto
+      ? "btn btn-primario btn-compacto"
+      : "btn btn-secundario btn-compacto",
+    text: "Importar Excel / CSV",
+    attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+  });
+  btnImportar.addEventListener("click", () => {
+    onAtualizarEstadoEquipe({
+      importadorAberto: !estadoEquipe.importadorAberto,
+      formularioAberto: false,
+      editandoId: null,
+      mensagem: null,
+    });
+  });
+
+  const btnEdicaoRapida =
+    dadosLocais.colaboradores.length > 0
+      ? criarEl("button", {
+          className: estadoEquipe.modoEdicaoRapida
+            ? "btn btn-primario btn-compacto"
+            : "btn btn-secundario btn-compacto",
+          text: estadoEquipe.modoEdicaoRapida ? "Sair da edição rápida" : "Edição rápida",
+          attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+        })
+      : null;
+  if (btnEdicaoRapida) {
+    btnEdicaoRapida.addEventListener("click", () => {
+      onAtualizarEstadoEquipe({
+        modoEdicaoRapida: !estadoEquipe.modoEdicaoRapida,
+        mensagem: null,
+      });
+    });
+  }
+
   container.append(
-    criarEl("section", { className: "card" }, [
+    criarEl("section", { className: "painel" }, [
       criarEl("div", { className: "secao-cabecalho" }, [
         criarEl("div", {}, [
           criarEl("h2", { className: "titulo-secao", text: "Equipe de Prevenção de Perdas" }),
@@ -780,10 +1227,14 @@ export function renderEquipe(container, contexto) {
             text: `${ativos.length} ativo(s)${inativos.length > 0 ? ` · ${inativos.length} inativo(s)` : ""} · Dados salvos somente neste aparelho.`,
           }),
         ]),
-        btnNovo,
+        criarEl("div", { className: "acoes-linha" }, [btnNovo, btnImportar, btnEdicaoRapida]),
       ]),
     ]),
   );
+
+  if (estadoEquipe.importadorAberto) {
+    renderPainelImportacao(container, contexto, grupos);
+  }
 
   // 2. Formulário de cadastro / edição
   if (estadoEquipe.formularioAberto) {
@@ -839,7 +1290,6 @@ export function renderEquipe(container, contexto) {
 
     const gruposMasc = grupos.filter((g) => g.categoria === "Masculino");
     const gruposFem = grupos.filter((g) => g.categoria === "Feminino");
-
     const criarOpcaoGrupo = (g) => {
       const ate = obterVigenciaGrupo(g);
       const rotulo = ate ? `${g.nome} (até ${formatarDataBR(ate)})` : g.nome;
@@ -889,7 +1339,7 @@ export function renderEquipe(container, contexto) {
         value: estadoEquipe.formPostoPadrao || "",
         list: datalistId,
         maxlength: String(MAX_POSTO_LENGTH),
-        placeholder: "Opcional (pode variar no dia a dia)",
+        placeholder: "Opcional (pode variar no mês ou no dia)",
         disabled: dadosBloqueados ? "" : undefined,
       },
     });
@@ -900,11 +1350,7 @@ export function renderEquipe(container, contexto) {
       attrs: { type: "button" },
     });
     btnCancelarForm.addEventListener("click", () => {
-      onAtualizarEstadoEquipe({
-        formularioAberto: false,
-        editandoId: null,
-        mensagem: null,
-      });
+      onAtualizarEstadoEquipe({ formularioAberto: false, editandoId: null, mensagem: null });
     });
 
     const formColab = criarEl("form", { className: "formulario" }, [
@@ -936,26 +1382,26 @@ export function renderEquipe(container, contexto) {
           selectGrupo,
         ]),
         criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", { className: "campo-rotulo", text: "Turno padrão", attrs: { for: "eq-form-turno" } }),
+          criarEl("label", {
+            className: "campo-rotulo",
+            text: "Turno padrão",
+            attrs: { for: "eq-form-turno" },
+          }),
           selectTurno,
         ]),
       ]),
       criarEl("div", { className: "campo-grupo" }, [
         criarEl("label", {
           className: "campo-rotulo",
-          text: "Posto mensal (opcional)",
+          text: "Posto mensal padrão (opcional)",
           attrs: { for: "eq-form-posto" },
         }),
         inputPosto,
         criarEl("p", {
           className: "campo-ajuda",
-          text: "Opcional. Se ainda estiver definindo os postos na planilha, pode deixar em branco.",
+          text: 'Se o turno ou posto mudar por mês, use o botão "Mês" no colaborador após salvar.',
         }),
       ]),
-      criarEl("p", {
-        className: "campo-ajuda",
-        text: "Grupos D2, D3, HP2 e I1 têm escala confirmada até 03/01/2027. Após essa data, aparecerão na seção Sem confirmação.",
-      }),
       criarEl("div", { className: "acoes-linha" }, [
         criarEl("button", {
           className: "btn btn-primario",
@@ -984,10 +1430,10 @@ export function renderEquipe(container, contexto) {
       }
     });
 
-    container.append(criarEl("section", { className: "card form-card" }, [formColab]));
+    container.append(criarEl("section", { className: "painel" }, [formColab]));
   }
 
-  // 3. Busca e filtro por grupo
+  // 3. Busca e filtros + Lista compacta da equipe
   const inputBusca = criarEl("input", {
     className: "campo-input",
     attrs: {
@@ -1003,21 +1449,20 @@ export function renderEquipe(container, contexto) {
   const chipsGrupo = criarEl(
     "div",
     { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar por grupo" } },
-    [
-      { id: "todos", nome: "Todos" },
-      ...grupos.map((g) => ({ id: g.id, nome: g.nome })),
-    ].map((op) => {
-      const ativo = grupoFiltroAtivo === op.id;
-      const btn = criarEl("button", {
-        className: ativo ? "chip-filtro ativo" : "chip-filtro",
-        text: op.nome,
-        attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
-      });
-      btn.addEventListener("click", () => {
-        onAtualizarEstadoEquipe({ filtroGrupo: op.id });
-      });
-      return btn;
-    }),
+    [{ id: "todos", nome: "Todos" }, ...grupos.map((g) => ({ id: g.id, nome: g.nome }))].map(
+      (op) => {
+        const ativo = grupoFiltroAtivo === op.id;
+        const btn = criarEl("button", {
+          className: ativo ? "chip-filtro ativo" : "chip-filtro",
+          text: op.nome,
+          attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+        });
+        btn.addEventListener("click", () => {
+          onAtualizarEstadoEquipe({ filtroGrupo: op.id });
+        });
+        return btn;
+      },
+    ),
   );
 
   let blocoInativosCheck = null;
@@ -1039,6 +1484,7 @@ export function renderEquipe(container, contexto) {
   }
 
   const areaLista = criarEl("div");
+  const mesAtualISO = dataHojeISO.slice(0, 7);
 
   const renderListaFiltrada = (termoBusca) => {
     const termo = (termoBusca || "").trim().toLowerCase();
@@ -1047,9 +1493,10 @@ export function renderEquipe(container, contexto) {
       .filter((c) => (grupoFiltroAtivo === "todos" ? true : c.grupoId === grupoFiltroAtivo))
       .filter((c) => {
         if (!termo) return true;
-        const nomeMatch = c.nome.toLowerCase().includes(termo);
-        const matMatch = (c.matricula || "").toLowerCase().includes(termo);
-        return nomeMatch || matMatch;
+        return (
+          c.nome.toLowerCase().includes(termo) ||
+          (c.matricula || "").toLowerCase().includes(termo)
+        );
       })
       .sort((a, b) => {
         if (a.ativo !== b.ativo) return a.ativo ? -1 : 1;
@@ -1058,12 +1505,12 @@ export function renderEquipe(container, contexto) {
 
     if (filtrados.length === 0) {
       areaLista.replaceChildren(
-        criarEl("section", { className: "card" }, [
+        criarEl("section", { className: "painel" }, [
           criarEl("p", {
             className: "texto-suave",
             text:
               dadosLocais.colaboradores.length === 0
-                ? 'Nenhum colaborador cadastrado ainda. Toque em "+ Novo colaborador" para começar.'
+                ? 'Nenhum colaborador cadastrado ainda. Use "+ Novo colaborador" ou "Importar Excel / CSV".'
                 : "Nenhum colaborador encontrado com os filtros atuais.",
           }),
         ]),
@@ -1071,11 +1518,14 @@ export function renderEquipe(container, contexto) {
       return;
     }
 
-    const cards = filtrados.map((colab) => {
+    const linhas = filtrados.map((colab) => {
       const grupo = gruposPorId.get(colab.grupoId) || null;
       const vigenciaAte = obterVigenciaGrupo(grupo);
       const mapaExc = (dadosLocais.excecoes && dadosLocais.excecoes[colab.id]) || {};
       const totalExcFuturas = Object.keys(mapaExc).filter((d) => d >= dataHojeISO).length;
+      const mapaMensal = colab.alocacaoMensal || {};
+      const totalMeses = Object.keys(mapaMensal).length;
+      const mensalAtual = mapaMensal[mesAtualISO];
 
       const tags = [];
       if (colab.matricula) {
@@ -1110,19 +1560,105 @@ export function renderEquipe(container, contexto) {
           }),
         );
       }
+      if (totalMeses > 0) {
+        tags.push(
+          criarEl("span", {
+            className: "pill-mensal",
+            text: mensalAtual?.turno
+              ? `Mês: ${ROTULOS_TURNO[mensalAtual.turno]}`
+              : `${totalMeses} mês(es)`,
+          }),
+        );
+      }
       if (!colab.ativo) {
         tags.push(criarEl("span", { className: "pill-inativo", text: "Inativo" }));
       }
 
-      const detalhes = [ROTULOS_TURNO[colab.turnoPadrao] || colab.turnoPadrao];
-      if (colab.postoPadrao) detalhes.push(`Posto mensal: ${colab.postoPadrao}`);
-      if (totalExcFuturas > 0) {
-        detalhes.push(`${totalExcFuturas} exceção(ões) ativa(s)`);
+      const detalhes = [`Padrão: ${ROTULOS_TURNO[colab.turnoPadrao] || colab.turnoPadrao}`];
+      if (colab.postoPadrao) detalhes.push(`Posto: ${colab.postoPadrao}`);
+      if (totalExcFuturas > 0) detalhes.push(`${totalExcFuturas} exceção(ões)`);
+
+      let controlesRapidos = null;
+      if (estadoEquipe.modoEdicaoRapida && !dadosBloqueados) {
+        const selGrupoRapido = criarEl(
+          "select",
+          {
+            className: "campo-select campo-compacto",
+            attrs: { "aria-label": `Grupo de ${colab.nome}` },
+          },
+          grupos.map((g) =>
+            criarEl("option", {
+              text: `${g.nome} (${g.categoria === "Masculino" ? "M" : "F"})`,
+              attrs: { value: g.id, selected: colab.grupoId === g.id ? "" : undefined },
+            }),
+          ),
+        );
+        selGrupoRapido.addEventListener("change", () => {
+          onAtualizarColaborador({
+            colaboradorId: colab.id,
+            grupoId: selGrupoRapido.value,
+            silencioso: true,
+          });
+        });
+
+        const selCargoRapido = criarEl(
+          "select",
+          {
+            className: "campo-select campo-compacto",
+            attrs: { "aria-label": `Cargo de ${colab.nome}` },
+          },
+          [
+            criarEl("option", {
+              text: "Cargo: não inf.",
+              attrs: { value: "", selected: !colab.cargo ? "" : undefined },
+            }),
+            ...CARGOS_PP.map((c) =>
+              criarEl("option", {
+                text: c.curto,
+                attrs: { value: c.id, selected: colab.cargo === c.id ? "" : undefined },
+              }),
+            ),
+          ],
+        );
+        selCargoRapido.addEventListener("change", () => {
+          onAtualizarColaborador({
+            colaboradorId: colab.id,
+            cargo: selCargoRapido.value,
+            silencioso: true,
+          });
+        });
+
+        const selTurnoRapido = criarEl(
+          "select",
+          {
+            className: "campo-select campo-compacto",
+            attrs: { "aria-label": `Turno de ${colab.nome}` },
+          },
+          TURNOS_VALIDOS.map((tId) =>
+            criarEl("option", {
+              text: ROTULOS_TURNO[tId],
+              attrs: { value: tId, selected: colab.turnoPadrao === tId ? "" : undefined },
+            }),
+          ),
+        );
+        selTurnoRapido.addEventListener("change", () => {
+          onAtualizarColaborador({
+            colaboradorId: colab.id,
+            turnoPadrao: selTurnoRapido.value,
+            silencioso: true,
+          });
+        });
+
+        controlesRapidos = criarEl("div", { className: "edicao-rapida-grade" }, [
+          selGrupoRapido,
+          selCargoRapido,
+          selTurnoRapido,
+        ]);
       }
 
       const btnExcecoes = criarEl("button", {
         className: "btn btn-secundario btn-compacto",
-        text: "Exceções / Troca",
+        text: "Exceções",
         attrs: { type: "button" },
       });
       btnExcecoes.addEventListener("click", () => {
@@ -1145,6 +1681,19 @@ export function renderEquipe(container, contexto) {
         });
       });
 
+      const btnMensal = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Mês",
+        attrs: { type: "button", title: "Turno e posto por mês" },
+      });
+      btnMensal.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({
+          colaboradorMensalId: colab.id,
+          mesMensalSelecionado: mesAtualISO,
+          mensagem: null,
+        });
+      });
+
       const btnEditar = criarEl("button", {
         className: "btn btn-secundario btn-compacto",
         text: "Editar",
@@ -1153,6 +1702,7 @@ export function renderEquipe(container, contexto) {
       btnEditar.addEventListener("click", () => {
         onAtualizarEstadoEquipe({
           formularioAberto: true,
+          importadorAberto: false,
           editandoId: colab.id,
           formNome: colab.nome,
           formMatricula: colab.matricula || "",
@@ -1165,7 +1715,7 @@ export function renderEquipe(container, contexto) {
       });
 
       const btnAtivo = criarEl("button", {
-        className: colab.ativo ? "btn-link-micro perigo" : "btn-link-micro",
+        className: "btn-link-micro",
         text: colab.ativo ? "Desativar" : "Reativar",
         attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
       });
@@ -1173,24 +1723,71 @@ export function renderEquipe(container, contexto) {
         onAlternarAtivoColaborador({ colaboradorId: colab.id, ativo: !colab.ativo });
       });
 
+      const btnExcluir = criarEl("button", {
+        className: "btn-link-micro perigo",
+        text: "Excluir",
+        attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+      });
+      btnExcluir.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({
+          confirmandoExclusaoId: colab.id,
+          mensagem: null,
+        });
+      });
+
+      let caixaExclusao = null;
+      if (estadoEquipe.confirmandoExclusaoId === colab.id) {
+        const btnConfExc = criarEl("button", {
+          className: "btn btn-perigo btn-compacto",
+          text: "Sim, excluir permanentemente",
+          attrs: { type: "button" },
+        });
+        btnConfExc.addEventListener("click", () => {
+          onExcluirColaborador({ colaboradorId: colab.id, nome: colab.nome });
+        });
+
+        const btnCancExc = criarEl("button", {
+          className: "btn btn-secundario btn-compacto",
+          text: "Cancelar",
+          attrs: { type: "button" },
+        });
+        btnCancExc.addEventListener("click", () => {
+          onAtualizarEstadoEquipe({ confirmandoExclusaoId: null });
+        });
+
+        caixaExclusao = criarEl("div", { className: "caixa-confirmacao perigo", attrs: { role: "alert" } }, [
+          criarEl("p", {
+            className: "caixa-confirmacao-texto",
+            text: `Excluir permanentemente ${colab.nome}? Isso remove o colaborador e também suas exceções e ajustes diários. Se quiser manter o histórico, use Desativar.`,
+          }),
+          criarEl("div", { className: "acoes-linha" }, [btnCancExc, btnConfExc]),
+        ]);
+      }
+
       return criarEl(
-        "article",
-        { className: colab.ativo ? "card colab-card" : "card colab-card inativo" },
+        "li",
+        { className: colab.ativo ? "colab-linha" : "colab-linha inativo" },
         [
           criarEl("div", { className: "colab-topo" }, [
-            criarEl("div", { className: "alocacao-identidade" }, [
+            criarEl("div", { className: "alocacao-resumo-pessoa" }, [
               criarEl("strong", { className: "alocacao-nome", text: colab.nome }),
-              ...tags,
+              criarEl("div", { className: "alocacao-identidade" }, tags),
+              criarEl("p", { className: "colab-meta", text: detalhes.join(" · ") }),
             ]),
-            btnAtivo,
+            criarEl("div", { className: "alocacao-acoes-micro" }, [btnAtivo, btnExcluir]),
           ]),
-          criarEl("p", { className: "colab-meta", text: detalhes.join(" · ") }),
-          criarEl("div", { className: "acoes-linha" }, [btnExcecoes, btnEditar]),
+          controlesRapidos,
+          criarEl("div", { className: "acoes-linha" }, [btnExcecoes, btnMensal, btnEditar]),
+          caixaExclusao,
         ],
       );
     });
 
-    areaLista.replaceChildren(...cards);
+    areaLista.replaceChildren(
+      criarEl("section", { className: "painel" }, [
+        criarEl("ul", { className: "lista-linhas" }, linhas),
+      ]),
+    );
   };
 
   inputBusca.addEventListener("input", () => {
@@ -1200,7 +1797,7 @@ export function renderEquipe(container, contexto) {
 
   if (dadosLocais.colaboradores.length > 0) {
     container.append(
-      criarEl("section", { className: "card card-filtros" }, [
+      criarEl("section", { className: "painel" }, [
         inputBusca,
         chipsGrupo,
         blocoInativosCheck,
