@@ -74,24 +74,49 @@ export const ROTULOS_EXCECAO = Object.freeze({
 
 export const ROTULOS_TURNO = Object.freeze({
   abertura: "Abertura",
-  intermedio: "Intermédio",
+  intermedio: "Intermediário",
   fechamento: "Fechamento",
+  "": "Não selecionado",
 });
 
 export const CARGOS_PP = Object.freeze([
-  { id: "auxiliar_1", nome: "Prevenção Nível 1", curto: "Prevenção Nível 1" },
-  { id: "auxiliar_2", nome: "Prevenção Nível 2", curto: "Prevenção Nível 2" },
-  { id: "encarregado", nome: "Encarregado", curto: "Encarregado" },
-  { id: "supervisor", nome: "Supervisor", curto: "Supervisor" },
-  { id: "gerente", nome: "Gerente", curto: "Gerente" },
+  { id: "auxiliar_1", nome: "Prevenção Nível 1", curto: "Prevenção Nível 1", perfil: "operacao" },
+  { id: "auxiliar_2", nome: "Prevenção Nível 2", curto: "Prevenção Nível 2", perfil: "operacao" },
+  { id: "encarregado", nome: "Encarregado", curto: "Encarregado", perfil: "gestao" },
+  { id: "supervisor", nome: "Supervisor", curto: "Supervisor", perfil: "gestao" },
+  { id: "gerente", nome: "Gerente", curto: "Gerente", perfil: "gestao" },
 ]);
 
 export const CARGOS_VALIDOS = Object.freeze(CARGOS_PP.map((c) => c.id));
+export const CARGOS_GESTAO = Object.freeze(["encarregado", "supervisor", "gerente"]);
+export const CARGOS_OPERACAO = Object.freeze(["auxiliar_1", "auxiliar_2"]);
+
+export function ehCargoGestao(cargoId) {
+  return CARGOS_GESTAO.includes(cargoId);
+}
 
 export function obterRotuloCargo(cargoId, { curto = false } = {}) {
   const encontrado = CARGOS_PP.find((c) => c.id === cargoId);
   if (!encontrado) return "";
   return curto ? encontrado.curto : encontrado.nome;
+}
+
+const PREPOSICOES_NOME = new Set(["da", "de", "do", "das", "dos", "e"]);
+
+/**
+ * Reduz o nome completo para o primeiro e segundo nome (preservando preposição
+ * intermediária como "da"/"de", ex.: "João da Silva Oliveira" -> "João da Silva").
+ */
+export function encurtarNomeColaborador(nome) {
+  const partes = String(nome || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (partes.length <= 2) return partes.join(" ");
+  if (PREPOSICOES_NOME.has(partes[1].toLowerCase()) && partes.length >= 3) {
+    return `${partes[0]} ${partes[1]} ${partes[2]}`;
+  }
+  return `${partes[0]} ${partes[1]}`;
 }
 
 export function criarEl(tag, opcoes = {}, filhos = []) {

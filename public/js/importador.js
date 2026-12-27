@@ -5,6 +5,9 @@
  */
 
 import { TURNOS_VALIDOS } from "./disponibilidade.js";
+import { ehCargoGestao } from "./ui.js";
+
+const GRUPOS_PP_PADRAO = Object.freeze(["d1", "d2", "d3", "d4", "hp1", "hp2", "i1", "x", "y", "z"]);
 
 function normalizarTextoChave(texto) {
   return String(texto || "")
@@ -46,7 +49,7 @@ export function interpretarCargo(valor) {
   return "";
 }
 
-export function interpretarGrupo(valor, gruposValidosIds = ["d1", "d2", "d3", "d4", "hp1", "hp2", "i1"]) {
+export function interpretarGrupo(valor, gruposValidosIds = GRUPOS_PP_PADRAO) {
   const limpo = normalizarTextoChave(valor)
     .replace(/^grupo\s+/, "")
     .replace(/[\s-]+/g, "");
@@ -55,6 +58,11 @@ export function interpretarGrupo(valor, gruposValidosIds = ["d1", "d2", "d3", "d
     return limpo;
   }
   return null;
+}
+
+function ehNomeSetorNaoPosto(valor) {
+  const norm = normalizarTextoChave(valor);
+  return norm === "prevencao de perdas" || norm === "prevencao";
 }
 
 export function interpretarTurno(valor) {
@@ -125,7 +133,7 @@ function mapearCabecalho(colunas) {
       if (mapa.grupo === undefined) mapa.grupo = idx;
     } else if (n.includes("turno") || n.includes("horario")) {
       if (mapa.turno === undefined) mapa.turno = idx;
-    } else if (n.includes("posto") || n.includes("setor") || n.includes("local")) {
+    } else if (n.includes("posto")) {
       if (mapa.posto === undefined) mapa.posto = idx;
     }
   });
@@ -139,7 +147,7 @@ export function analisarImportacaoTexto(
   textoBruto,
   {
     colaboradoresExistentes = [],
-    gruposValidosIds = ["d1", "d2", "d3", "d4", "hp1", "hp2", "i1"],
+    gruposValidosIds = GRUPOS_PP_PADRAO,
     grupoPadraoFallback = "d1",
   } = {},
 ) {
@@ -247,6 +255,9 @@ export function analisarImportacaoTexto(
           cargo = cg;
           continue;
         }
+        if (ehNomeSetorNaoPosto(celula)) {
+          continue;
+        }
         if (!postoPadrao) {
           postoPadrao = celula;
         }
@@ -255,7 +266,7 @@ export function analisarImportacaoTexto(
 
     nome = nome.trim();
     matricula = matricula.trim();
-    postoPadrao = postoPadrao.trim();
+    postoPadrao = ehNomeSetorNaoPosto(postoPadrao) ? "" : postoPadrao.trim();
 
     if (!nome) {
       avisos.push(`Linha ${i + (temCabecalho ? 2 : 1)} ignorada por não conter nome.`);
@@ -264,7 +275,7 @@ export function analisarImportacaoTexto(
 
     let grupoPendente = false;
     if (!grupoId) {
-      grupoId = grupoPadraoFallback;
+      grupoId = ehCargoGestao(cargo) && gruposValidosIds.includes("x") ? "x" : grupoPadraoFallback;
       grupoPendente = true;
       semGrupoCount += 1;
     }
@@ -280,7 +291,7 @@ export function analisarImportacaoTexto(
       cargo,
       grupoId,
       grupoPendente,
-      turnoPadrao: turnoPadrao || "abertura",
+      turnoPadrao: turnoPadrao || "",
       postoPadrao,
       existenteId: existente ? existente.id : null,
       acao: existente ? "atualizar" : "novo",

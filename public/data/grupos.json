@@ -11,6 +11,7 @@
     {
       "id": "d1",
       "nome": "D1",
+      "perfil": "operacao",
       "categoria": "Masculino",
       "setores": ["prevencao-de-perdas"],
       "escalas": [
@@ -32,6 +33,7 @@
     {
       "id": "d2",
       "nome": "D2",
+      "perfil": "operacao",
       "categoria": "Masculino",
       "setores": ["prevencao-de-perdas"],
       "escalas": [
@@ -53,6 +55,7 @@
     {
       "id": "d3",
       "nome": "D3",
+      "perfil": "operacao",
       "categoria": "Masculino",
       "setores": ["prevencao-de-perdas"],
       "escalas": [
@@ -74,6 +77,7 @@
     {
       "id": "d4",
       "nome": "D4",
+      "perfil": "operacao",
       "categoria": "Masculino",
       "setores": ["prevencao-de-perdas"],
       "escalas": [
@@ -95,6 +99,7 @@
     {
       "id": "hp1",
       "nome": "HP1",
+      "perfil": "operacao",
       "categoria": "Feminino",
       "setores": ["prevencao-de-perdas"],
       "escalas": [
@@ -116,6 +121,7 @@
     {
       "id": "hp2",
       "nome": "HP2",
+      "perfil": "operacao",
       "categoria": "Feminino",
       "setores": ["prevencao-de-perdas"],
       "escalas": [
@@ -137,6 +143,7 @@
     {
       "id": "i1",
       "nome": "I1",
+      "perfil": "operacao",
       "categoria": "Feminino",
       "setores": ["prevencao-de-perdas"],
       "escalas": [
@@ -148,6 +155,66 @@
             [3, 7],
             [5, 6],
             [5, 7]
+          ],
+          "entrada": "07:45",
+          "saida": "17:39",
+          "intervalo": ["11:30", "13:00"]
+        }
+      ]
+    },
+    {
+      "id": "x",
+      "nome": "X",
+      "perfil": "gestao",
+      "setores": ["prevencao-de-perdas"],
+      "escalas": [
+        {
+          "vigenteDesde": "2026-12-14",
+          "ancora": "2026-12-14",
+          "semanas": [
+            [2, 5],
+            [3, 7],
+            [1, 4]
+          ],
+          "entrada": "07:45",
+          "saida": "17:39",
+          "intervalo": ["11:30", "13:00"]
+        }
+      ]
+    },
+    {
+      "id": "y",
+      "nome": "Y",
+      "perfil": "gestao",
+      "setores": ["prevencao-de-perdas"],
+      "escalas": [
+        {
+          "vigenteDesde": "2026-12-14",
+          "ancora": "2026-12-14",
+          "semanas": [
+            [3, 7],
+            [1, 4],
+            [2, 5]
+          ],
+          "entrada": "07:45",
+          "saida": "17:39",
+          "intervalo": ["11:30", "13:00"]
+        }
+      ]
+    },
+    {
+      "id": "z",
+      "nome": "Z",
+      "perfil": "gestao",
+      "setores": ["prevencao-de-perdas"],
+      "escalas": [
+        {
+          "vigenteDesde": "2026-12-14",
+          "ancora": "2026-12-14",
+          "semanas": [
+            [1, 4],
+            [2, 5],
+            [3, 7]
           ],
           "entrada": "07:45",
           "saida": "17:39",

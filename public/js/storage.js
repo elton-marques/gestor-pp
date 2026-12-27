@@ -39,6 +39,19 @@ const REGEX_ID = /^[a-z0-9][a-z0-9_-]*$/i;
 const REGEX_ID_GRUPO = /^[a-z0-9][a-z0-9_-]*$/;
 const REGEX_MES_ISO = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
+function limparPostoSeNomeSetor(posto) {
+  const limpo = typeof posto === "string" ? posto.trim() : "";
+  if (!limpo) return "";
+  const norm = limpo
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (norm === "prevencao de perdas" || norm === "prevencao") {
+    return "";
+  }
+  return limpo;
+}
+
 function ehObjetoSimples(valor) {
   return valor !== null && typeof valor === "object" && !Array.isArray(valor);
 }
@@ -130,7 +143,12 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
     if (Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(colab.grupoId)) {
       throw new Error(`Grupo "${colab.grupoId}" não pertence aos grupos de Prevenção de Perdas.`);
     }
-    if (!TURNOS_VALIDOS.includes(colab.turnoPadrao)) {
+    if (
+      colab.turnoPadrao !== undefined &&
+      colab.turnoPadrao !== null &&
+      colab.turnoPadrao !== "" &&
+      !TURNOS_VALIDOS.includes(colab.turnoPadrao)
+    ) {
       throw new Error(`Turno padrão inválido para "${colab.nome}": "${String(colab.turnoPadrao)}".`);
     }
     if (colab.postoPadrao !== undefined && colab.postoPadrao !== null) {
@@ -255,7 +273,7 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
           if (!ehObjetoSimples(aloc)) {
             throw new Error(`Alocação inválida em ${dataISO} para "${colabId}".`);
           }
-          if (!TURNOS_VALIDOS.includes(aloc.turno)) {
+          if (aloc.turno !== "" && !TURNOS_VALIDOS.includes(aloc.turno)) {
             throw new Error(`Turno inválido na alocação de ${dataISO}: "${String(aloc.turno)}".`);
           }
           if (aloc.posto !== undefined && aloc.posto !== null) {
@@ -324,7 +342,7 @@ function normalizarDados(dados) {
           typeof regMes.turno === "string" && TURNOS_VALIDOS.includes(regMes.turno)
             ? regMes.turno
             : "";
-        const posto = typeof regMes.posto === "string" ? regMes.posto.trim() : "";
+        const posto = limparPostoSeNomeSetor(regMes.posto);
         if (turno || posto) {
           mensalLimpo[mesISO] = { turno, posto };
         }
@@ -336,8 +354,11 @@ function normalizarDados(dados) {
       matricula: typeof c.matricula === "string" ? c.matricula.trim() : "",
       cargo: typeof c.cargo === "string" && CARGOS_VALIDOS.includes(c.cargo) ? c.cargo : "",
       grupoId: c.grupoId,
-      turnoPadrao: c.turnoPadrao,
-      postoPadrao: typeof c.postoPadrao === "string" ? c.postoPadrao.trim() : "",
+      turnoPadrao:
+        typeof c.turnoPadrao === "string" && TURNOS_VALIDOS.includes(c.turnoPadrao)
+          ? c.turnoPadrao
+          : "",
+      postoPadrao: limparPostoSeNomeSetor(c.postoPadrao),
       alocacaoMensal: mensalLimpo,
       ativo: Boolean(c.ativo),
     };
@@ -513,7 +534,7 @@ export function adicionarColaborador(
     matricula = "",
     cargo = "",
     grupoId,
-    turnoPadrao = "abertura",
+    turnoPadrao = "",
     postoPadrao = "",
     gruposValidosIds = null,
     bloqueado = false,
@@ -537,10 +558,11 @@ export function adicionarColaborador(
   if (Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(grupoId)) {
     throw new Error("Selecione um grupo válido de Prevenção de Perdas.");
   }
-  if (!TURNOS_VALIDOS.includes(turnoPadrao)) {
-    throw new Error("Selecione um turno padrão válido.");
+  const turnoLimpo = String(turnoPadrao || "").trim();
+  if (turnoLimpo !== "" && !TURNOS_VALIDOS.includes(turnoLimpo)) {
+    throw new Error("Selecione um turno padrão válido ou deixe não selecionado.");
   }
-  const postoLimpo = String(postoPadrao || "").trim();
+  const postoLimpo = limparPostoSeNomeSetor(postoPadrao);
   if (postoLimpo.length > MAX_POSTO_LENGTH) {
     throw new Error(`O posto mensal deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
   }
@@ -552,7 +574,7 @@ export function adicionarColaborador(
     matricula: matriculaLimpa,
     cargo: cargoLimpo,
     grupoId,
-    turnoPadrao,
+    turnoPadrao: turnoLimpo,
     postoPadrao: postoLimpo,
     alocacaoMensal: {},
     ativo: true,
@@ -615,13 +637,14 @@ export function atualizarColaborador(
     alvo.grupoId = grupoId;
   }
   if (turnoPadrao !== undefined) {
-    if (!TURNOS_VALIDOS.includes(turnoPadrao)) {
-      throw new Error("Selecione um turno padrão válido.");
+    const turnoLimpo = String(turnoPadrao || "").trim();
+    if (turnoLimpo !== "" && !TURNOS_VALIDOS.includes(turnoLimpo)) {
+      throw new Error("Selecione um turno padrão válido ou deixe não selecionado.");
     }
-    alvo.turnoPadrao = turnoPadrao;
+    alvo.turnoPadrao = turnoLimpo;
   }
   if (postoPadrao !== undefined) {
-    const postoLimpo = String(postoPadrao || "").trim();
+    const postoLimpo = limparPostoSeNomeSetor(postoPadrao);
     if (postoLimpo.length > MAX_POSTO_LENGTH) {
       throw new Error(`O posto mensal deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
     }
@@ -771,8 +794,8 @@ export function importarListaColaboradores(
       Array.isArray(gruposValidosIds) && !gruposValidosIds.includes(item.grupoId)
         ? gruposValidosIds[0]
         : item.grupoId || "d1";
-    const turnoPadrao = TURNOS_VALIDOS.includes(item.turnoPadrao) ? item.turnoPadrao : "abertura";
-    const postoLimpo = String(item.postoPadrao || "").trim().slice(0, MAX_POSTO_LENGTH);
+    const turnoPadrao = TURNOS_VALIDOS.includes(item.turnoPadrao) ? item.turnoPadrao : "";
+    const postoLimpo = limparPostoSeNomeSetor(item.postoPadrao).slice(0, MAX_POSTO_LENGTH);
 
     const existente = item.existenteId
       ? proximo.colaboradores.find((c) => c.id === item.existenteId)
@@ -1117,13 +1140,14 @@ export function removerPeriodoExcecoes(
 export function salvarAlocacaoDia(
   storage,
   dadosAtuais,
-  { dataISO, colaboradorId, turno, posto = "", obs = "", bloqueado = false },
+  { dataISO, colaboradorId, turno = "", posto = "", obs = "", bloqueado = false },
 ) {
   paraTimestampUTC(dataISO);
-  if (!TURNOS_VALIDOS.includes(turno)) {
+  const turnoLimpo = String(turno || "").trim();
+  if (turnoLimpo !== "" && !TURNOS_VALIDOS.includes(turnoLimpo)) {
     throw new Error("Turno inválido para alocação.");
   }
-  const postoLimpo = String(posto || "").trim();
+  const postoLimpo = limparPostoSeNomeSetor(posto);
   if (postoLimpo.length > MAX_POSTO_LENGTH) {
     throw new Error(`Posto deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
   }
@@ -1145,14 +1169,14 @@ export function salvarAlocacaoDia(
   const mesISO = dataISO.slice(0, 7);
   const regMes = colab.alocacaoMensal && colab.alocacaoMensal[mesISO];
   const turnoBase =
-    regMes && TURNOS_VALIDOS.includes(regMes.turno) ? regMes.turno : colab.turnoPadrao;
+    regMes && TURNOS_VALIDOS.includes(regMes.turno) ? regMes.turno : colab.turnoPadrao || "";
   const postoBase =
     regMes && typeof regMes.posto === "string" && regMes.posto.trim()
       ? regMes.posto.trim()
       : colab.postoPadrao || "";
 
   const igualAoPadrao =
-    turno === turnoBase &&
+    turnoLimpo === turnoBase &&
     postoLimpo === postoBase &&
     obsLimpa.length === 0;
 
@@ -1160,7 +1184,7 @@ export function salvarAlocacaoDia(
     delete proximo.escalaDiaria[dataISO].alocacoes[colaboradorId];
   } else {
     proximo.escalaDiaria[dataISO].alocacoes[colaboradorId] = {
-      turno,
+      turno: turnoLimpo,
       posto: postoLimpo,
       obs: obsLimpa,
     };

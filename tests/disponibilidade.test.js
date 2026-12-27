@@ -210,15 +210,33 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
   const texto = gerarTextoWhatsApp(diaDomingo);
   assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
   assert.match(texto, /\*Abertura \(08:45 às 18:19\)\*/);
-  assert.match(texto, /Pessoa Um \[2040\] \(Encarregado \| Portaria \| D1\)/);
+  assert.match(texto, /Pessoa Um \(Portaria\)/);
   assert.match(texto, /\*Ausentes \/ Folgas \(3\):\*/);
-  assert.match(texto, /Pessoa Dois \(D4\): Folga da escala/);
-  assert.match(texto, /Pessoa Quatro \(D1\): Atestado/);
-  assert.match(texto, /Pessoa Três \(HP1\): Férias/);
+  assert.match(texto, /Pessoa Dois: Folga da escala/);
+  assert.match(texto, /Pessoa Quatro: Atestado/);
+  assert.match(texto, /Pessoa Três: Férias/);
 
   assert.equal(obterTextoHorarioTurno("abertura", false), "07:45 às 17:39");
   assert.equal(obterTextoHorarioTurno("abertura", true), "08:45 às 18:19");
+  assert.equal(obterTextoHorarioTurno("intermedio", false), "09:00 às 18:54");
+  assert.equal(obterTextoHorarioTurno("fechamento", false), "11:00 às 20:54");
   assert.equal(obterTextoHorarioTurno("fechamento", true), "dom/fer a confirmar");
+});
+
+test("colaboradores sem turno padrão definido são contabilizados em semTurno", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  const colaboradores = [
+    { id: "c1", nome: "Pessoa Sem Turno", grupoId: "x", turnoPadrao: "", postoPadrao: "", ativo: true },
+  ];
+  // 2026-12-28 (segunda, semana 3 de X: folga [1,4] -> folga); 2026-12-29 (terça -> trabalha)
+  const dia = calcularDisponibilidadeDia("2026-12-29", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+  });
+  assert.equal(dia.resumo.totalDisponiveis, 1);
+  assert.equal(dia.resumo.porTurno.semTurno, 1);
+  assert.equal(dia.disponiveis[0].turnoEfetivo, "");
 });
 
 test("agruparExcecoesPorPeriodo agrupa dias consecutivos e preserva trocas individuais", () => {

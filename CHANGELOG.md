@@ -4,6 +4,12 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [1.5.0] - 2026-12-27
+- Adicionados os grupos X, Y e Z exclusivos para Gestão (Encarregado, Supervisor e Gerente), separados dos 7 grupos da Operação (D1 a D4, HP1, HP2 e I1).
+- Turno padrão passa a iniciar como Não selecionado para escolha manual pelo supervisor, com rótulo Intermediário (09:00 às 18:54), Abertura (07:45 às 17:39) e Fechamento (11:00 às 20:54).
+- Escala diária e WhatsApp simplificados exibindo apenas primeiro e segundo nome e menos informações na tela.
+- Importador corrigido para nunca mapear a coluna Setor nem o valor Prevenção de Perdas como posto, com limpeza automática de registros antigos.
+
 ## [1.4.0] - 2026-12-27
 - Adicionado tipo `atestado` nas ausências e atalhos diretos na aba Equipe para cadastrar Atestado, Férias e Outras ausências (no topo da equipe e por colaborador).
 - Nomenclatura dos cargos atualizada para Prevenção Nível 1, Prevenção Nível 2, Encarregado, Supervisor e Gerente.

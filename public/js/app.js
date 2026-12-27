@@ -40,7 +40,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 
-const VERSAO_APP = "1.4.0";
+const VERSAO_APP = "1.5.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -86,7 +86,7 @@ const estado = {
     formMatricula: "",
     formCargo: "auxiliar_1",
     formGrupoId: "d1",
-    formTurnoPadrao: "abertura",
+    formTurnoPadrao: "",
     formPostoPadrao: "",
     colaboradorExcecoesId: null,
     colaboradorMensalId: null,

@@ -385,4 +385,15 @@ test("exclusão permanente limpa colaborador, exceções e ajustes; turno/posto 
   assert.equal(dados.colaboradores.length, 1);
   assert.equal(dados.excecoes[colaborador.id], undefined);
   assert.equal(dados.escalaDiaria["2026-12-29"], undefined);
+
+  // Nome do setor "Prevenção de Perdas" nunca persiste como posto, e turno padrão pode ser ""
+  const semTurno = adicionarColaborador(storage, dados, {
+    nome: "Gestor Teste",
+    cargo: "supervisor",
+    grupoId: "y",
+    turnoPadrao: "",
+    postoPadrao: "Prevenção de Perdas",
+  });
+  assert.equal(semTurno.dados.colaboradores.at(-1).turnoPadrao, "");
+  assert.equal(semTurno.dados.colaboradores.at(-1).postoPadrao, "");
 });

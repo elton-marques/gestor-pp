@@ -14,8 +14,8 @@ import {
   ROTULOS_EXCECAO,
   ROTULOS_TURNO,
   capitalizarPrimeira,
+  encurtarNomeColaborador,
   formatarDataBR,
-  obterRotuloCargo,
 } from "./ui.js";
 
 export const TURNOS_VALIDOS = Object.freeze(["abertura", "intermedio", "fechamento"]);
@@ -39,7 +39,7 @@ export const TURNOS_REFERENCIA = Object.freeze({
   }),
   intermedio: Object.freeze({
     id: "intermedio",
-    nome: "Intermédio",
+    nome: "Intermediário",
     semana: Object.freeze({
       entrada: "09:00",
       saida: "18:54",
@@ -100,7 +100,7 @@ export function classificarColaboradorNoDia(
 
   const turnoPadrao = TURNOS_VALIDOS.includes(colaborador.turnoPadrao)
     ? colaborador.turnoPadrao
-    : "abertura";
+    : "";
   const postoPadrao = typeof colaborador.postoPadrao === "string" ? colaborador.postoPadrao : "";
 
   const turnoMensal =
@@ -241,14 +241,23 @@ export function classificarColaboradorNoDia(
 }
 
 function ordenarDisponiveis(a, b) {
-  const idxA = TURNOS_VALIDOS.indexOf(a.turnoEfetivo);
-  const idxB = TURNOS_VALIDOS.indexOf(b.turnoEfetivo);
+  const ordem = ["abertura", "intermedio", "fechamento", ""];
+  const idxA = ordem.indexOf(a.turnoEfetivo || "");
+  const idxB = ordem.indexOf(b.turnoEfetivo || "");
   if (idxA !== idxB) return idxA - idxB;
-  return a.colaborador.nome.localeCompare(b.colaborador.nome, "pt-BR", { sensitivity: "base" });
+  return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+    encurtarNomeColaborador(b.colaborador.nome),
+    "pt-BR",
+    { sensitivity: "base" },
+  );
 }
 
 function ordenarPorNome(a, b) {
-  return a.colaborador.nome.localeCompare(b.colaborador.nome, "pt-BR", { sensitivity: "base" });
+  return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+    encurtarNomeColaborador(b.colaborador.nome),
+    "pt-BR",
+    { sensitivity: "base" },
+  );
 }
 
 /**
@@ -334,12 +343,14 @@ export function calcularDisponibilidadeDia(
   indisponiveis.sort(ordenarPorNome);
   semConfirmacao.sort(ordenarPorNome);
 
-  const porTurno = { abertura: 0, intermedio: 0, fechamento: 0 };
+  const porTurno = { abertura: 0, intermedio: 0, fechamento: 0, semTurno: 0 };
   const porCategoria = { Masculino: 0, Feminino: 0 };
 
   for (const item of disponiveis) {
-    if (Object.prototype.hasOwnProperty.call(porTurno, item.turnoEfetivo)) {
+    if (item.turnoEfetivo && Object.prototype.hasOwnProperty.call(porTurno, item.turnoEfetivo)) {
       porTurno[item.turnoEfetivo] += 1;
+    } else {
+      porTurno.semTurno += 1;
     }
     if (item.categoria && Object.prototype.hasOwnProperty.call(porCategoria, item.categoria)) {
       porCategoria[item.categoria] += 1;
@@ -386,8 +397,11 @@ export function filtrarDisponibilidadeDia(
     categoria === "todas" || item.categoria === categoria;
   const passaCargo = (item) =>
     cargo === "todos" || (item.colaborador.cargo || "") === cargo;
-  const passaTurno = (item) =>
-    turno === "todos" || item.turnoEfetivo === turno;
+  const passaTurno = (item) => {
+    if (turno === "todos") return true;
+    if (turno === "sem_turno") return !item.turnoEfetivo;
+    return item.turnoEfetivo === turno;
+  };
 
   return {
     ...resultadoDia,
@@ -516,33 +530,32 @@ export function gerarTextoWhatsApp(resultadoDia) {
       linhas.push(`*${nomeTurno} (${horarioTxt})* (${listaTurno.length})`);
 
       for (const item of listaTurno) {
-        const detalhes = [];
-        const cargoCurto = obterRotuloCargo(item.colaborador.cargo, { curto: true });
-        if (cargoCurto) {
-          detalhes.push(cargoCurto);
-        }
-        if (item.postoEfetivo && item.postoEfetivo.trim()) {
-          detalhes.push(item.postoEfetivo.trim());
-        }
-        if (item.grupo && item.grupo.nome) {
-          detalhes.push(item.grupo.nome);
-        }
-        const matTxt =
-          item.colaborador.matricula && item.colaborador.matricula.trim()
-            ? ` [${item.colaborador.matricula.trim()}]`
+        const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
+        const postoTxt =
+          item.postoEfetivo && item.postoEfetivo.trim()
+            ? ` (${item.postoEfetivo.trim()})`
             : "";
-        const blocoDetalhes = detalhes.length > 0 ? ` (${detalhes.join(" | ")})` : "";
         const extras = [];
-        if (item.tagDisponivel) {
-          extras.push(item.tagDisponivel);
-        }
-        if (item.obsDia && item.obsDia.trim()) {
-          extras.push(item.obsDia.trim());
-        }
+        if (item.tagDisponivel) extras.push(item.tagDisponivel);
+        if (item.obsDia && item.obsDia.trim()) extras.push(item.obsDia.trim());
         const sufixoExtra = extras.length > 0 ? ` [${extras.join(" | ")}]` : "";
-        linhas.push(`• ${item.colaborador.nome}${matTxt}${blocoDetalhes}${sufixoExtra}`);
+        linhas.push(`• ${nomeCurto}${postoTxt}${sufixoExtra}`);
       }
 
+      linhas.push("");
+    }
+
+    const semTurnoLista = resultadoDia.disponiveis.filter((item) => !item.turnoEfetivo);
+    if (semTurnoLista.length > 0) {
+      linhas.push(`*Turno a definir* (${semTurnoLista.length})`);
+      for (const item of semTurnoLista) {
+        const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
+        const postoTxt =
+          item.postoEfetivo && item.postoEfetivo.trim()
+            ? ` (${item.postoEfetivo.trim()})`
+            : "";
+        linhas.push(`• ${nomeCurto}${postoTxt}`);
+      }
       linhas.push("");
     }
   }
@@ -556,12 +569,12 @@ export function gerarTextoWhatsApp(resultadoDia) {
   if (resultadoDia.indisponiveis.length > 0) {
     linhas.push(`*Ausentes / Folgas (${resultadoDia.indisponiveis.length}):*`);
     for (const item of resultadoDia.indisponiveis) {
-      const grupoTxt = item.grupo ? ` (${item.grupo.nome})` : "";
+      const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
       const obsExcecao =
         item.infoDia && item.infoDia.excecao && item.infoDia.excecao.obs
           ? ` (${item.infoDia.excecao.obs})`
           : "";
-      linhas.push(`• ${item.colaborador.nome}${grupoTxt}: ${item.motivoAusencia}${obsExcecao}`);
+      linhas.push(`• ${nomeCurto}: ${item.motivoAusencia}${obsExcecao}`);
     }
     linhas.push("");
   }
@@ -569,8 +582,9 @@ export function gerarTextoWhatsApp(resultadoDia) {
   if (resultadoDia.semConfirmacao.length > 0) {
     linhas.push(`*Escala não confirmada (${resultadoDia.semConfirmacao.length}):*`);
     for (const item of resultadoDia.semConfirmacao) {
+      const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
       const grupoTxt = item.grupo ? ` (${item.grupo.nome})` : "";
-      linhas.push(`• ${item.colaborador.nome}${grupoTxt}: confirmar na escala oficial`);
+      linhas.push(`• ${nomeCurto}${grupoTxt}: confirmar na escala oficial`);
     }
     linhas.push("");
   }

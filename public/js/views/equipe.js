@@ -22,9 +22,18 @@ import {
   ROTULOS_TURNO,
   criarEl,
   criarSelectEstilizado,
+  ehCargoGestao,
+  encurtarNomeColaborador,
   formatarDataBR,
   obterRotuloCargo,
 } from "../ui.js";
+
+function filtrarGruposPorCargo(grupos, cargoId) {
+  if (!cargoId) return grupos;
+  const perfil = ehCargoGestao(cargoId) ? "gestao" : "operacao";
+  const filtrados = grupos.filter((g) => (g.perfil || "operacao") === perfil);
+  return filtrados.length > 0 ? filtrados : grupos;
+}
 
 function criarSelectPostosEquipe(id, valorAtual, postosCadastrados, disabled = false) {
   const opcoes = [
@@ -176,7 +185,7 @@ function renderPainelMensalColaborador(container, contexto, colab, grupo, postos
     },
     [
       criarEl("option", {
-        text: `Usar padrão (${ROTULOS_TURNO[colab.turnoPadrao] || colab.turnoPadrao})`,
+        text: `Usar padrão (${ROTULOS_TURNO[colab.turnoPadrao || ""] || "Não selecionado"})`,
         attrs: { value: "", selected: !regAtual.turno ? "" : undefined },
       }),
       ...TURNOS_VALIDOS.map((tId) =>
@@ -1047,14 +1056,16 @@ function renderPainelImportacao(container, contexto, grupos) {
                 text: it.acao === "novo" ? "Novo" : "Atualizar",
               }),
               criarEl("td", { text: it.matricula || "-" }),
-              criarEl("td", { text: it.nome }),
+              criarEl("td", { text: encurtarNomeColaborador(it.nome) }),
               criarEl("td", { text: obterRotuloCargo(it.cargo, { curto: true }) || "-" }),
               criarEl("td", {
                 text: it.grupoPendente
                   ? `${it.grupoId.toUpperCase()} (ajustar)`
                   : it.grupoId.toUpperCase(),
               }),
-              criarEl("td", { text: ROTULOS_TURNO[it.turnoPadrao] || it.turnoPadrao }),
+              criarEl("td", {
+                text: it.turnoPadrao ? ROTULOS_TURNO[it.turnoPadrao] : "Não selecionado",
+              }),
             ]),
           ),
         ),
@@ -1219,7 +1230,7 @@ export function renderEquipe(container, contexto) {
         formMatricula: "",
         formCargo: "auxiliar_1",
         formGrupoId: grupos[0] ? grupos[0].id : "d1",
-        formTurnoPadrao: "abertura",
+        formTurnoPadrao: "",
         formPostoPadrao: "",
         mensagem: null,
       });
@@ -1335,7 +1346,7 @@ export function renderEquipe(container, contexto) {
       { attrs: { id: "eq-rap-colab", disabled: dadosBloqueados ? "" : undefined } },
       ativosOrdenados.map((c) =>
         criarEl("option", {
-          text: `${c.nome}${c.matricula ? ` (${c.matricula})` : ""}`,
+          text: `${encurtarNomeColaborador(c.nome)}${c.matricula ? ` (${c.matricula})` : ""}`,
           attrs: { value: c.id, selected: c.id === colabSelId ? "" : undefined },
         }),
       ),
@@ -1605,7 +1616,7 @@ export function renderEquipe(container, contexto) {
         type: "text",
         value: estadoEquipe.formNome || "",
         maxlength: String(MAX_NOME_LENGTH),
-        placeholder: "Nome ou apelido na equipe",
+        placeholder: "Primeiro e segundo nome",
         required: "",
         disabled: dadosBloqueados ? "" : undefined,
       },
@@ -1646,40 +1657,86 @@ export function renderEquipe(container, contexto) {
       ],
     );
 
-    const criarOpcaoGrupo = (g) => {
+    const criarOpcaoGrupo = (g, selecionadoId) => {
       const ate = obterVigenciaGrupo(g);
       const rotulo = ate ? `${g.nome} (até ${formatarDataBR(ate)})` : g.nome;
       return criarEl("option", {
         text: rotulo,
         attrs: {
           value: g.id,
-          selected: (estadoEquipe.formGrupoId || "d1") === g.id ? "" : undefined,
+          selected: selecionadoId === g.id ? "" : undefined,
         },
       });
     };
 
-    const selectGrupo = criarEl(
-      "select",
-      {
-        attrs: { id: "eq-form-grupo", disabled: dadosBloqueados ? "" : undefined },
-      },
-      grupos.map(criarOpcaoGrupo),
-    );
+    const cargoInicialForm = estadoEquipe.formCargo || "";
+    const gruposPermitidosForm = filtrarGruposPorCargo(grupos, cargoInicialForm);
+    const grupoInicialSel = gruposPermitidosForm.some((g) => g.id === estadoEquipe.formGrupoId)
+      ? estadoEquipe.formGrupoId
+      : gruposPermitidosForm[0]?.id || "d1";
+
+    const selectGrupo = criarEl("select", {
+      attrs: { id: "eq-form-grupo", disabled: dadosBloqueados ? "" : undefined },
+    });
+
+    const popularOpcoesGrupo = (cargoSelecionado, grupoPreferido) => {
+      const permitidos = filtrarGruposPorCargo(grupos, cargoSelecionado);
+      const selId = permitidos.some((g) => g.id === grupoPreferido)
+        ? grupoPreferido
+        : permitidos[0]?.id || "d1";
+
+      selectGrupo.replaceChildren();
+      if (!cargoSelecionado) {
+        const opGrupos = grupos.filter((g) => (g.perfil || "operacao") === "operacao");
+        const gestGrupos = grupos.filter((g) => g.perfil === "gestao");
+        selectGrupo.append(
+          criarEl(
+            "optgroup",
+            { attrs: { label: "Operação (Prevenção Nível 1 e 2)" } },
+            opGrupos.map((g) => criarOpcaoGrupo(g, selId)),
+          ),
+          criarEl(
+            "optgroup",
+            { attrs: { label: "Gestão (Encarregado, Supervisor e Gerente)" } },
+            gestGrupos.map((g) => criarOpcaoGrupo(g, selId)),
+          ),
+        );
+      } else {
+        selectGrupo.append(...permitidos.map((g) => criarOpcaoGrupo(g, selId)));
+      }
+      selectGrupo.value = selId;
+    };
+
+    popularOpcoesGrupo(cargoInicialForm, grupoInicialSel);
+    selectCargo.addEventListener("change", () => {
+      popularOpcoesGrupo(selectCargo.value, selectGrupo.value);
+    });
 
     const selectTurno = criarEl(
       "select",
       {
         attrs: { id: "eq-form-turno", disabled: dadosBloqueados ? "" : undefined },
       },
-      TURNOS_VALIDOS.map((tId) =>
+      [
         criarEl("option", {
-          text: ROTULOS_TURNO[tId],
-          attrs: {
-            value: tId,
-            selected: (estadoEquipe.formTurnoPadrao || "abertura") === tId ? "" : undefined,
-          },
+          text: "Não selecionado",
+          attrs: { value: "", selected: !(estadoEquipe.formTurnoPadrao || "") ? "" : undefined },
         }),
-      ),
+        ...TURNOS_VALIDOS.map((tId) =>
+          criarEl("option", {
+            text:
+              tId === "abertura"
+                ? "Abertura (07:45 às 17:39)"
+                : tId === "intermedio"
+                  ? "Intermediário (09:00 às 18:54)"
+                  : "Fechamento (11:00 às 20:54)",
+            attrs: {
+              value: tId,
+              selected: (estadoEquipe.formTurnoPadrao || "") === tId ? "" : undefined,
+            },
+          }),
+        ),
+      ],
     );
 
     const selectPosto = criarSelectPostosEquipe(
@@ -1911,18 +1968,21 @@ export function renderEquipe(container, contexto) {
         tags.push(criarEl("span", { className: "pill-inativo", text: "Inativo" }));
       }
 
-      const detalhes = [`Padrão: ${ROTULOS_TURNO[colab.turnoPadrao] || colab.turnoPadrao}`];
+      const detalhes = [
+        `Turno: ${ROTULOS_TURNO[colab.turnoPadrao || ""] || "Não selecionado"}`,
+      ];
       if (colab.postoPadrao) detalhes.push(`Posto: ${colab.postoPadrao}`);
-      if (totalExcFuturas > 0) detalhes.push(`${totalExcFuturas} exceção(ões)`);
+      if (totalExcFuturas > 0) detalhes.push(`${totalExcFuturas} ausência(s)`);
 
       let controlesRapidos = null;
       if (estadoEquipe.modoEdicaoRapida && !dadosBloqueados) {
+        const gruposDoPerfil = filtrarGruposPorCargo(grupos, colab.cargo || "");
         const selGrupoRapido = criarEl(
           "select",
           {
-            attrs: { "aria-label": `Grupo de ${colab.nome}` },
+            attrs: { "aria-label": `Grupo de ${encurtarNomeColaborador(colab.nome)}` },
           },
-          grupos.map((g) =>
+          gruposDoPerfil.map((g) =>
             criarEl("option", {
               text: `Grupo ${g.nome}`,
               attrs: { value: g.id, selected: colab.grupoId === g.id ? "" : undefined },
@@ -1940,7 +2000,7 @@ export function renderEquipe(container, contexto) {
         const selCargoRapido = criarEl(
           "select",
           {
-            attrs: { "aria-label": `Cargo de ${colab.nome}` },
+            attrs: { "aria-label": `Cargo de ${encurtarNomeColaborador(colab.nome)}` },
           },
           [
             criarEl("option", {
@@ -1956,24 +2016,36 @@ export function renderEquipe(container, contexto) {
           ],
         );
         selCargoRapido.addEventListener("change", () => {
-          onAtualizarColaborador({
+          const novoCargo = selCargoRapido.value;
+          const permitidos = filtrarGruposPorCargo(grupos, novoCargo);
+          const payloadRapido = {
             colaboradorId: colab.id,
-            cargo: selCargoRapido.value,
+            cargo: novoCargo,
             silencioso: true,
-          });
+          };
+          if (!permitidos.some((g) => g.id === colab.grupoId) && permitidos[0]) {
+            payloadRapido.grupoId = permitidos[0].id;
+          }
+          onAtualizarColaborador(payloadRapido);
         });
 
         const selTurnoRapido = criarEl(
           "select",
           {
-            attrs: { "aria-label": `Turno de ${colab.nome}` },
+            attrs: { "aria-label": `Turno de ${encurtarNomeColaborador(colab.nome)}` },
           },
-          TURNOS_VALIDOS.map((tId) =>
+          [
             criarEl("option", {
-              text: ROTULOS_TURNO[tId],
-              attrs: { value: tId, selected: colab.turnoPadrao === tId ? "" : undefined },
+              text: "Turno: não sel.",
+              attrs: { value: "", selected: !(colab.turnoPadrao || "") ? "" : undefined },
             }),
-          ),
+            ...TURNOS_VALIDOS.map((tId) =>
+              criarEl("option", {
+                text: ROTULOS_TURNO[tId],
+                attrs: { value: tId, selected: (colab.turnoPadrao || "") === tId ? "" : undefined },
+              }),
+            ),
+          ],
         );
         selTurnoRapido.addEventListener("change", () => {
           onAtualizarColaborador({
@@ -2124,7 +2196,10 @@ export function renderEquipe(container, contexto) {
         [
           criarEl("div", { className: "colab-topo" }, [
             criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-              criarEl("strong", { className: "alocacao-nome", text: colab.nome }),
+              criarEl("strong", {
+                className: "alocacao-nome",
+                text: encurtarNomeColaborador(colab.nome),
+              }),
               criarEl("div", { className: "alocacao-identidade" }, tags),
               criarEl("p", { className: "colab-meta", text: detalhes.join(" · ") }),
             ]),

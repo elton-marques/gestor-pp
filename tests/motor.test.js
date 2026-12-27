@@ -15,32 +15,37 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(__dirname, "..", "public", "data");
 
-test("grupos.json contém exatamente os 7 grupos de Prevenção de Perdas e respeita vigência parcial", async () => {
+test("grupos.json contém exatamente os 10 grupos de Prevenção de Perdas (7 operação + 3 gestão) e respeita vigência parcial", async () => {
   const gruposConfig = JSON.parse(await readFile(path.join(dataDir, "grupos.json"), "utf8"));
   assert.equal(validarGruposConfig(gruposConfig), true);
 
   const ids = gruposConfig.grupos.map((g) => g.id).sort();
-  assert.deepEqual(ids, ["d1", "d2", "d3", "d4", "hp1", "hp2", "i1"]);
+  assert.deepEqual(ids, ["d1", "d2", "d3", "d4", "hp1", "hp2", "i1", "x", "y", "z"]);
 
-  const completos = ["d1", "d4", "hp1"];
-  const parciais = ["d2", "d3", "hp2", "i1"];
+  const completosOperacao = ["d1", "d4", "hp1"];
+  const parciaisOperacao = ["d2", "d3", "hp2", "i1"];
+  const gestao = ["x", "y", "z"];
 
-  for (const id of completos) {
+  for (const id of completosOperacao) {
     const g = gruposConfig.grupos.find((x) => x.id === id);
+    assert.equal(g.perfil, "operacao");
     assert.equal(g.escalas[0].semanas.length, 4, `${id} deve ter 4 semanas confirmadas`);
     assert.equal(g.escalas[0].vigenteAte, undefined, `${id} não deve ter vigenteAte`);
   }
 
-  for (const id of parciais) {
+  for (const id of parciaisOperacao) {
     const g = gruposConfig.grupos.find((x) => x.id === id);
+    assert.equal(g.perfil, "operacao");
     assert.equal(g.escalas[0].semanas.length, 3, `${id} deve manter apenas as 3 semanas confirmadas`);
     assert.equal(g.escalas[0].vigenteAte, "2027-01-03", `${id} deve limitar vigência em 2027-01-03`);
   }
 
-  const masculinos = gruposConfig.grupos.filter((g) => g.categoria === "Masculino").map((g) => g.id).sort();
-  const femininos = gruposConfig.grupos.filter((g) => g.categoria === "Feminino").map((g) => g.id).sort();
-  assert.deepEqual(masculinos, ["d1", "d2", "d3", "d4"]);
-  assert.deepEqual(femininos, ["hp1", "hp2", "i1"]);
+  for (const id of gestao) {
+    const g = gruposConfig.grupos.find((x) => x.id === id);
+    assert.equal(g.perfil, "gestao");
+    assert.equal(g.escalas[0].semanas.length, 3, `${id} tem ciclo confirmado de 3 semanas`);
+    assert.equal(g.escalas[0].vigenteAte, undefined, `${id} não deve ter vigenteAte`);
+  }
 });
 
 test("feriados.json é válido e Natal 2026-12-25 é loja_fechada confirmada", async () => {

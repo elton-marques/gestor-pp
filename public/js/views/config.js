@@ -17,6 +17,16 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "1.5.0",
+    data: "27/12/2026",
+    itens: [
+      "Adicionados os grupos X, Y e Z exclusivos para a Gestão (Encarregado, Supervisor e Gerente), separados dos 7 grupos da Operação (D1 a D4, HP1, HP2 e I1).",
+      "Turno padrão agora inicia como Não selecionado para escolha manual pelo supervisor, com rótulo Intermediário (09:00 às 18:54), Abertura (07:45 às 17:39) e Fechamento (11:00 às 20:54).",
+      "Escala diária e texto do WhatsApp simplificados com primeiro e segundo nome e menos ruído visual.",
+      "Corrigido o importador para nunca preencher o setor Prevenção de Perdas no campo de posto.",
+    ],
+  },
+  {
     versao: "1.4.0",
     data: "27/12/2026",
     itens: [
@@ -376,12 +386,16 @@ export function renderConfig(container, contexto) {
         criarEl("div", { className: "grupo-ref-topo" }, [
           criarEl("div", { className: "alocacao-identidade" }, [
             criarEl("strong", { text: `Grupo ${g.nome}` }),
+            criarEl("span", {
+              className: g.perfil === "gestao" ? "pill-cargo pill-cargo-lider" : "pill-cargo",
+              text: g.perfil === "gestao" ? "Gestão" : "Operação",
+            }),
           ]),
           criarEl("span", {
             className: ciclo?.vigenteAte ? "pill-parcial" : "pill-completo",
             text: ciclo?.vigenteAte
               ? `Parcial até ${formatarDataBR(ciclo.vigenteAte)}`
-              : "Ciclo de 4 semanas",
+              : `Ciclo de ${ciclo?.totalSemanas || 4} semanas`,
           }),
         ]),
         ciclo
@@ -404,10 +418,10 @@ export function renderConfig(container, contexto) {
     criarEl("h2", { className: "titulo-secao", text: "Grupos de Prevenção de Perdas" }),
     criarEl("p", {
       className: "texto-suave",
-      text: "Completos (4 semanas): D1, D4 e HP1. Parciais (até 03/01/2027): D2, D3, HP2 e I1. Nenhuma semana não confirmada é projetada.",
+      text: "Operação (7 grupos): D1, D4 e HP1 completos (4 semanas); D2, D3, HP2 e I1 parciais até 03/01/2027. Gestão (3 grupos): X, Y e Z (ciclo de 3 semanas).",
     }),
     criarEl("details", { className: "acordeao-legal" }, [
-      criarEl("summary", { className: "acordeao-titulo", text: "Ver ciclos dos 7 grupos" }),
+      criarEl("summary", { className: "acordeao-titulo", text: "Ver ciclos dos 10 grupos" }),
       listaGruposRef,
     ]),
   ]);

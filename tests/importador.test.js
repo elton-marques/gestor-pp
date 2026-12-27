@@ -7,9 +7,13 @@ import {
   interpretarGrupo,
   interpretarTurno,
 } from "../public/js/importador.js";
-import { obterRotuloCargo } from "../public/js/ui.js";
+import { encurtarNomeColaborador, obterRotuloCargo } from "../public/js/ui.js";
 
-test("interpreta corretamente os 5 cargos de Prevenção de Perdas, grupos e turnos", () => {
+test("interpreta corretamente os 5 cargos de Prevenção de Perdas, grupos (incluindo X, Y, Z) e encurta nomes", () => {
+  assert.equal(encurtarNomeColaborador("Pessoa Primeira Segunda Terceira"), "Pessoa Primeira");
+  assert.equal(encurtarNomeColaborador("Pessoa da Silva Oliveira"), "Pessoa da Silva");
+  assert.equal(encurtarNomeColaborador("Unico"), "Unico");
+
   assert.equal(obterRotuloCargo("auxiliar_1", { curto: true }), "Prevenção Nível 1");
   assert.equal(obterRotuloCargo("auxiliar_2", { curto: true }), "Prevenção Nível 2");
   assert.equal(interpretarCargo("Prevenção Nível 1"), "auxiliar_1");
@@ -25,6 +29,9 @@ test("interpreta corretamente os 5 cargos de Prevenção de Perdas, grupos e tur
   assert.equal(interpretarGrupo("Grupo D1"), "d1");
   assert.equal(interpretarGrupo("HP-2"), "hp2");
   assert.equal(interpretarGrupo("I1"), "i1");
+  assert.equal(interpretarGrupo("Grupo X"), "x");
+  assert.equal(interpretarGrupo("Y"), "y");
+  assert.equal(interpretarGrupo("Z"), "z");
   assert.equal(interpretarGrupo("N1"), null);
 
   assert.equal(interpretarTurno("Abertura"), "abertura");
@@ -78,4 +85,20 @@ test("analisarImportacaoTexto funciona sem cabeçalho (CSV ponto e vírgula come
   assert.equal(analise.itens[0].grupoId, "d4");
   assert.equal(analise.itens[1].cargo, "gerente");
   assert.equal(analise.itens[1].grupoId, "i1");
+});
+
+test("analisarImportacaoTexto não importa Setor Prevenção de Perdas como posto e deixa turno não selecionado quando ausente", () => {
+  const textoExcel = [
+    "Matrícula\tNome\tCargo\tSetor\tGrupo",
+    "3010\tPessoa Alfa Beta Gama\tPrevenção Nível 1\tPrevenção de Perdas\tD1",
+    "3011\tGestor Delta Épsilon\tSupervisor\tPrevenção de Perdas\t",
+  ].join("\n");
+
+  const analise = analisarImportacaoTexto(textoExcel);
+  assert.equal(analise.ok, true);
+  assert.equal(analise.itens[0].postoPadrao, "");
+  assert.equal(analise.itens[0].turnoPadrao, "");
+  assert.equal(analise.itens[1].postoPadrao, "");
+  assert.equal(analise.itens[1].grupoId, "x");
+  assert.equal(analise.itens[1].turnoPadrao, "");
 });

@@ -20,12 +20,35 @@ import {
   criarEl,
   criarSelectEstilizado,
   criarSeletorDataEstilizado,
+  ehCargoGestao,
+  encurtarNomeColaborador,
   formatarDataAmigavel,
   formatarDataBR,
   obterRotuloCargo,
 } from "../ui.js";
 
-const CARGOS_LIDERANCA = new Set(["encarregado", "supervisor", "gerente"]);
+function criarPillsIdentidadeDia(colab, item, { incluirPosto = false } = {}) {
+  const pills = [];
+  if (ehCargoGestao(colab.cargo)) {
+    const cargoCurto = obterRotuloCargo(colab.cargo, { curto: true });
+    if (cargoCurto) {
+      pills.push(criarEl("span", { className: "pill-cargo pill-cargo-lider", text: cargoCurto }));
+    }
+  }
+  if (item.grupo) {
+    pills.push(criarEl("span", { className: "pill-grupo", text: item.grupo.nome }));
+  }
+  if (incluirPosto && item.postoEfetivo) {
+    pills.push(criarEl("span", { className: "pill-posto", text: item.postoEfetivo }));
+  }
+  if (item.tagDisponivel) {
+    pills.push(criarEl("span", { className: "pill-extra", text: item.tagDisponivel }));
+  }
+  if (item.alocadoManual) {
+    pills.push(criarEl("span", { className: "pill-ajustado", text: "Ajustado" }));
+  }
+  return pills;
+}
 
 function classeMotivoAusencia(motivoCodigo) {
   switch (motivoCodigo) {
@@ -44,39 +67,6 @@ function classeMotivoAusencia(motivoCodigo) {
     default:
       return "badge-motivo motivo-folga";
   }
-}
-
-function criarPillsIdentidade(colab, item, { incluirPosto = false } = {}) {
-  const pills = [];
-  if (colab.matricula) {
-    pills.push(criarEl("span", { className: "pill-matricula", text: `Mat. ${colab.matricula}` }));
-  }
-  const cargoCurto = obterRotuloCargo(colab.cargo, { curto: true });
-  if (cargoCurto) {
-    const ehLider = CARGOS_LIDERANCA.has(colab.cargo);
-    pills.push(
-      criarEl("span", {
-        className: ehLider ? "pill-cargo pill-cargo-lider" : "pill-cargo",
-        text: cargoCurto,
-      }),
-    );
-  }
-  if (item.grupo) {
-    pills.push(criarEl("span", { className: "pill-grupo", text: item.grupo.nome }));
-  }
-  if (incluirPosto && item.postoEfetivo) {
-    pills.push(criarEl("span", { className: "pill-posto", text: item.postoEfetivo }));
-  }
-  if (incluirPosto && item.usaDefinicaoMensal && !item.alocadoManual) {
-    pills.push(criarEl("span", { className: "pill-mensal", text: "Mensal" }));
-  }
-  if (item.tagDisponivel) {
-    pills.push(criarEl("span", { className: "pill-extra", text: item.tagDisponivel }));
-  }
-  if (item.alocadoManual) {
-    pills.push(criarEl("span", { className: "pill-ajustado", text: "Ajustado hoje" }));
-  }
-  return pills;
 }
 
 function criarSelectPostos(valorAtual, postosCadastrados, ariaLabel, disabled = false) {
@@ -303,9 +293,15 @@ export function renderDia(container, contexto) {
     const opcoesTurno = [
       { id: "todos", rotulo: `Todos (${resultado.resumo.totalDisponiveis})` },
       { id: "abertura", rotulo: `Abertura (${resultado.resumo.porTurno.abertura})` },
-      { id: "intermedio", rotulo: `Intermédio (${resultado.resumo.porTurno.intermedio})` },
+      { id: "intermedio", rotulo: `Intermediário (${resultado.resumo.porTurno.intermedio})` },
       { id: "fechamento", rotulo: `Fechamento (${resultado.resumo.porTurno.fechamento})` },
     ];
+    if (resultado.resumo.porTurno.semTurno > 0) {
+      opcoesTurno.push({
+        id: "sem_turno",
+        rotulo: `Sem turno (${resultado.resumo.porTurno.semTurno})`,
+      });
+    }
 
     const chipsTurno = criarEl(
       "div",
@@ -404,21 +400,26 @@ export function renderDia(container, contexto) {
       }),
     );
   } else {
-    const turnosParaExibir =
-      filtroTurnoAtivo === "todos" ? TURNOS_VALIDOS : [filtroTurnoAtivo];
+    const secoesTurno =
+      filtroTurnoAtivo === "todos"
+        ? [...TURNOS_VALIDOS, ""]
+        : filtroTurnoAtivo === "sem_turno"
+          ? [""]
+          : [filtroTurnoAtivo];
 
-    for (const turnoId of turnosParaExibir) {
+    for (const turnoId of secoesTurno) {
       const itensTurno = filtrado.disponiveisFiltrados.filter(
-        (item) => item.turnoEfetivo === turnoId,
+        (item) => (item.turnoEfetivo || "") === turnoId,
       );
       if (itensTurno.length === 0) continue;
 
-      const horarioTxt = obterTextoHorarioTurno(turnoId, resultado.ehDiaEspecial);
+      const horarioTxt = turnoId ? obterTextoHorarioTurno(turnoId, resultado.ehDiaEspecial) : "Selecionar turno";
+      const tituloTurno = turnoId ? ROTULOS_TURNO[turnoId] : "Turno não definido";
       const blocoTurno = criarEl("div", { className: "bloco-turno" }, [
         criarEl("div", { className: "bloco-turno-cabecalho" }, [
           criarEl("h3", {
             className: "bloco-turno-titulo",
-            text: `${ROTULOS_TURNO[turnoId]} · ${itensTurno.length}`,
+            text: `${tituloTurno} · ${itensTurno.length}`,
           }),
           criarEl("span", { className: "bloco-turno-horario", text: horarioTxt }),
         ]),
@@ -428,6 +429,7 @@ export function renderDia(container, contexto) {
 
       for (const item of itensTurno) {
         const colab = item.colaborador;
+        const nomeExibido = encurtarNomeColaborador(colab.nome);
         const editorAberto = estadoDia.editandoAlocacaoColabId === colab.id;
 
         const btnAjustar = criarEl("button", {
@@ -450,20 +452,26 @@ export function renderDia(container, contexto) {
           const selectTurno = criarEl(
             "select",
             {
-              attrs: { "aria-label": `Turno de ${colab.nome}` },
+              attrs: { "aria-label": `Turno de ${nomeExibido}` },
             },
-            TURNOS_VALIDOS.map((tId) =>
+            [
               criarEl("option", {
-                text: ROTULOS_TURNO[tId],
-                attrs: { value: tId, selected: item.turnoEfetivo === tId ? "" : undefined },
+                text: "Não selecionado",
+                attrs: { value: "", selected: !item.turnoEfetivo ? "" : undefined },
               }),
-            ),
+              ...TURNOS_VALIDOS.map((tId) =>
+                criarEl("option", {
+                  text: ROTULOS_TURNO[tId],
+                  attrs: { value: tId, selected: item.turnoEfetivo === tId ? "" : undefined },
+                }),
+              ),
+            ],
           );
 
           const selectPosto = criarSelectPostos(
             item.postoEfetivo || "",
             postosCadastrados,
-            `Posto de ${colab.nome} neste dia`,
+            `Posto de ${nomeExibido} neste dia`,
             dadosBloqueados,
           );
 
@@ -474,7 +482,7 @@ export function renderDia(container, contexto) {
               value: item.obsDia || "",
               maxlength: String(MAX_OBS_LENGTH),
               placeholder: "Observação pontual (ex.: cobertura)",
-              "aria-label": `Observação de ${colab.nome} neste dia`,
+              "aria-label": `Observação de ${nomeExibido} neste dia`,
             },
           });
 
@@ -521,11 +529,11 @@ export function renderDia(container, contexto) {
           criarEl("li", { className: "linha-pessoa" }, [
             criarEl("div", { className: "alocacao-topo" }, [
               criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-                criarEl("strong", { className: "alocacao-nome", text: colab.nome }),
+                criarEl("strong", { className: "alocacao-nome", text: nomeExibido }),
                 criarEl(
                   "div",
                   { className: "alocacao-identidade" },
-                  criarPillsIdentidade(colab, item, { incluirPosto: true }),
+                  criarPillsIdentidadeDia(colab, item, { incluirPosto: true }),
                 ),
                 item.obsDia
                   ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
@@ -572,11 +580,14 @@ export function renderDia(container, contexto) {
           const obsExcecao = item.infoDia?.excecao?.obs || "";
           return criarEl("li", { className: "ausente-item" }, [
             criarEl("div", { className: "ausente-esquerda" }, [
-              criarEl("strong", { className: "alocacao-nome", text: colab.nome }),
+              criarEl("strong", {
+                className: "alocacao-nome",
+                text: encurtarNomeColaborador(colab.nome),
+              }),
               criarEl(
                 "div",
                 { className: "alocacao-identidade" },
-                criarPillsIdentidade(colab, item, { incluirPosto: false }),
+                criarPillsIdentidadeDia(colab, item, { incluirPosto: false }),
               ),
               obsExcecao
                 ? criarEl("span", { className: "ausente-obs", text: obsExcecao })
@@ -602,11 +613,14 @@ export function renderDia(container, contexto) {
         const colab = item.colaborador;
         return criarEl("li", { className: "ausente-item" }, [
           criarEl("div", { className: "ausente-esquerda" }, [
-            criarEl("strong", { className: "alocacao-nome", text: colab.nome }),
+            criarEl("strong", {
+              className: "alocacao-nome",
+              text: encurtarNomeColaborador(colab.nome),
+            }),
             criarEl(
               "div",
               { className: "alocacao-identidade" },
-              criarPillsIdentidade(colab, item, { incluirPosto: false }),
+              criarPillsIdentidadeDia(colab, item, { incluirPosto: false }),
             ),
             criarEl("span", { className: "ausente-obs", text: item.motivoAusencia }),
           ]),

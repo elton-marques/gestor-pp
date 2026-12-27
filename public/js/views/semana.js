@@ -210,6 +210,12 @@ export function renderSemana(container, contexto) {
               className: "semana-turno-pill",
               text: `Fec: ${dia.resumo.porTurno.fechamento}`,
             }),
+            dia.resumo.porTurno.semTurno > 0
+              ? criarEl("span", {
+                  className: "semana-turno-pill",
+                  text: `Sem turno: ${dia.resumo.porTurno.semTurno}`,
+                })
+              : null,
             criarEl("span", {
               className: "semana-turno-pill ausente",
               text: `Folga/Aus: ${dia.resumo.totalIndisponiveis}`,
