@@ -119,9 +119,12 @@ test("index.html e _headers respeitam CSP estrita e wrangler.jsonc está pronto"
   assert.ok(
     Array.isArray(wrangler.routes) &&
       wrangler.routes.some(
+        (r) => r.pattern === "gestorpp.eltonmarques.com" && r.custom_domain === true,
+      ) &&
+      wrangler.routes.some(
         (r) => r.pattern === "builder.eltonmarques.com" && r.custom_domain === true,
       ),
-    "wrangler.jsonc deve configurar custom_domain builder.eltonmarques.com",
+    "wrangler.jsonc deve configurar custom_domain gestorpp.eltonmarques.com e builder.eltonmarques.com",
   );
 });
 

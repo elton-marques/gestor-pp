@@ -7,12 +7,23 @@ import {
   interpretarGrupo,
   interpretarTurno,
 } from "../public/js/importador.js";
-import { encurtarNomeColaborador, obterRotuloCargo } from "../public/js/ui.js";
+import {
+  capitalizarNomeColaborador,
+  encurtarNomeColaborador,
+  obterRotuloCargo,
+} from "../public/js/ui.js";
 
 test("interpreta corretamente os 5 cargos de Prevenção de Perdas, grupos (incluindo X, Y, Z) e encurta nomes", () => {
   assert.equal(encurtarNomeColaborador("Pessoa Primeira Segunda Terceira"), "Pessoa Primeira");
   assert.equal(encurtarNomeColaborador("Pessoa da Silva Oliveira"), "Pessoa da Silva");
   assert.equal(encurtarNomeColaborador("Unico"), "Unico");
+  assert.equal(capitalizarNomeColaborador("JOÃO DA SILVA OLIVEIRA"), "João da Silva Oliveira");
+  assert.equal(capitalizarNomeColaborador("MARIA DOS SANTOS E SOUZA"), "Maria dos Santos e Souza");
+  assert.equal(capitalizarNomeColaborador("ANA D'ÁVILA"), "Ana D'Ávila");
+  assert.equal(capitalizarNomeColaborador("de souza"), "De Souza");
+  assert.equal(encurtarNomeColaborador("JOÃO DA SILVA OLIVEIRA"), "João da Silva");
+  assert.equal(encurtarNomeColaborador("MARIA DOS SANTOS"), "Maria dos Santos");
+  assert.equal(encurtarNomeColaborador("PEDRO HENRIQUE COSTA"), "Pedro Henrique");
 
   assert.equal(obterRotuloCargo("auxiliar_1", { curto: true }), "Nível 1");
   assert.equal(obterRotuloCargo("auxiliar_2", { curto: true }), "Nível 2");
@@ -75,17 +86,18 @@ test("analisarImportacaoTexto reconhece texto colado do Excel (TSV) com cabeçal
 
 test("analisarImportacaoTexto funciona sem cabeçalho (CSV ponto e vírgula começando por matrícula)", () => {
   const csv = [
-    "2050;Pessoa Delta;Auxiliar Nível 2;D4;Fechamento",
-    "2051;Pessoa Épsilon;Gerente;I1;Abertura",
+    "2050;PESSOA DELTA DA SILVA;Auxiliar Nível 2;D4;Fechamento",
+    "2051;PESSOA ÉPSILON;Gerente;I1;Abertura",
   ].join("\n");
 
   const analise = analisarImportacaoTexto(csv);
   assert.equal(analise.ok, true);
   assert.equal(analise.itens.length, 2);
   assert.equal(analise.itens[0].matricula, "2050");
-  assert.equal(analise.itens[0].nome, "Pessoa Delta");
+  assert.equal(analise.itens[0].nome, "Pessoa Delta da Silva");
   assert.equal(analise.itens[0].cargo, "auxiliar_2");
   assert.equal(analise.itens[0].grupoId, "d4");
+  assert.equal(analise.itens[1].nome, "Pessoa Épsilon");
   assert.equal(analise.itens[1].cargo, "gerente");
   assert.equal(analise.itens[1].grupoId, "i1");
 });

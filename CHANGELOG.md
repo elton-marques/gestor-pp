@@ -3,6 +3,8 @@
 Todas as mudanças relevantes do **Gestor PP** serão documentadas neste arquivo.
 
 ## [Em preparação]
+- Nomes de colaboradores agora são exibidos e importados com capitalização natural em português (ex.: `JOÃO DA SILVA` passa a aparecer como `João da Silva`), reduzindo a poluição visual nas telas e no texto copiado para WhatsApp.
+- Adicionado o subdomínio oficial `gestorpp.eltonmarques.com` (mantendo `builder.eltonmarques.com` ativo para compatibilidade).
 
 ## [2.8.0] - 2026-12-27
 - Aplicativo e projeto renomeados oficialmente para **Gestor PP** em toda a interface, manifesto PWA, Service Worker (`gestor-pp-v2.8.0-r1`), arquivos de backup (`gestor-pp-backup-AAAA-MM-DD.json`), documentos legais e documentação.

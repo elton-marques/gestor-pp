@@ -9,6 +9,19 @@ node_modules/
 # Environment / secrets
 .env
 .env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Backups locais, bancos e planilhas sensíveis
+*backup*.json
+*.sqlite
+*.sqlite3
+*.db
+*.csv
+*.xls
+*.xlsx
 
 # Logs
 *.log

@@ -57,7 +57,7 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
-import { criarEl, fecharPopoversAbertos } from "./ui.js";
+import { criarEl, encurtarNomeColaborador, fecharPopoversAbertos } from "./ui.js";
 
 const VERSAO_APP = "2.8.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
@@ -1093,7 +1093,7 @@ function renderizarAbaAtiva() {
             modalAberto: null,
             modalColaboradorId: null,
             erroModal: null,
-            mensagem: `${colaborador.nome} adicionado(a) à equipe.`,
+            mensagem: `${encurtarNomeColaborador(colaborador.nome)} adicionado(a) à equipe.`,
             tipoMensagem: "sucesso",
           };
         } catch (erro) {

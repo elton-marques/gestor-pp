@@ -17,6 +17,10 @@
   ],
   "routes": [
     {
+      "pattern": "gestorpp.eltonmarques.com",
+      "custom_domain": true
+    },
+    {
       "pattern": "builder.eltonmarques.com",
       "custom_domain": true
     }

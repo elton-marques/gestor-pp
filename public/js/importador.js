@@ -5,7 +5,7 @@
  */
 
 import { TURNOS_VALIDOS } from "./disponibilidade.js";
-import { ehCargoGestao } from "./ui.js";
+import { capitalizarNomeColaborador, ehCargoGestao } from "./ui.js";
 
 const GRUPOS_PP_PADRAO = Object.freeze(["d1", "d2", "d3", "d4", "hp1", "hp2", "i1", "x", "y", "z"]);
 
@@ -264,7 +264,7 @@ export function analisarImportacaoTexto(
       }
     }
 
-    nome = nome.trim();
+    nome = capitalizarNomeColaborador(nome);
     matricula = matricula.trim();
     postoPadrao = ehNomeSetorNaoPosto(postoPadrao) ? "" : postoPadrao.trim();
 

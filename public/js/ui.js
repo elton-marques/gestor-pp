@@ -243,16 +243,36 @@ export function obterRotuloCargo(cargoId, { curto = false } = {}) {
 const PREPOSICOES_NOME = new Set(["da", "de", "do", "das", "dos", "e"]);
 
 /**
- * Reduz o nome completo para o primeiro e segundo nome (preservando preposição
- * intermediária como "da"/"de", ex.: "João da Silva Oliveira" -> "João da Silva").
+ * Formata nomes em caixa alta ou mista para capitalização natural em português,
+ * mantendo preposições intermediárias ("da", "de", "do", "das", "dos", "e") em minúsculas.
  */
-export function encurtarNomeColaborador(nome) {
+export function capitalizarNomeColaborador(nome) {
   const partes = String(nome || "")
     .trim()
     .split(/\s+/)
     .filter(Boolean);
+  return partes
+    .map((palavra, indice) => {
+      const minuscula = palavra.toLocaleLowerCase("pt-BR");
+      if (indice > 0 && PREPOSICOES_NOME.has(minuscula)) {
+        return minuscula;
+      }
+      return minuscula.replace(/(^|['’-])(\p{L})/gu, (_match, sep, letra) => {
+        return sep + letra.toLocaleUpperCase("pt-BR");
+      });
+    })
+    .join(" ");
+}
+
+/**
+ * Reduz o nome completo para o primeiro e segundo nome já capitalizados
+ * (preservando preposição intermediária como "da"/"de", ex.: "JOÃO DA SILVA OLIVEIRA" -> "João da Silva").
+ */
+export function encurtarNomeColaborador(nome) {
+  const formatado = capitalizarNomeColaborador(nome);
+  const partes = formatado.split(" ").filter(Boolean);
   if (partes.length <= 2) return partes.join(" ");
-  if (PREPOSICOES_NOME.has(partes[1].toLowerCase()) && partes.length >= 3) {
+  if (PREPOSICOES_NOME.has(partes[1]) && partes.length >= 3) {
     return `${partes[0]} ${partes[1]} ${partes[2]}`;
   }
   return `${partes[0]} ${partes[1]}`;

@@ -2,6 +2,8 @@
 
 PWA independente, não oficial e offline-first para gestão da equipe, proficiência em postos, ausências, QRF e escala diária de **Prevenção de Perdas**.
 
+- **Acesso em produção:** [https://gestorpp.eltonmarques.com](https://gestorpp.eltonmarques.com) (acesso restrito por login individual).
+
 ## Principais recursos
 - **Escala do Dia:** montagem orientada por posto com sugestões inteligentes (posto mensal, postos preferenciais e proficiência), alertas de cobertura para postos essenciais (segunda a sábado vs. domingos e feriados), reforço em qualquer posto, quadro cronológico de QRF do dia, ausências organizadas e cópia pronta para WhatsApp.
 - **Visão Semanal:** lista vertical cronológica de segunda a domingo com total de auxiliares e gestores, destaque de domingos/feriados e alerta configurável de equipe reduzida.

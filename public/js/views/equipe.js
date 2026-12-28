@@ -24,6 +24,7 @@ import {
   NOMES_MESES_CURTOS,
   ROTULOS_EXCECAO,
   ROTULOS_TURNO,
+  capitalizarNomeColaborador,
   criarDropdownCorporativo,
   criarEl,
   criarIconeLucide,
@@ -311,7 +312,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
     attrs: {
       id: "modal-colab-nome",
       type: "text",
-      value: colabEditando ? colabEditando.nome : "",
+      value: colabEditando ? capitalizarNomeColaborador(colabEditando.nome) : "",
       maxlength: String(MAX_NOME_LENGTH),
       placeholder: "Primeiro e segundo nome",
       required: "",
