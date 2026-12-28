@@ -1219,8 +1219,12 @@ export function calcularResumoSemana(
 }
 
 /**
- * Gera texto limpo formatado para WhatsApp, agrupado por turno com horários de referência,
- * nome + posto + grupo e resumo de ausências no final. Sem travessões.
+ * Gera texto limpo e enxuto formatado para WhatsApp:
+ * - Posto em destaque antes do nome (ex.: "• *P1:* Pessoa A").
+ * - Entrada 07:00 informada sem repetir o QRF padrão da Abertura (mostra QRF apenas se atípico).
+ * - Domingos/feriados sem repetição de horário padrão na Abertura e Intermédio.
+ * - Ausentes agrupados em linhas compactas (DSR com grupos do dia, Férias, Atestado e Outras),
+ *   sem expor observações internas de atestado/afastamento. Sem travessões.
  */
 export function gerarTextoWhatsApp(resultadoDia) {
   const diaNome = capitalizarPrimeira(NOMES_DIAS_SEMANA[resultadoDia.diaSemana - 1]);
@@ -1253,12 +1257,7 @@ export function gerarTextoWhatsApp(resultadoDia) {
     linhas.push("Nenhum colaborador disponível para esta data.");
   } else {
     const temAlocacaoExplicita = resultadoDia.disponiveis.some((item) => item.alocadoNoDia);
-    if (resultadoDia.resumo.totalGestaoDisponiveis > 0) {
-      linhas.push(
-        `Operação: ${resultadoDia.resumo.totalOperacaoDisponiveis} | Gestão: ${resultadoDia.resumo.totalGestaoDisponiveis}`,
-      );
-      linhas.push("");
-    }
+
     for (const turnoId of TURNOS_VALIDOS) {
       const listaTurno = resultadoDia.disponiveis
         .filter((item) =>
@@ -1278,30 +1277,38 @@ export function gerarTextoWhatsApp(resultadoDia) {
         });
       if (listaTurno.length === 0) continue;
 
-      const qtdOper = listaTurno.filter((i) => !i.ehGestao).length;
-      const qtdGest = listaTurno.length - qtdOper;
-      const contagemTxt =
-        qtdGest > 0
-          ? qtdOper > 0
-            ? `${qtdOper} oper. + ${qtdGest} gestão`
-            : `${qtdGest} gestão`
-          : `${qtdOper} oper.`;
-
-      const horarioTxt = obterTextoHorarioTurno(turnoId, resultadoDia.ehDiaEspecial);
-      const intervaloTxt = obterTextoIntervaloTurno(turnoId, resultadoDia.ehDiaEspecial);
       const nomeTurno = ROTULOS_TURNO[turnoId];
-      const faixaTxt = intervaloTxt ? `${horarioTxt} | QRF ${intervaloTxt}` : horarioTxt;
-      linhas.push(`*${nomeTurno} (${faixaTxt})* (${contagemTxt})`);
+      if (resultadoDia.ehDiaEspecial && turnoId === "fechamento") {
+        linhas.push(`*${nomeTurno} (QRF 1h10)*`);
+      } else {
+        const horarioTxt = obterTextoHorarioTurno(turnoId, resultadoDia.ehDiaEspecial);
+        const intervaloTxt = obterTextoIntervaloTurno(turnoId, resultadoDia.ehDiaEspecial);
+        const faixaTxt = intervaloTxt ? `${horarioTxt} | QRF ${intervaloTxt}` : horarioTxt;
+        linhas.push(`*${nomeTurno} (${faixaTxt})*`);
+      }
 
       for (const item of listaTurno) {
         const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
         const postoUsado = temAlocacaoExplicita ? item.postoAlocadoDia : item.postoEfetivo;
-        const postoTxt = postoUsado && postoUsado.trim() ? ` (${postoUsado.trim()})` : "";
+        const postoLimpo = postoUsado && postoUsado.trim() ? postoUsado.trim() : "";
+        const prefixoPessoa = postoLimpo ? `*${postoLimpo}:* ${nomeCurto}` : nomeCurto;
+
         const extras = [];
         const intAtipico = item.intervaloDia && item.intervaloDia.trim() ? item.intervaloDia.trim() : "";
-        if ((resultadoDia.ehDiaEspecial || item.horarioDia === HORARIO_ABERTURA_0700_ID) && item.horarioDia) {
+        const eh0700 = item.horarioDia === HORARIO_ABERTURA_0700_ID;
+
+        if (eh0700) {
+          // Abertura 07:00 vai para o QRF no horário normal da Abertura: só exibe QRF se for atípico
+          const h0700 = obterHorarioEspecial(HORARIO_ABERTURA_0700_ID);
+          if (h0700) extras.push(h0700.rotuloCurto);
+          if (intAtipico) extras.push(`QRF ${intAtipico}`);
+        } else if (resultadoDia.ehDiaEspecial && item.horarioDia) {
           const hEsp = obterHorarioEspecial(item.horarioDia);
-          if (hEsp) {
+          const ehHorarioPadraoDoCabecalho =
+            (turnoId === "abertura" && item.horarioDia === "dom_0845") ||
+            (turnoId === "intermedio" && item.horarioDia === "dom_1000");
+
+          if (hEsp && !ehHorarioPadraoDoCabecalho) {
             const intTexto = intAtipico || `${hEsp.intervalo[0]} às ${hEsp.intervalo[1]}`;
             extras.push(`${hEsp.rotuloCurto} | QRF ${intTexto}`);
           } else if (intAtipico) {
@@ -1310,10 +1317,11 @@ export function gerarTextoWhatsApp(resultadoDia) {
         } else if (intAtipico) {
           extras.push(`QRF ${intAtipico}`);
         }
+
         if (item.tagDisponivel) extras.push(item.tagDisponivel);
         if (item.obsDia && item.obsDia.trim()) extras.push(item.obsDia.trim());
-        const sufixoExtra = extras.length > 0 ? ` [${extras.join(" | ")}]` : "";
-        linhas.push(`• ${nomeCurto}${postoTxt}${sufixoExtra}`);
+        const sufixoExtra = extras.length > 0 ? ` (${extras.join(" | ")})` : "";
+        linhas.push(`• ${prefixoPessoa}${sufixoExtra}`);
       }
 
       linhas.push("");
@@ -1325,13 +1333,12 @@ export function gerarTextoWhatsApp(resultadoDia) {
     if (semDefinicaoLista.length > 0) {
       linhas.push(
         temAlocacaoExplicita
-          ? `*Disponíveis sem posto* (${semDefinicaoLista.length})`
-          : `*Turno a definir* (${semDefinicaoLista.length})`,
+          ? `*Disponíveis sem posto (${semDefinicaoLista.length}):*`
+          : `*Turno a definir (${semDefinicaoLista.length}):*`,
       );
-      for (const item of semDefinicaoLista) {
-        const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
-        linhas.push(`• ${nomeCurto}`);
-      }
+      linhas.push(
+        `• ${semDefinicaoLista.map((item) => encurtarNomeColaborador(item.colaborador.nome)).join(", ")}`,
+      );
       linhas.push("");
     }
   }
@@ -1343,14 +1350,40 @@ export function gerarTextoWhatsApp(resultadoDia) {
   }
 
   if (resultadoDia.indisponiveis.length > 0) {
-    linhas.push(`*Ausentes / Folgas (${resultadoDia.indisponiveis.length}):*`);
+    const ausDsr = [];
+    const ausFerias = [];
+    const ausAtestado = [];
+    const ausOutras = [];
+
     for (const item of resultadoDia.indisponiveis) {
       const nomeCurto = encurtarNomeColaborador(item.colaborador.nome);
-      const obsExcecao =
-        item.infoDia && item.infoDia.excecao && item.infoDia.excecao.obs
-          ? ` (${item.infoDia.excecao.obs})`
+      if (item.motivoCodigo === "dsr") {
+        ausDsr.push(nomeCurto);
+      } else if (item.motivoCodigo === "ferias") {
+        ausFerias.push(nomeCurto);
+      } else if (item.motivoCodigo === "atestado") {
+        ausAtestado.push(nomeCurto);
+      } else {
+        ausOutras.push(`${nomeCurto} (${item.motivoAusencia})`);
+      }
+    }
+
+    linhas.push(`*Ausentes / Folgas (${resultadoDia.indisponiveis.length}):*`);
+    if (ausDsr.length > 0) {
+      const gruposDsrTxt =
+        Array.isArray(resultadoDia.gruposEmDsr) && resultadoDia.gruposEmDsr.length > 0
+          ? ` (${resultadoDia.gruposEmDsr.map((g) => g.nome).join(" · ")})`
           : "";
-      linhas.push(`• ${nomeCurto}: ${item.motivoAusencia}${obsExcecao}`);
+      linhas.push(`• *DSR${gruposDsrTxt}:* ${ausDsr.join(", ")}`);
+    }
+    if (ausFerias.length > 0) {
+      linhas.push(`• *Férias:* ${ausFerias.join(", ")}`);
+    }
+    if (ausAtestado.length > 0) {
+      linhas.push(`• *Atestado:* ${ausAtestado.join(", ")}`);
+    }
+    if (ausOutras.length > 0) {
+      linhas.push(`• *Outras:* ${ausOutras.join(", ")}`);
     }
     linhas.push("");
   }

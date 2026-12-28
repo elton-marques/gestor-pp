@@ -3,6 +3,7 @@
 Todas as mudanças relevantes do **Gestor PP** serão documentadas neste arquivo.
 
 ## [Em preparação]
+- Otimizada a mensagem gerada para o WhatsApp: exibe o posto antes do nome (`• *P1:* Nome`), informa a entrada das `07:00 às 16:54` sem repetir o QRF padrão (exibindo QRF apenas quando atípico), remove repetições de horário/QRF padrão em domingos e feriados e agrupa ausências de forma compacta (`DSR`, `Férias`, `Atestado`, `Outras`) sem expor observações internas de atestados.
 
 ## [2.10.0] - 2026-12-28
 - Adicionada a visão **Por colaborador** em **Equipe -> Proficiência** (com alternador `Por posto` / `Por colaborador`):

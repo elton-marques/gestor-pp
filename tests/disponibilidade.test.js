@@ -241,11 +241,11 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
   assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
   assert.match(texto, /Funcionamento da loja: 09:00 às 19:00 \(QRF 1h10\)/);
   assert.match(texto, /\*Abertura \(08:45 às 18:00 \| QRF 12:00 às 13:10\)\*/);
-  assert.match(texto, /Pessoa Um \(Portaria\)/);
+  assert.match(texto, /• \*Portaria:\* Pessoa Um/);
   assert.match(texto, /\*Ausentes \/ Folgas \(3\):\*/);
-  assert.match(texto, /Pessoa Dois: DSR/);
-  assert.match(texto, /Pessoa Quatro: Atestado/);
-  assert.match(texto, /Pessoa Três: Férias/);
+  assert.match(texto, /• \*DSR[^*]*:\* Pessoa Dois/);
+  assert.match(texto, /• \*Férias:\* Pessoa Três/);
+  assert.match(texto, /• \*Atestado:\* Pessoa Quatro/);
 
   // Dias de semana e sábados (intervalo 1h30)
   assert.equal(obterTextoHorarioTurno("abertura", false), "07:45 às 17:40");
@@ -497,8 +497,9 @@ test("separa contagem de Operação e Gestão nos disponíveis e atribui cores d
   assert.equal(soGest.disponiveisFiltrados.length, 1);
 
   const texto = gerarTextoWhatsApp(dia);
-  assert.match(texto, /Operação: 2 \| Gestão: 1/);
-  assert.match(texto, /2 oper\. \+ 1 gestão/);
+  assert.match(texto, /• \*Gestão:\* Gestor 1/);
+  assert.match(texto, /• \*CFTV:\* Operador 2/);
+  assert.match(texto, /• \*P1:\* Operador 1/);
 
   // Cada cargo tem sua própria classe de cor
   const classesCargos = new Set([
@@ -623,7 +624,23 @@ test("v2.1: dia começa sem alocação automática (usa sugestões) e agrupa aus
   assert.equal(diaDom.ehDiaEspecial, true);
   assert.equal(diaDom.disponiveis[0].horarioDia, "dom_1000");
   const wppDom = gerarTextoWhatsApp(diaDom);
-  assert.match(wppDom, /Pessoa A \(P1\) \[10:00 às 19:30 \| QRF 13:10 às 14:20\]/);
+  assert.match(wppDom, /\*Fechamento \(QRF 1h10\)\*/);
+  assert.match(wppDom, /• \*P1:\* Pessoa A \(10:00 às 19:30 \| QRF 13:10 às 14:20\)/);
+
+  // Abertura de domingo com padrão dom_0845 NÃO repete horário/QRF na linha
+  const diaDomAberturaPadrao = calcularDisponibilidadeDia("2026-12-27", {
+    colaboradores: [colaboradores[0]],
+    escalaDiaria: {
+      "2026-12-27": {
+        alocacoes: { c1: { turno: "abertura", posto: "P1", obs: "", horario: "dom_0845" } },
+        observacaoGeral: "",
+      },
+    },
+    gruposConfig,
+    feriados,
+  });
+  const wppDomAbert = gerarTextoWhatsApp(diaDomAberturaPadrao);
+  assert.match(wppDomAbert, /• \*P1:\* Pessoa A$/m);
 
   // Reforço (2 pessoas no mesmo posto) + QRF atípico substituindo o padrão no WhatsApp
   const diaReforco = calcularDisponibilidadeDia("2026-12-28", {
@@ -644,8 +661,8 @@ test("v2.1: dia começa sem alocação automática (usa sugestões) e agrupa aus
   assert.equal(noP1.length, 2);
   assert.equal(noP1.find((i) => i.colaborador.id === "c1").intervaloDia, "12:00 às 13:30");
   const wppRef = gerarTextoWhatsApp(diaReforco);
-  assert.match(wppRef, /Pessoa A \(P1\) \[QRF 12:00 às 13:30\]/);
-  assert.match(wppRef, /Pessoa C \(P1\) \[Reforço\]/);
+  assert.match(wppRef, /• \*P1:\* Pessoa A \(QRF 12:00 às 13:30\)/);
+  assert.match(wppRef, /• \*P1:\* Pessoa C \(Reforço\)/);
 
   // Helpers de hora e cálculo automático de retorno (+1h30 e +1h10)
   assert.equal(normalizarHoraHHMM("9:05"), "09:05");
@@ -832,9 +849,35 @@ test("v2.9: Abertura 07:00 exige mínimo Nível 2 ou Gestão, aplica 07:00 às 1
   const qrfUtil = resolverQrfColaboradorNoDia(itemUtil, diaUtil.ehDiaEspecial);
   assert.equal(qrfUtil.horario, "11:30 às 13:00");
   const textoUtil = gerarTextoWhatsApp(diaUtil);
-  assert.match(textoUtil, /Pessoa Nivel \(CFTV\) \[07:00 às 16:54 \| QRF 11:30 às 13:00\]/);
+  assert.match(textoUtil, /• \*CFTV:\* Pessoa Nivel \(07:00 às 16:54\)$|• \*CFTV:\* Pessoa Nivel \(07:00 às 16:54\)\n/);
+  assert.equal(textoUtil.includes("07:00 às 16:54 | QRF 11:30"), false);
 
-  // Domingo (2026-12-27): Supervisor às 07:00 mantém 07:00 às 16:54 e QRF 11:30 às 13:00
+  // Com QRF atípico na pessoa das 07:00, exibe o QRF atípico
+  const diaUtilAtipico = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+    escalaDiaria: {
+      "2026-12-28": {
+        alocacoes: {
+          n2: {
+            turno: "abertura",
+            posto: "CFTV",
+            horario: HORARIO_ABERTURA_0700_ID,
+            intervalo: "12:00 às 13:30",
+            obs: "",
+          },
+        },
+        observacaoGeral: "",
+      },
+    },
+  });
+  assert.match(
+    gerarTextoWhatsApp(diaUtilAtipico),
+    /• \*CFTV:\* Pessoa Nivel \(07:00 às 16:54 \| QRF 12:00 às 13:30\)/,
+  );
+
+  // Domingo (2026-12-27): Supervisor às 07:00 exibe 07:00 às 16:54 sem repetir QRF padrão
   const diaDomingo = calcularDisponibilidadeDia("2026-12-27", {
     colaboradores,
     gruposConfig,
@@ -854,7 +897,8 @@ test("v2.9: Abertura 07:00 exige mínimo Nível 2 ou Gestão, aplica 07:00 às 1
   const gruposQrfDom = agruparQrfDoDia(diaDomingo.disponiveis, diaDomingo.ehDiaEspecial);
   assert.equal(gruposQrfDom[0].horario, "11:30 às 13:00");
   const textoDom = gerarTextoWhatsApp(diaDomingo);
-  assert.match(textoDom, /Pessoa Supervisora \(Gestão\) \[07:00 às 16:54 \| QRF 11:30 às 13:00\]/);
+  assert.match(textoDom, /• \*Gestão:\* Pessoa Supervisora \(07:00 às 16:54\)/);
+  assert.equal(textoDom.includes("07:00 às 16:54 | QRF 11:30"), false);
 });
 
 test("v2.10: resumirProficienciaColaborador calcula lacunas de treinamento, preferenciais e status completo", () => {
