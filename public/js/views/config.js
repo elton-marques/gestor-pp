@@ -21,6 +21,14 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.10.0",
+    data: "28/12/2026",
+    itens: [
+      "Nova visão Por colaborador em Equipe -> Proficiência: acompanhe o resumo geral de lacunas de treinamento da equipe (Falta treinar, Em treino, Não sabe e Completos) e toque em qualquer colaborador para ver e ajustar o nível dele em todos os postos de uma só vez.",
+      "Na visão Por posto, tocar no nome de qualquer pessoa também abre diretamente o perfil completo de proficiência dela.",
+    ],
+  },
+  {
     versao: "2.9.0",
     data: "28/12/2026",
     itens: [

@@ -4,6 +4,12 @@ Todas as mudanças relevantes do **Gestor PP** serão documentadas neste arquivo
 
 ## [Em preparação]
 
+## [2.10.0] - 2026-12-28
+- Adicionada a visão **Por colaborador** em **Equipe -> Proficiência** (com alternador `Por posto` / `Por colaborador`):
+  - Resumo gerencial da equipe mostrando, por colaborador, quantos postos domina, quantos estão em treinamento, quantos não sabe, quantos sem avaliação e quantos preferenciais, com filtros rápidos (`Falta treinar`, `Em treino`, `Não sabe` e `Completos`).
+  - Ao clicar em qualquer colaborador (no resumo, pelo seletor rápido ou tocando no nome dentro de `Por posto`), abre o perfil completo com todos os postos operacionais ordenados, indicadores de lacuna, navegação anterior/próximo e edição em 1 clique (`★`, `Domina`, `Treino`, `Não sabe`).
+- Corrigida a renderização do seletor corporativo na barra **Abertura 07:00** da Escala do Dia (`value` e `.wrap`).
+
 ## [2.9.0] - 2026-12-28
 - Adicionada a regra operacional diária **Abertura 07:00** (todos os dias, inclusive domingos e feriados) para procedimentos iniciais e troca de turno dos vigilantes 24h: exige no mínimo **Prevenção Nível 2** ou cargo de **Gestão** (`Encarregado`, `Supervisor`, `Gerente`), cumpre horário `07:00 às 16:54` com QRF `11:30 às 13:00` (1h30), exibe barra dedicada e alerta de pendência na Abertura, permite alternância rápida no modal do posto e reflete automaticamente no quadro de QRF e no texto copiado para WhatsApp.
 - Ajustado o layout das linhas de postos na Escala do Dia (coluna de posto mais compacta, área central em linha única com reticências seguras e remoção do ícone de estrela nas sugestões), evitando que nomes maiores quebrem para uma segunda linha.

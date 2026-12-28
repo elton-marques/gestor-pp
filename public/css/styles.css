@@ -4582,6 +4582,198 @@ textarea {
   }
 }
 
+/* =========================================================
+   PROFICIÊNCIA POR COLABORADOR E RESUMO DE LACUNAS (v2.10)
+   ========================================================= */
+.prof-modo-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.prof-modo-alternador {
+  width: auto;
+  min-width: 240px;
+}
+
+.prof-colab-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prof-colab-dropdown {
+  min-width: 220px;
+  flex: 1 1 220px;
+  max-width: 340px;
+}
+
+.prof-colab-cabecalho {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.prof-colab-kpis,
+.prof-resumo-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.prof-pill-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.prof-pill-mini.completo {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.prof-pill-mini.domina {
+  background: rgba(22, 163, 74, 0.1);
+  border-color: rgba(22, 163, 74, 0.28);
+  color: #15803d;
+}
+
+.prof-pill-mini.treino {
+  background: #fef9c3;
+  border-color: #fde047;
+  color: #a16207;
+}
+
+.prof-pill-mini.nao-apto {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.prof-pill-mini.sem-aval {
+  background: var(--surface-2);
+  border-color: var(--hairline-strong);
+  color: var(--texto-secundario);
+}
+
+.prof-pill-mini.pref {
+  background: #fefce8;
+  border-color: #facc15;
+  color: #a16207;
+}
+
+:root[data-tema="escuro"] .prof-pill-mini.completo,
+:root[data-tema="escuro"] .prof-pill-mini.domina {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #86efac;
+}
+
+:root[data-tema="escuro"] .prof-pill-mini.treino,
+:root[data-tema="escuro"] .prof-pill-mini.pref {
+  background: rgba(234, 179, 8, 0.16);
+  border-color: rgba(250, 204, 21, 0.38);
+  color: #fde047;
+}
+
+:root[data-tema="escuro"] .prof-pill-mini.nao-apto {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(248, 113, 113, 0.38);
+  color: #fca5a5;
+}
+
+.prof-resumo-item {
+  border-top: 1px solid var(--hairline);
+}
+
+.prof-resumo-item:first-child {
+  border-top: none;
+}
+
+.prof-resumo-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 6px;
+  border: none;
+  border-radius: var(--raio-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  transition: background-color 120ms ease;
+}
+
+.prof-resumo-btn:hover {
+  background: var(--surface-2);
+}
+
+.prof-resumo-direita {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.prof-resumo-seta {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--texto-fraco);
+  line-height: 1;
+}
+
+.btn-nome-prof-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--texto);
+  font-size: 0.91rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.btn-nome-prof-link:hover {
+  color: var(--acento-texto);
+  text-decoration: underline;
+}
+
+@media (max-width: 560px) {
+  .prof-modo-alternador,
+  .prof-colab-dropdown {
+    width: 100%;
+    max-width: none;
+  }
+
+  .prof-resumo-btn {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .prof-resumo-direita {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
 .btn-qrf-icone:hover:not(:disabled) {
   color: var(--acento-texto);
   background: var(--acento-fundo);

@@ -36,6 +36,7 @@ import {
   agruparExcecoesPorPeriodo,
   filtrarColaboradoresEquipe,
   listarExcecoesOrdenadas,
+  resumirProficienciaColaborador,
 } from "../public/js/views/equipe.js";
 import {
   ROTULOS_TURNO,
@@ -854,4 +855,49 @@ test("v2.9: Abertura 07:00 exige mínimo Nível 2 ou Gestão, aplica 07:00 às 1
   assert.equal(gruposQrfDom[0].horario, "11:30 às 13:00");
   const textoDom = gerarTextoWhatsApp(diaDomingo);
   assert.match(textoDom, /Pessoa Supervisora \(Gestão\) \[07:00 às 16:54 \| QRF 11:30 às 13:00\]/);
+});
+
+test("v2.10: resumirProficienciaColaborador calcula lacunas de treinamento, preferenciais e status completo", () => {
+  const postos = ["CFTV", "P1", "P4", "P5", "Self Checkout"];
+
+  const colabComLacunas = {
+    id: "c1",
+    nome: "Auxiliar Em Evolucao",
+    cargo: "auxiliar_1",
+    proficienciaPostos: {
+      P1: "domina",
+      P4: "domina",
+      P5: "treinamento",
+      "Self Checkout": "nao_apto",
+    },
+    postosPreferenciais: ["P1"],
+  };
+
+  const resumo = resumirProficienciaColaborador(colabComLacunas, postos);
+  assert.equal(resumo.totalPostos, 5);
+  assert.equal(resumo.domina, 2);
+  assert.equal(resumo.treinamento, 1);
+  assert.equal(resumo.naoApto, 1);
+  assert.equal(resumo.semAvaliacao, 1); // CFTV sem avaliação
+  assert.equal(resumo.lacunas, 3);
+  assert.equal(resumo.preferenciais, 1);
+  assert.equal(resumo.completo, false);
+
+  const colabCompleto = {
+    id: "c2",
+    nome: "Auxiliar Completo",
+    cargo: "auxiliar_2",
+    proficienciaPostos: {
+      CFTV: "domina",
+      P1: "domina",
+      P4: "domina",
+      P5: "domina",
+      "Self Checkout": "domina",
+    },
+    postosPreferenciais: ["CFTV", "P4"],
+  };
+  const resumoComp = resumirProficienciaColaborador(colabCompleto, postos);
+  assert.equal(resumoComp.completo, true);
+  assert.equal(resumoComp.lacunas, 0);
+  assert.equal(resumoComp.preferenciais, 2);
 });

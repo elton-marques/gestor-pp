@@ -173,7 +173,7 @@ function criarOpcoesPostosEquipe(valorAtual, postosCadastrados) {
   return opcoes;
 }
 
-function listarPostosOperacionaisOrdenados(postosCadastrados) {
+export function listarPostosOperacionaisOrdenados(postosCadastrados) {
   return (postosCadastrados || [])
     .filter((p) => {
       const norm = String(p || "")
@@ -189,6 +189,45 @@ function listarPostosOperacionaisOrdenados(postosCadastrados) {
       if (rA !== rB) return rA - rB;
       return a.localeCompare(b, "pt-BR", { sensitivity: "base" });
     });
+}
+
+/**
+ * Resume o nível de proficiência de um colaborador em todos os postos operacionais,
+ * facilitando identificar lacunas de treinamento (Treino, Não sabe ou Sem avaliação).
+ */
+export function resumirProficienciaColaborador(colaborador, postosOperacionais) {
+  const detalhes = [];
+  let preferenciais = 0;
+  let domina = 0;
+  let treinamento = 0;
+  let naoApto = 0;
+  let semAvaliacao = 0;
+
+  for (const posto of postosOperacionais || []) {
+    const nivel = obterProficienciaColaborador(colaborador, posto);
+    const preferencial = ehPostoPreferencialColaborador(colaborador, posto);
+    if (preferencial) preferenciais += 1;
+    if (nivel === "domina") domina += 1;
+    else if (nivel === "treinamento") treinamento += 1;
+    else if (nivel === "nao_apto") naoApto += 1;
+    else semAvaliacao += 1;
+    detalhes.push({ posto, nivel, preferencial });
+  }
+
+  const totalPostos = detalhes.length;
+  const lacunas = treinamento + naoApto + semAvaliacao;
+
+  return {
+    totalPostos,
+    preferenciais,
+    domina,
+    treinamento,
+    naoApto,
+    semAvaliacao,
+    lacunas,
+    completo: totalPostos > 0 && lacunas === 0,
+    detalhes,
+  };
 }
 
 function criarControleProficienciaPills(
@@ -1824,10 +1863,7 @@ export function renderEquipe(container, contexto) {
 
   if (subAbaAtiva === "proficiencia") {
     const postosOp = listarPostosOperacionaisOrdenados(postosCadastrados);
-    const postoSel = postosOp.some((p) => p === estadoEquipe.profPostoSelecionado)
-      ? estadoEquipe.profPostoSelecionado
-      : postosOp[0] || "CFTV";
-    const filtroNivel = estadoEquipe.profFiltroNivel || "todos";
+    const profModo = estadoEquipe.profModo === "colaborador" ? "colaborador" : "posto";
 
     const ativosOp = ativos
       .filter((c) => {
@@ -1842,157 +1878,651 @@ export function renderEquipe(container, contexto) {
         ),
       );
 
-    let qtdPref = 0;
-    let qtdDomina = 0;
-    let qtdTreino = 0;
-    let qtdNaoSabe = 0;
-    let qtdSemAval = 0;
-    for (const c of ativosOp) {
-      if (ehPostoPreferencialColaborador(c, postoSel)) qtdPref += 1;
-      const nv = obterProficienciaColaborador(c, postoSel);
-      if (nv === "domina") qtdDomina += 1;
-      else if (nv === "treinamento") qtdTreino += 1;
-      else if (nv === "nao_apto") qtdNaoSabe += 1;
-      else qtdSemAval += 1;
-    }
-
-    const chipsPostos = criarEl(
+    const alternadorModoProf = criarEl(
       "div",
-      { className: "chips-filtro", attrs: { role: "group", "aria-label": "Escolher posto" } },
-      postosOp.map((p) => {
-        const ativo = p === postoSel;
+      {
+        className: "cal-alternador prof-modo-alternador",
+        attrs: { role: "tablist", "aria-label": "Modo de visualização de proficiência" },
+      },
+      [
+        { id: "posto", rotulo: "Por posto" },
+        { id: "colaborador", rotulo: "Por colaborador" },
+      ].map((op) => {
+        const ativo = profModo === op.id;
         const btn = criarEl("button", {
-          className: ativo ? "chip-filtro ativo" : "chip-filtro",
-          text: p,
-          attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
-        });
-        btn.addEventListener("click", () => {
-          onAtualizarEstadoEquipe({ profPostoSelecionado: p });
-        });
-        return btn;
-      }),
-    );
-
-    const opcoesNivel = [
-      { id: "todos", rotulo: `Todos (${ativosOp.length})`, icone: null },
-      { id: "preferencial", rotulo: `Preferenciais (${qtdPref})`, icone: "star" },
-      { id: "domina", rotulo: `Domina (${qtdDomina})`, icone: null },
-      { id: "treinamento", rotulo: `Treino (${qtdTreino})`, icone: null },
-      { id: "nao_apto", rotulo: `Não sabe (${qtdNaoSabe})`, icone: null },
-      { id: "sem_avaliacao", rotulo: `Sem avaliação (${qtdSemAval})`, icone: null },
-    ];
-
-    const chipsNivel = criarEl(
-      "div",
-      { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar por nível" } },
-      opcoesNivel.map((op) => {
-        const ativo = filtroNivel === op.id;
-        const filhosChip = op.icone
-          ? [
-              criarIconeLucide(op.icone, { tamanho: 13, preenchido: ativo, className: "chip-icone" }),
-              criarEl("span", { text: op.rotulo }),
-            ]
-          : [criarEl("span", { text: op.rotulo })];
-        const btn = criarEl(
-          "button",
-          {
-            className: ativo ? "chip-filtro ativo" : "chip-filtro",
-            attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+          className: "cal-alternador-btn",
+          text: op.rotulo,
+          attrs: {
+            type: "button",
+            role: "tab",
+            "aria-selected": ativo ? "true" : "false",
+            "aria-pressed": ativo ? "true" : "false",
           },
-          filhosChip,
-        );
+        });
         btn.addEventListener("click", () => {
-          onAtualizarEstadoEquipe({ profFiltroNivel: op.id });
+          onAtualizarEstadoEquipe({
+            profModo: op.id,
+            profFiltroPostoColab: "todos",
+          });
         });
         return btn;
       }),
     );
 
-    const filtradosProf = ativosOp.filter((c) => {
-      const nv = obterProficienciaColaborador(c, postoSel);
-      if (filtroNivel === "todos") return true;
-      if (filtroNivel === "preferencial") return ehPostoPreferencialColaborador(c, postoSel);
-      if (filtroNivel === "sem_avaliacao") return !nv;
-      return nv === filtroNivel;
-    });
+    if (profModo === "colaborador") {
+      const resumosPorId = new Map();
+      for (const c of ativosOp) {
+        resumosPorId.set(c.id, resumirProficienciaColaborador(c, postosOp));
+      }
 
-    const listaProfEl =
-      filtradosProf.length > 0
-        ? criarEl(
-            "ul",
-            { className: "lista-linhas" },
-            filtradosProf.map((colab) => {
-              const g = gruposPorId.get(colab.grupoId);
-              const nivelAtual = obterProficienciaColaborador(colab, postoSel);
-              const ehPref = ehPostoPreferencialColaborador(colab, postoSel);
-              const metaPartes = [];
-              if (colab.cargo) metaPartes.push(obterRotuloCargo(colab.cargo, { curto: true }));
-              if (g) metaPartes.push(g.nome);
-              if (colab.turnoPadrao) metaPartes.push(ROTULOS_TURNO[colab.turnoPadrao]);
+      const colabSel = estadoEquipe.profColabSelecionadoId
+        ? ativosOp.find((c) => c.id === estadoEquipe.profColabSelecionadoId) || null
+        : null;
 
-              return criarEl("li", { className: "equipe-linha-limpa" }, [
-                criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-                  criarEl("strong", {
-                    className: "alocacao-nome",
-                    text: encurtarNomeColaborador(colab.nome),
-                  }),
-                  criarEl("p", { className: "colab-meta", text: metaPartes.join(" · ") }),
-                ]),
-                criarControleProficienciaPills(nivelAtual, {
-                  preferencial: ehPref,
-                  disabled: dadosBloqueados,
-                  onAlternarPreferencial: () => {
-                    if (typeof contexto.onAlternarPostoPreferencial === "function") {
-                      contexto.onAlternarPostoPreferencial({
-                        colaboradorId: colab.id,
-                        posto: postoSel,
-                      });
-                    }
-                  },
-                  onAlterar: (novoNivel) => {
-                    if (typeof contexto.onSalvarProficienciaPosto === "function") {
-                      contexto.onSalvarProficienciaPosto({
-                        colaboradorId: colab.id,
-                        posto: postoSel,
-                        nivel: novoNivel,
-                      });
-                    }
-                  },
+      if (colabSel) {
+        const resumoColab = resumosPorId.get(colabSel.id);
+        const idxAtual = ativosOp.findIndex((c) => c.id === colabSel.id);
+        const anterior = idxAtual > 0 ? ativosOp[idxAtual - 1] : null;
+        const proximo = idxAtual >= 0 && idxAtual < ativosOp.length - 1 ? ativosOp[idxAtual + 1] : null;
+        const gColab = gruposPorId.get(colabSel.grupoId) || null;
+        const filtroPostoColab = estadoEquipe.profFiltroPostoColab || "todos";
+
+        const btnVoltar = criarEl("button", {
+          className: "btn btn-secundario btn-compacto",
+          text: "‹ Resumo da equipe",
+          attrs: { type: "button" },
+        });
+        btnVoltar.addEventListener("click", () => {
+          onAtualizarEstadoEquipe({
+            profColabSelecionadoId: null,
+            profFiltroPostoColab: "todos",
+          });
+        });
+
+        const dropTrocarColab = criarDropdownCorporativo({
+          id: "prof-colab-select",
+          value: colabSel.id,
+          compacto: true,
+          ariaLabel: "Escolher colaborador para ver proficiência",
+          className: "prof-colab-dropdown",
+          opcoes: ativosOp.map((c) => {
+            const r = resumosPorId.get(c.id);
+            const sufixo = r.lacunas > 0 ? ` (${r.domina}/${r.totalPostos})` : " (Completo)";
+            return {
+              valor: c.id,
+              rotulo: `${encurtarNomeColaborador(c.nome)}${sufixo}`,
+            };
+          }),
+          onChange: (novoId) => {
+            onAtualizarEstadoEquipe({
+              profColabSelecionadoId: novoId || null,
+              profFiltroPostoColab: "todos",
+            });
+          },
+        });
+
+        const btnPrevColab = criarEl("button", {
+          className: "btn-icone-nav",
+          text: "‹",
+          attrs: {
+            type: "button",
+            title: anterior ? `Anterior: ${encurtarNomeColaborador(anterior.nome)}` : "Primeiro da lista",
+            "aria-label": "Colaborador anterior",
+            disabled: anterior ? undefined : "",
+          },
+        });
+        btnPrevColab.addEventListener("click", () => {
+          if (anterior) {
+            onAtualizarEstadoEquipe({
+              profColabSelecionadoId: anterior.id,
+              profFiltroPostoColab: "todos",
+            });
+          }
+        });
+
+        const btnNextColab = criarEl("button", {
+          className: "btn-icone-nav",
+          text: "›",
+          attrs: {
+            type: "button",
+            title: proximo ? `Próximo: ${encurtarNomeColaborador(proximo.nome)}` : "Último da lista",
+            "aria-label": "Próximo colaborador",
+            disabled: proximo ? undefined : "",
+          },
+        });
+        btnNextColab.addEventListener("click", () => {
+          if (proximo) {
+            onAtualizarEstadoEquipe({
+              profColabSelecionadoId: proximo.id,
+              profFiltroPostoColab: "todos",
+            });
+          }
+        });
+
+        const metaColabPartes = [];
+        if (colabSel.cargo) metaColabPartes.push(obterRotuloCargo(colabSel.cargo, { curto: true }));
+        if (gColab) metaColabPartes.push(`Grupo ${gColab.nome}`);
+        if (colabSel.turnoPadrao) metaColabPartes.push(ROTULOS_TURNO[colabSel.turnoPadrao]);
+        if (colabSel.postoPadrao) metaColabPartes.push(`Padrão: ${colabSel.postoPadrao}`);
+
+        const kpisColab = [
+          criarEl("span", {
+            className: resumoColab.completo ? "prof-pill-mini completo" : "prof-pill-mini domina",
+            text: `Domina: ${resumoColab.domina}/${resumoColab.totalPostos}`,
+          }),
+          resumoColab.treinamento > 0
+            ? criarEl("span", {
+                className: "prof-pill-mini treino",
+                text: `Em treino: ${resumoColab.treinamento}`,
+              })
+            : null,
+          resumoColab.naoApto > 0
+            ? criarEl("span", {
+                className: "prof-pill-mini nao-apto",
+                text: `Não sabe: ${resumoColab.naoApto}`,
+              })
+            : null,
+          resumoColab.semAvaliacao > 0
+            ? criarEl("span", {
+                className: "prof-pill-mini sem-aval",
+                text: `Sem avaliação: ${resumoColab.semAvaliacao}`,
+              })
+            : null,
+          resumoColab.preferenciais > 0
+            ? criarEl("span", { className: "prof-pill-mini pref" }, [
+                criarIconeLucide("star", { tamanho: 11, preenchido: true }),
+                criarEl("span", { text: `${resumoColab.preferenciais} preferencial(is)` }),
+              ])
+            : null,
+        ];
+
+        const opcoesFiltroPosto = [
+          { id: "todos", rotulo: `Todos (${resumoColab.totalPostos})` },
+          { id: "lacunas", rotulo: `Falta treinar (${resumoColab.lacunas})` },
+          { id: "domina", rotulo: `Domina (${resumoColab.domina})` },
+          { id: "treinamento", rotulo: `Treino (${resumoColab.treinamento})` },
+          { id: "nao_apto", rotulo: `Não sabe (${resumoColab.naoApto})` },
+          { id: "sem_avaliacao", rotulo: `Sem avaliação (${resumoColab.semAvaliacao})` },
+          { id: "preferencial", rotulo: `Preferenciais (${resumoColab.preferenciais})`, icone: "star" },
+        ];
+
+        const chipsFiltroPosto = criarEl(
+          "div",
+          { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar postos do colaborador" } },
+          opcoesFiltroPosto.map((op) => {
+            const ativo = filtroPostoColab === op.id;
+            const filhos = op.icone
+              ? [
+                  criarIconeLucide(op.icone, { tamanho: 13, preenchido: ativo, className: "chip-icone" }),
+                  criarEl("span", { text: op.rotulo }),
+                ]
+              : [criarEl("span", { text: op.rotulo })];
+            const btn = criarEl(
+              "button",
+              {
+                className: ativo ? "chip-filtro ativo" : "chip-filtro",
+                attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+              },
+              filhos,
+            );
+            btn.addEventListener("click", () => {
+              onAtualizarEstadoEquipe({ profFiltroPostoColab: op.id });
+            });
+            return btn;
+          }),
+        );
+
+        const detalhesFiltrados = resumoColab.detalhes.filter((det) => {
+          if (filtroPostoColab === "todos") return true;
+          if (filtroPostoColab === "lacunas") return det.nivel !== "domina";
+          if (filtroPostoColab === "preferencial") return det.preferencial;
+          if (filtroPostoColab === "sem_avaliacao") return !det.nivel;
+          return det.nivel === filtroPostoColab;
+        });
+
+        const listaPostosColab =
+          detalhesFiltrados.length > 0
+            ? criarEl(
+                "ul",
+                { className: "lista-linhas" },
+                detalhesFiltrados.map((det) =>
+                  criarEl("li", { className: "equipe-linha-limpa" }, [
+                    criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+                      criarEl("strong", {
+                        className: "alocacao-nome",
+                        text: det.posto,
+                      }),
+                      !det.nivel
+                        ? criarEl("p", { className: "colab-meta", text: "Sem avaliação" })
+                        : null,
+                    ]),
+                    criarControleProficienciaPills(det.nivel, {
+                      preferencial: det.preferencial,
+                      disabled: dadosBloqueados,
+                      onAlternarPreferencial: () => {
+                        if (typeof contexto.onAlternarPostoPreferencial === "function") {
+                          contexto.onAlternarPostoPreferencial({
+                            colaboradorId: colabSel.id,
+                            posto: det.posto,
+                          });
+                        }
+                      },
+                      onAlterar: (novoNivel) => {
+                        if (typeof contexto.onSalvarProficienciaPosto === "function") {
+                          contexto.onSalvarProficienciaPosto({
+                            colaboradorId: colabSel.id,
+                            posto: det.posto,
+                            nivel: novoNivel,
+                          });
+                        }
+                      },
+                    }),
+                  ]),
+                ),
+              )
+            : criarEl("p", {
+                className: "texto-suave",
+                text: "Nenhum posto neste filtro para este colaborador.",
+              });
+
+        container.append(
+          criarEl("section", { className: "painel equipe-busca-barra" }, [
+            criarEl("div", { className: "prof-modo-barra" }, [
+              alternadorModoProf,
+              btnVoltar,
+            ]),
+            criarEl("div", { className: "prof-colab-nav" }, [
+              btnPrevColab,
+              dropTrocarColab.wrap,
+              btnNextColab,
+            ]),
+          ]),
+          criarEl("section", { className: "painel" }, [
+            criarEl("div", { className: "prof-colab-cabecalho" }, [
+              criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+                criarEl("h3", {
+                  className: "equipe-secao-cargo-titulo",
+                  text: encurtarNomeColaborador(colabSel.nome),
                 }),
-              ]);
+                metaColabPartes.length > 0
+                  ? criarEl("p", { className: "colab-meta", text: metaColabPartes.join(" · ") })
+                  : null,
+              ]),
+              criarEl("div", { className: "prof-colab-kpis" }, kpisColab),
+            ]),
+            chipsFiltroPosto,
+            listaPostosColab,
+          ]),
+        );
+      } else {
+        const filtroLacuna = estadoEquipe.profFiltroLacuna || "todos";
+        let qtdComLacunas = 0;
+        let qtdComTreino = 0;
+        let qtdComNaoSabe = 0;
+        let qtdCompletos = 0;
+        for (const c of ativosOp) {
+          const r = resumosPorId.get(c.id);
+          if (r.lacunas > 0) qtdComLacunas += 1;
+          if (r.treinamento > 0) qtdComTreino += 1;
+          if (r.naoApto > 0) qtdComNaoSabe += 1;
+          if (r.completo) qtdCompletos += 1;
+        }
+
+        const dropIrColab = criarDropdownCorporativo({
+          id: "prof-resumo-select-colab",
+          value: "",
+          compacto: true,
+          ariaLabel: "Escolher colaborador para abrir resumo completo",
+          className: "prof-colab-dropdown",
+          opcoes: [
+            { valor: "", rotulo: "Ir direto para um colaborador..." },
+            ...ativosOp.map((c) => {
+              const r = resumosPorId.get(c.id);
+              return {
+                valor: c.id,
+                rotulo: `${encurtarNomeColaborador(c.nome)} (${r.domina}/${r.totalPostos})`,
+              };
             }),
-          )
-        : criarEl("p", {
-            className: "texto-suave",
-            text:
-              ativosOp.length === 0
-                ? "Nenhum auxiliar ativo cadastrado para avaliar."
-                : "Nenhum colaborador corresponde ao filtro selecionado.",
+          ],
+          onChange: (idEscolhido) => {
+            if (idEscolhido) {
+              onAtualizarEstadoEquipe({
+                profColabSelecionadoId: idEscolhido,
+                profFiltroPostoColab: "todos",
+              });
+            }
+          },
+        });
+
+        const chipsLacuna = criarEl(
+          "div",
+          { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar resumo da equipe" } },
+          [
+            { id: "todos", rotulo: `Todos (${ativosOp.length})` },
+            { id: "lacunas", rotulo: `Falta treinar (${qtdComLacunas})` },
+            { id: "treino", rotulo: `Em treino (${qtdComTreino})` },
+            { id: "nao_apto", rotulo: `Não sabe (${qtdComNaoSabe})` },
+            { id: "completos", rotulo: `Completos (${qtdCompletos})` },
+          ].map((op) => {
+            const ativo = filtroLacuna === op.id;
+            const btn = criarEl("button", {
+              className: ativo ? "chip-filtro ativo" : "chip-filtro",
+              text: op.rotulo,
+              attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+            });
+            btn.addEventListener("click", () => {
+              onAtualizarEstadoEquipe({ profFiltroLacuna: op.id });
+            });
+            return btn;
+          }),
+        );
+
+        const listaFiltradaColabs = ativosOp
+          .filter((c) => {
+            const r = resumosPorId.get(c.id);
+            if (filtroLacuna === "lacunas") return r.lacunas > 0;
+            if (filtroLacuna === "treino") return r.treinamento > 0;
+            if (filtroLacuna === "nao_apto") return r.naoApto > 0;
+            if (filtroLacuna === "completos") return r.completo;
+            return true;
+          })
+          .sort((a, b) => {
+            if (filtroLacuna === "lacunas" || filtroLacuna === "nao_apto" || filtroLacuna === "treino") {
+              const rA = resumosPorId.get(a.id);
+              const rB = resumosPorId.get(b.id);
+              if (rB.lacunas !== rA.lacunas) return rB.lacunas - rA.lacunas;
+            }
+            return encurtarNomeColaborador(a.nome).localeCompare(
+              encurtarNomeColaborador(b.nome),
+              "pt-BR",
+              { sensitivity: "base" },
+            );
           });
 
-    container.append(
-      criarEl("section", { className: "painel equipe-busca-barra" }, [
-        criarEl("p", {
-          className: "campo-ajuda",
-          text: "Toque na estrela para marcar posto preferencial ou escolha o nível em 1 clique.",
+        const listaResumoEl =
+          listaFiltradaColabs.length > 0
+            ? criarEl(
+                "ul",
+                { className: "lista-linhas" },
+                listaFiltradaColabs.map((colab) => {
+                  const r = resumosPorId.get(colab.id);
+                  const g = gruposPorId.get(colab.grupoId);
+                  const metaPartes = [];
+                  if (colab.cargo) metaPartes.push(obterRotuloCargo(colab.cargo, { curto: true }));
+                  if (g) metaPartes.push(g.nome);
+                  if (colab.turnoPadrao) metaPartes.push(ROTULOS_TURNO[colab.turnoPadrao]);
+
+                  const pillsResumo = [
+                    criarEl("span", {
+                      className: r.completo ? "prof-pill-mini completo" : "prof-pill-mini domina",
+                      text: r.completo
+                        ? `${r.domina}/${r.totalPostos} Completo`
+                        : `${r.domina}/${r.totalPostos} Domina`,
+                    }),
+                    r.treinamento > 0
+                      ? criarEl("span", {
+                          className: "prof-pill-mini treino",
+                          text: `${r.treinamento} Treino`,
+                        })
+                      : null,
+                    r.naoApto > 0
+                      ? criarEl("span", {
+                          className: "prof-pill-mini nao-apto",
+                          text: `${r.naoApto} Não sabe`,
+                        })
+                      : null,
+                    r.semAvaliacao > 0
+                      ? criarEl("span", {
+                          className: "prof-pill-mini sem-aval",
+                          text: `${r.semAvaliacao} Sem aval.`,
+                        })
+                      : null,
+                    r.preferenciais > 0
+                      ? criarEl("span", { className: "prof-pill-mini pref" }, [
+                          criarIconeLucide("star", { tamanho: 11, preenchido: true }),
+                          criarEl("span", { text: String(r.preferenciais) }),
+                        ])
+                      : null,
+                  ];
+
+                  const btnAbrir = criarEl(
+                    "button",
+                    {
+                      className: "prof-resumo-btn",
+                      attrs: {
+                        type: "button",
+                        "aria-label": `Ver todos os postos de ${encurtarNomeColaborador(colab.nome)}`,
+                      },
+                    },
+                    [
+                      criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+                        criarEl("strong", {
+                          className: "alocacao-nome",
+                          text: encurtarNomeColaborador(colab.nome),
+                        }),
+                        criarEl("p", { className: "colab-meta", text: metaPartes.join(" · ") }),
+                      ]),
+                      criarEl("div", { className: "prof-resumo-direita" }, [
+                        criarEl("div", { className: "prof-resumo-pills" }, pillsResumo),
+                        criarEl("span", { className: "prof-resumo-seta", text: "›", attrs: { "aria-hidden": "true" } }),
+                      ]),
+                    ],
+                  );
+                  btnAbrir.addEventListener("click", () => {
+                    onAtualizarEstadoEquipe({
+                      profColabSelecionadoId: colab.id,
+                      profFiltroPostoColab: "todos",
+                    });
+                  });
+
+                  return criarEl("li", { className: "prof-resumo-item" }, [btnAbrir]);
+                }),
+              )
+            : criarEl("p", {
+                className: "texto-suave",
+                text:
+                  ativosOp.length === 0
+                    ? "Nenhum auxiliar ativo cadastrado para avaliar."
+                    : "Nenhum colaborador encontrado neste filtro.",
+              });
+
+        container.append(
+          criarEl("section", { className: "painel equipe-busca-barra" }, [
+            criarEl("div", { className: "prof-modo-barra" }, [
+              alternadorModoProf,
+              dropIrColab.wrap,
+            ]),
+            chipsLacuna,
+          ]),
+          criarEl("section", { className: "painel" }, [
+            criarEl("div", { className: "equipe-secao-cargo-topo" }, [
+              criarEl("h3", {
+                className: "equipe-secao-cargo-titulo",
+                text: "Proficiência por colaborador",
+              }),
+              criarEl("span", {
+                className: "campo-ajuda",
+                text: `${qtdCompletos} completos · ${qtdComLacunas} com postos a treinar`,
+              }),
+            ]),
+            listaResumoEl,
+          ]),
+        );
+      }
+    } else {
+      const postoSel = postosOp.some((p) => p === estadoEquipe.profPostoSelecionado)
+        ? estadoEquipe.profPostoSelecionado
+        : postosOp[0] || "CFTV";
+      const filtroNivel = estadoEquipe.profFiltroNivel || "todos";
+
+      let qtdPref = 0;
+      let qtdDomina = 0;
+      let qtdTreino = 0;
+      let qtdNaoSabe = 0;
+      let qtdSemAval = 0;
+      for (const c of ativosOp) {
+        if (ehPostoPreferencialColaborador(c, postoSel)) qtdPref += 1;
+        const nv = obterProficienciaColaborador(c, postoSel);
+        if (nv === "domina") qtdDomina += 1;
+        else if (nv === "treinamento") qtdTreino += 1;
+        else if (nv === "nao_apto") qtdNaoSabe += 1;
+        else qtdSemAval += 1;
+      }
+
+      const chipsPostos = criarEl(
+        "div",
+        { className: "chips-filtro", attrs: { role: "group", "aria-label": "Escolher posto" } },
+        postosOp.map((p) => {
+          const ativo = p === postoSel;
+          const btn = criarEl("button", {
+            className: ativo ? "chip-filtro ativo" : "chip-filtro",
+            text: p,
+            attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+          });
+          btn.addEventListener("click", () => {
+            onAtualizarEstadoEquipe({ profPostoSelecionado: p });
+          });
+          return btn;
         }),
-        chipsPostos,
-        chipsNivel,
-      ]),
-      criarEl("section", { className: "painel" }, [
-        criarEl("div", { className: "equipe-secao-cargo-topo" }, [
-          criarEl("h3", {
-            className: "equipe-secao-cargo-titulo",
-            text: postoSel,
-          }),
-          criarEl("span", {
-            className: "campo-ajuda",
-            text: `${qtdDomina} dominam · ${qtdTreino} treino · ${qtdNaoSabe} não sabem`,
-          }),
+      );
+
+      const opcoesNivel = [
+        { id: "todos", rotulo: `Todos (${ativosOp.length})`, icone: null },
+        { id: "preferencial", rotulo: `Preferenciais (${qtdPref})`, icone: "star" },
+        { id: "domina", rotulo: `Domina (${qtdDomina})`, icone: null },
+        { id: "treinamento", rotulo: `Treino (${qtdTreino})`, icone: null },
+        { id: "nao_apto", rotulo: `Não sabe (${qtdNaoSabe})`, icone: null },
+        { id: "sem_avaliacao", rotulo: `Sem avaliação (${qtdSemAval})`, icone: null },
+      ];
+
+      const chipsNivel = criarEl(
+        "div",
+        { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar por nível" } },
+        opcoesNivel.map((op) => {
+          const ativo = filtroNivel === op.id;
+          const filhosChip = op.icone
+            ? [
+                criarIconeLucide(op.icone, { tamanho: 13, preenchido: ativo, className: "chip-icone" }),
+                criarEl("span", { text: op.rotulo }),
+              ]
+            : [criarEl("span", { text: op.rotulo })];
+          const btn = criarEl(
+            "button",
+            {
+              className: ativo ? "chip-filtro ativo" : "chip-filtro",
+              attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+            },
+            filhosChip,
+          );
+          btn.addEventListener("click", () => {
+            onAtualizarEstadoEquipe({ profFiltroNivel: op.id });
+          });
+          return btn;
+        }),
+      );
+
+      const filtradosProf = ativosOp.filter((c) => {
+        const nv = obterProficienciaColaborador(c, postoSel);
+        if (filtroNivel === "todos") return true;
+        if (filtroNivel === "preferencial") return ehPostoPreferencialColaborador(c, postoSel);
+        if (filtroNivel === "sem_avaliacao") return !nv;
+        return nv === filtroNivel;
+      });
+
+      const listaProfEl =
+        filtradosProf.length > 0
+          ? criarEl(
+              "ul",
+              { className: "lista-linhas" },
+              filtradosProf.map((colab) => {
+                const g = gruposPorId.get(colab.grupoId);
+                const nivelAtual = obterProficienciaColaborador(colab, postoSel);
+                const ehPref = ehPostoPreferencialColaborador(colab, postoSel);
+                const metaPartes = [];
+                if (colab.cargo) metaPartes.push(obterRotuloCargo(colab.cargo, { curto: true }));
+                if (g) metaPartes.push(g.nome);
+                if (colab.turnoPadrao) metaPartes.push(ROTULOS_TURNO[colab.turnoPadrao]);
+
+                const btnNomeColab = criarEl("button", {
+                  className: "btn-nome-prof-link",
+                  text: encurtarNomeColaborador(colab.nome),
+                  attrs: {
+                    type: "button",
+                    title: `Ver todos os postos de ${encurtarNomeColaborador(colab.nome)}`,
+                  },
+                });
+                btnNomeColab.addEventListener("click", () => {
+                  onAtualizarEstadoEquipe({
+                    profModo: "colaborador",
+                    profColabSelecionadoId: colab.id,
+                    profFiltroPostoColab: "todos",
+                  });
+                });
+
+                return criarEl("li", { className: "equipe-linha-limpa" }, [
+                  criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+                    btnNomeColab,
+                    criarEl("p", { className: "colab-meta", text: metaPartes.join(" · ") }),
+                  ]),
+                  criarControleProficienciaPills(nivelAtual, {
+                    preferencial: ehPref,
+                    disabled: dadosBloqueados,
+                    onAlternarPreferencial: () => {
+                      if (typeof contexto.onAlternarPostoPreferencial === "function") {
+                        contexto.onAlternarPostoPreferencial({
+                          colaboradorId: colab.id,
+                          posto: postoSel,
+                        });
+                      }
+                    },
+                    onAlterar: (novoNivel) => {
+                      if (typeof contexto.onSalvarProficienciaPosto === "function") {
+                        contexto.onSalvarProficienciaPosto({
+                          colaboradorId: colab.id,
+                          posto: postoSel,
+                          nivel: novoNivel,
+                        });
+                      }
+                    },
+                  }),
+                ]);
+              }),
+            )
+          : criarEl("p", {
+              className: "texto-suave",
+              text:
+                ativosOp.length === 0
+                  ? "Nenhum auxiliar ativo cadastrado para avaliar."
+                  : "Nenhum colaborador corresponde ao filtro selecionado.",
+            });
+
+      container.append(
+        criarEl("section", { className: "painel equipe-busca-barra" }, [
+          criarEl("div", { className: "prof-modo-barra" }, [
+            alternadorModoProf,
+            criarEl("p", {
+              className: "campo-ajuda",
+              text: "Toque no nome de uma pessoa para ver todos os postos dela.",
+            }),
+          ]),
+          chipsPostos,
+          chipsNivel,
         ]),
-        listaProfEl,
-      ]),
-    );
+        criarEl("section", { className: "painel" }, [
+          criarEl("div", { className: "equipe-secao-cargo-topo" }, [
+            criarEl("h3", {
+              className: "equipe-secao-cargo-titulo",
+              text: postoSel,
+            }),
+            criarEl("span", {
+              className: "campo-ajuda",
+              text: `${qtdDomina} dominam · ${qtdTreino} treino · ${qtdNaoSabe} não sabem`,
+            }),
+          ]),
+          listaProfEl,
+        ]),
+      );
+    }
 
     if (modalEl) {
       if (estadoEquipe.modalAberto === "colaborador") {

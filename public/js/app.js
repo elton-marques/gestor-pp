@@ -60,7 +60,7 @@ import { renderTelaAuth } from "./views/auth.js";
 import { HORARIO_ABERTURA_0700_ID } from "./disponibilidade.js";
 import { criarEl, encurtarNomeColaborador, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.9.0";
+const VERSAO_APP = "2.10.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -131,8 +131,12 @@ const estado = {
   telaEquipe: {
     subAba: "equipe",
     filtroTipoAusencia: "todas",
+    profModo: "posto",
     profPostoSelecionado: "CFTV",
     profFiltroNivel: "todos",
+    profColabSelecionadoId: null,
+    profFiltroLacuna: "todos",
+    profFiltroPostoColab: "todos",
     busca: "",
     filtroPerfil: "todos",
     filtroTurno: "todos",
@@ -716,7 +720,11 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
       ...estado.telaEquipe,
       subAba: "equipe",
       filtroTipoAusencia: "todas",
+      profModo: "posto",
       profFiltroNivel: "todos",
+      profColabSelecionadoId: null,
+      profFiltroLacuna: "todos",
+      profFiltroPostoColab: "todos",
       busca: "",
       filtroPerfil: "todos",
       filtroTurno: "todos",

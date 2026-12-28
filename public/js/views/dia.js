@@ -2093,8 +2093,9 @@ export function renderDia(container, contexto) {
           ];
           controle0700 = criarDropdownCorporativo({
             id: `dia-abertura-0700-${dataISO}`,
-            valor: responsavel0700 ? responsavel0700.colaborador.id : "",
+            value: responsavel0700 ? responsavel0700.colaborador.id : "",
             opcoes: opcoes0700,
+            compacto: true,
             ariaLabel: "Escolher colaborador da Abertura às 07:00",
             className: "dropdown-abertura-0700",
             disabled: dadosBloqueados,
@@ -2105,7 +2106,7 @@ export function renderDia(container, contexto) {
                 ehDiaEspecial: resultado.ehDiaEspecial,
               });
             },
-          });
+          }).wrap;
         } else {
           controle0700 = criarEl("span", {
             className: "abertura-0700-dica",

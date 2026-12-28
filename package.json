@@ -1,6 +1,6 @@
 {
   "name": "gestor-pp",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "description": "PWA independente e offline-first para gestão de escala diária e disponibilidade da equipe de Prevenção de Perdas.",
   "private": true,
   "type": "module",
