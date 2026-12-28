@@ -26,6 +26,7 @@ import {
   ROTULOS_TURNO,
   criarDropdownCorporativo,
   criarEl,
+  criarIconeLucide,
   criarSeletorDataEstilizado,
   criarSeletorMesEstilizado,
   ehCargoGestao,
@@ -201,16 +202,20 @@ function criarControleProficienciaPills(
 
   const botoes = [];
   if (typeof onAlternarPreferencial === "function") {
-    const btnPref = criarEl("button", {
-      className: preferencial ? "prof-pill-btn pref ativo" : "prof-pill-btn pref",
-      text: preferencial ? "★ Pref." : "☆ Pref.",
-      attrs: {
-        type: "button",
-        title: "Marcar ou desmarcar como posto preferencial",
-        "aria-pressed": preferencial ? "true" : "false",
-        disabled: disabled ? "" : undefined,
+    const btnPref = criarEl(
+      "button",
+      {
+        className: preferencial ? "prof-star-btn ativo" : "prof-star-btn",
+        attrs: {
+          type: "button",
+          title: preferencial ? "Posto preferencial (clique para remover)" : "Marcar como posto preferencial",
+          "aria-label": preferencial ? "Remover posto preferencial" : "Marcar como posto preferencial",
+          "aria-pressed": preferencial ? "true" : "false",
+          disabled: disabled ? "" : undefined,
+        },
       },
-    });
+      [criarIconeLucide("star", { tamanho: 15, preenchido: preferencial })],
+    );
     btnPref.addEventListener("click", () => onAlternarPreferencial());
     botoes.push(btnPref);
   }
@@ -1868,12 +1873,12 @@ export function renderEquipe(container, contexto) {
     );
 
     const opcoesNivel = [
-      { id: "todos", rotulo: `Todos (${ativosOp.length})` },
-      { id: "preferencial", rotulo: `★ Preferencial (${qtdPref})` },
-      { id: "domina", rotulo: `Domina (${qtdDomina})` },
-      { id: "treinamento", rotulo: `Em treinamento (${qtdTreino})` },
-      { id: "nao_apto", rotulo: `Não sabe (${qtdNaoSabe})` },
-      { id: "sem_avaliacao", rotulo: `Sem avaliação (${qtdSemAval})` },
+      { id: "todos", rotulo: `Todos (${ativosOp.length})`, icone: null },
+      { id: "preferencial", rotulo: `Preferenciais (${qtdPref})`, icone: "star" },
+      { id: "domina", rotulo: `Domina (${qtdDomina})`, icone: null },
+      { id: "treinamento", rotulo: `Treino (${qtdTreino})`, icone: null },
+      { id: "nao_apto", rotulo: `Não sabe (${qtdNaoSabe})`, icone: null },
+      { id: "sem_avaliacao", rotulo: `Sem avaliação (${qtdSemAval})`, icone: null },
     ];
 
     const chipsNivel = criarEl(
@@ -1881,11 +1886,20 @@ export function renderEquipe(container, contexto) {
       { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar por nível" } },
       opcoesNivel.map((op) => {
         const ativo = filtroNivel === op.id;
-        const btn = criarEl("button", {
-          className: ativo ? "chip-filtro ativo" : "chip-filtro",
-          text: op.rotulo,
-          attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
-        });
+        const filhosChip = op.icone
+          ? [
+              criarIconeLucide(op.icone, { tamanho: 13, preenchido: ativo, className: "chip-icone" }),
+              criarEl("span", { text: op.rotulo }),
+            ]
+          : [criarEl("span", { text: op.rotulo })];
+        const btn = criarEl(
+          "button",
+          {
+            className: ativo ? "chip-filtro ativo" : "chip-filtro",
+            attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+          },
+          filhosChip,
+        );
         btn.addEventListener("click", () => {
           onAtualizarEstadoEquipe({ profFiltroNivel: op.id });
         });
@@ -1912,9 +1926,8 @@ export function renderEquipe(container, contexto) {
               const ehPref = ehPostoPreferencialColaborador(colab, postoSel);
               const metaPartes = [];
               if (colab.cargo) metaPartes.push(obterRotuloCargo(colab.cargo, { curto: true }));
-              if (g) metaPartes.push(`Grupo ${g.nome}`);
+              if (g) metaPartes.push(g.nome);
               if (colab.turnoPadrao) metaPartes.push(ROTULOS_TURNO[colab.turnoPadrao]);
-              if (colab.postoPadrao) metaPartes.push(`Mensal: ${colab.postoPadrao}`);
 
               return criarEl("li", { className: "equipe-linha-limpa" }, [
                 criarEl("div", { className: "alocacao-resumo-pessoa" }, [
@@ -1960,7 +1973,7 @@ export function renderEquipe(container, contexto) {
       criarEl("section", { className: "painel equipe-busca-barra" }, [
         criarEl("p", {
           className: "campo-ajuda",
-          text: "Use ★ Pref. para indicar os postos preferenciais de cada pessoa (ex.: retaguarda P6, P7 e P8). A Escala do Dia prioriza sugerir cada pessoa para seus postos preferenciais antes dos demais.",
+          text: "Toque na estrela para marcar posto preferencial ou escolha o nível em 1 clique.",
         }),
         chipsPostos,
         chipsNivel,
@@ -1969,11 +1982,11 @@ export function renderEquipe(container, contexto) {
         criarEl("div", { className: "equipe-secao-cargo-topo" }, [
           criarEl("h3", {
             className: "equipe-secao-cargo-titulo",
-            text: `Proficiência em ${postoSel}`,
+            text: postoSel,
           }),
           criarEl("span", {
             className: "campo-ajuda",
-            text: `${qtdPref} pref. · ${qtdDomina} dominam · ${qtdTreino} treino · ${qtdNaoSabe} não sabem`,
+            text: `${qtdDomina} dominam · ${qtdTreino} treino · ${qtdNaoSabe} não sabem`,
           }),
         ]),
         listaProfEl,
@@ -2298,12 +2311,9 @@ export function renderEquipe(container, contexto) {
       const totalExcFuturas = Object.keys(mapaExc).filter((d) => d >= dataHojeISO).length;
 
       const metaPartes = [];
-      if (grupo) metaPartes.push(`Grupo ${grupo.nome}`);
-      metaPartes.push(colab.turnoPadrao ? ROTULOS_TURNO[colab.turnoPadrao] : "Turno não selecionado");
+      if (grupo) metaPartes.push(grupo.nome);
+      if (colab.turnoPadrao) metaPartes.push(ROTULOS_TURNO[colab.turnoPadrao]);
       if (colab.postoPadrao) metaPartes.push(colab.postoPadrao);
-      if (Array.isArray(colab.postosPreferenciais) && colab.postosPreferenciais.length > 0) {
-        metaPartes.push(`★ ${colab.postosPreferenciais.join(", ")}`);
-      }
       if (totalExcFuturas > 0) {
         metaPartes.push(`${totalExcFuturas} ausência(s)`);
       }

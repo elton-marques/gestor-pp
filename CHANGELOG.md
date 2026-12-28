@@ -3,6 +3,7 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
+- Visual mais minimalista com ícones vetoriais estilo Lucide (100% offline/CSP): botão de posto preferencial agora exibe apenas o ícone de estrela (sem o texto "Pref."), ícones limpos para `+`, `×` e QRF (relógio), e menos texto repetitivo na Escala do Dia e na aba Equipe.
 
 ## [2.7.0] - 2026-12-27
 - Adicionado suporte a **postos preferenciais** (`postosPreferenciais`, botão `★ Pref.`) na aba Equipe -> Proficiência e no cadastro individual do colaborador, com filtro dedicado `★ Preferencial` e destaque no modal da Escala do Dia.

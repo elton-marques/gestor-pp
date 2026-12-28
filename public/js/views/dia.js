@@ -32,6 +32,7 @@ import {
   copiarTextoParaAreaTransferencia,
   criarDropdownCorporativo,
   criarEl,
+  criarIconeLucide,
   criarSeletorDataEstilizado,
   ehCargoGestao,
   encurtarNomeColaborador,
@@ -269,10 +270,14 @@ function detalheCandidatoModal(item, turnoId) {
 function criarBadgeProficiencia(colab, posto) {
   if (!posto || ehPostoGestao(posto)) return null;
   if (ehPostoPreferencialColaborador(colab, posto)) {
-    return criarEl("span", {
-      className: "pill-prof pill-prof-pref",
-      text: "★ Preferencial",
-    });
+    return criarEl(
+      "span",
+      {
+        className: "icone-estrela-pref",
+        attrs: { title: "Posto preferencial", "aria-label": "Posto preferencial" },
+      },
+      [criarIconeLucide("star", { tamanho: 14, preenchido: true })],
+    );
   }
   const nivel = obterProficienciaColaborador(colab, posto);
   if (!nivel) return null;
@@ -284,7 +289,7 @@ function criarBadgeProficiencia(colab, posto) {
         : "pill-prof pill-prof-nao-apto";
   return criarEl("span", {
     className: classe,
-    text: ROTULOS_PROFICIENCIA[nivel] || nivel,
+    text: nivel === "treinamento" ? "Treino" : ROTULOS_PROFICIENCIA[nivel] || nivel,
   });
 }
 
@@ -1652,12 +1657,6 @@ export function renderDia(container, contexto) {
   const filhosDisponiveis = [
     criarEl("div", { className: "secao-cabecalho" }, [
       criarEl("h2", { className: "titulo-secao", text: tituloDisponiveis }),
-      criarEl("span", {
-        className: "texto-micro",
-        text: resultado.ehDiaEspecial
-          ? "Essenciais (dom/fer): Gestão, CFTV, P1, P4, P5, P7 e Self Checkout (P6 e P8 opcionais)"
-          : "Essenciais (seg a sáb): Gestão, CFTV, P1, P4, P5, P6, P7, P8 e Self Checkout",
-      }),
     ]),
   ];
 
@@ -1757,21 +1756,26 @@ export function renderDia(container, contexto) {
           });
         }
 
-        const btnAlocar = criarEl("button", {
-          className: ocupado
-            ? "btn-posto-alocar compacto"
-            : essencialSemCobertura
-              ? "btn-posto-alocar alerta"
-              : "btn-posto-alocar",
-          text: ocupado ? "+" : "Alocar",
-          attrs: {
-            type: "button",
-            "aria-label": ocupado
-              ? `Adicionar outra pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`
-              : `Alocar pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`,
-            disabled: dadosBloqueados ? "" : undefined,
+        const btnAlocar = criarEl(
+          "button",
+          {
+            className: ocupado
+              ? "btn-posto-alocar compacto btn-icone-posto"
+              : essencialSemCobertura
+                ? "btn-posto-alocar alerta"
+                : "btn-posto-alocar",
+            text: ocupado ? undefined : "Alocar",
+            attrs: {
+              type: "button",
+              title: ocupado ? "Adicionar pessoa neste posto" : undefined,
+              "aria-label": ocupado
+                ? `Adicionar outra pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`
+                : `Alocar pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`,
+              disabled: dadosBloqueados ? "" : undefined,
+            },
           },
-        });
+          ocupado ? [criarIconeLucide("plus", { tamanho: 14 })] : [],
+        );
         btnAlocar.addEventListener("click", () => {
           onAtualizarEstadoDia({
             modalPosto: {
@@ -1792,15 +1796,19 @@ export function renderDia(container, contexto) {
             { className: "posto-slot-ocupantes" },
             ocupantes.map((item) => {
               const colab = item.colaborador;
-              const btnRem = criarEl("button", {
-                className: "posto-ocupante-remover",
-                text: "×",
-                attrs: {
-                  type: "button",
-                  "aria-label": `Remover ${encurtarNomeColaborador(colab.nome)} de ${posto}`,
-                  disabled: dadosBloqueados ? "" : undefined,
+              const btnRem = criarEl(
+                "button",
+                {
+                  className: "posto-ocupante-remover",
+                  attrs: {
+                    type: "button",
+                    title: "Remover do posto",
+                    "aria-label": `Remover ${encurtarNomeColaborador(colab.nome)} de ${posto}`,
+                    disabled: dadosBloqueados ? "" : undefined,
+                  },
                 },
-              });
+                [criarIconeLucide("x", { tamanho: 14 })],
+              );
               btnRem.addEventListener("click", () => {
                 onAtualizarEstadoDia({
                   modalPosto: null,
@@ -1831,24 +1839,34 @@ export function renderDia(container, contexto) {
               };
 
               const btnQrfLinha = item.intervaloDia
-                ? criarEl("button", {
-                    className: "tag-intervalo-atipico tag-qrf-btn",
-                    text: `QRF ${item.intervaloDia}`,
-                    attrs: {
-                      type: "button",
-                      title: "Alterar QRF atípico",
-                      disabled: dadosBloqueados ? "" : undefined,
+                ? criarEl(
+                    "button",
+                    {
+                      className: "tag-intervalo-atipico tag-qrf-btn",
+                      attrs: {
+                        type: "button",
+                        title: "Alterar QRF atípico",
+                        disabled: dadosBloqueados ? "" : undefined,
+                      },
                     },
-                  })
-                : criarEl("button", {
-                    className: "btn-qrf-micro",
-                    text: "QRF",
-                    attrs: {
-                      type: "button",
-                      title: `Definir QRF atípico para ${encurtarNomeColaborador(colab.nome)}`,
-                      disabled: dadosBloqueados ? "" : undefined,
+                    [
+                      criarIconeLucide("clock", { tamanho: 12 }),
+                      criarEl("span", { text: `QRF ${item.intervaloDia}` }),
+                    ],
+                  )
+                : criarEl(
+                    "button",
+                    {
+                      className: "btn-qrf-icone",
+                      attrs: {
+                        type: "button",
+                        title: `Definir QRF atípico para ${encurtarNomeColaborador(colab.nome)}`,
+                        "aria-label": `Definir QRF atípico para ${encurtarNomeColaborador(colab.nome)}`,
+                        disabled: dadosBloqueados ? "" : undefined,
+                      },
                     },
-                  });
+                    [criarIconeLucide("clock", { tamanho: 14 })],
+                  );
               btnQrfLinha.addEventListener("click", abrirQrf);
 
               return criarEl("div", { className: "posto-ocupante-linha" }, [
@@ -1909,13 +1927,20 @@ export function renderDia(container, contexto) {
               });
             });
 
-            const sufixoMotivo =
-              entradaSugestao && entradaSugestao.tier >= 2 ? ` (${entradaSugestao.motivo})` : "";
+            const ehSugPref = Boolean(entradaSugestao && entradaSugestao.preferencial);
+            const tituloSug = entradaSugestao
+              ? `Sugestão: ${entradaSugestao.motivo}`
+              : "Sugestão";
             elementosVago.push(
-              criarEl("div", { className: "posto-sugestao-linha" }, [
+              criarEl("div", { className: "posto-sugestao-linha", attrs: { title: tituloSug } }, [
+                ehSugPref
+                  ? criarEl("span", { className: "icone-estrela-pref", attrs: { "aria-hidden": "true" } }, [
+                      criarIconeLucide("star", { tamanho: 12, preenchido: true }),
+                    ])
+                  : null,
                 criarEl("span", {
                   className: "posto-sugestao-texto",
-                  text: `Sugestão: ${encurtarNomeColaborador(primeiraSugestao.colaborador.nome)}${sufixoMotivo}`,
+                  text: encurtarNomeColaborador(primeiraSugestao.colaborador.nome),
                 }),
                 btnUsar,
               ]),
@@ -2074,11 +2099,7 @@ export function renderDia(container, contexto) {
         criarEl("div", { className: "sem-posto-bloco" }, [
           criarEl("h4", {
             className: "titulo-subsecao",
-            text: `Disponíveis ainda sem posto hoje (${disponiveisSemPostoVisiveis.length})`,
-          }),
-          criarEl("p", {
-            className: "campo-ajuda",
-            text: "Todos os disponíveis acima podem ser alocados em qualquer turno (Abertura, Intermédio ou Fechamento).",
+            text: `Disponíveis sem posto (${disponiveisSemPostoVisiveis.length})`,
           }),
           criarEl(
             "ul",
@@ -2086,10 +2107,7 @@ export function renderDia(container, contexto) {
             disponiveisSemPostoVisiveis.map((item) => {
               const extras = [];
               if (item.turnoSugerido) {
-                extras.push(`Padrão: ${ROTULOS_TURNO[item.turnoSugerido] || item.turnoSugerido}`);
-              }
-              if (item.postoSugerido) {
-                extras.push(item.postoSugerido);
+                extras.push(ROTULOS_TURNO[item.turnoSugerido] || item.turnoSugerido);
               }
               return criarEl("li", { className: "sem-posto-item" }, [
                 criarEl("strong", {
@@ -2097,7 +2115,7 @@ export function renderDia(container, contexto) {
                   text: encurtarNomeColaborador(item.colaborador.nome),
                 }),
                 criarMetaPessoaLimpa(item.colaborador, item, {
-                  incluirHabCftv: true,
+                  incluirHabCftv: false,
                   detalheExtra: extras.join(" · "),
                 }),
               ]);

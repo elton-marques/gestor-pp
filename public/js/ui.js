@@ -88,6 +88,70 @@ export const CARGOS_PP = Object.freeze([
 ]);
 
 export const CARGOS_VALIDOS = Object.freeze(CARGOS_PP.map((c) => c.id));
+
+const LUCIDE_SVG_NS = "http://www.w3.org/2000/svg";
+const LUCIDE_ICON_DEFS = Object.freeze({
+  star: Object.freeze([
+    Object.freeze({
+      tag: "path",
+      attrs: Object.freeze({
+        d: "M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z",
+      }),
+    }),
+  ]),
+  plus: Object.freeze([
+    Object.freeze({ tag: "path", attrs: Object.freeze({ d: "M5 12h14" }) }),
+    Object.freeze({ tag: "path", attrs: Object.freeze({ d: "M12 5v14" }) }),
+  ]),
+  x: Object.freeze([
+    Object.freeze({ tag: "path", attrs: Object.freeze({ d: "M18 6 6 18" }) }),
+    Object.freeze({ tag: "path", attrs: Object.freeze({ d: "m6 6 12 12" }) }),
+  ]),
+  clock: Object.freeze([
+    Object.freeze({ tag: "circle", attrs: Object.freeze({ cx: "12", cy: "12", r: "10" }) }),
+    Object.freeze({ tag: "polyline", attrs: Object.freeze({ points: "12 6 12 12 16 14" }) }),
+  ]),
+  sparkles: Object.freeze([
+    Object.freeze({
+      tag: "path",
+      attrs: Object.freeze({
+        d: "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z",
+      }),
+    }),
+  ]),
+});
+
+/**
+ * Cria um ícone vetorial estilo Lucide 100% offline e seguro para CSP estrita.
+ */
+export function criarIconeLucide(
+  nome,
+  { tamanho = 15, preenchido = false, className = "" } = {},
+) {
+  const defs = LUCIDE_ICON_DEFS[nome];
+  const svg = document.createElementNS(LUCIDE_SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(tamanho));
+  svg.setAttribute("height", String(tamanho));
+  svg.setAttribute("fill", preenchido ? "currentColor" : "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  if (className) svg.setAttribute("class", className);
+
+  if (defs) {
+    for (const def of defs) {
+      const el = document.createElementNS(LUCIDE_SVG_NS, def.tag);
+      for (const [k, v] of Object.entries(def.attrs)) {
+        el.setAttribute(k, v);
+      }
+      svg.append(el);
+    }
+  }
+  return svg;
+}
 export const CARGOS_GESTAO = Object.freeze(["encarregado", "supervisor", "gerente"]);
 export const CARGOS_OPERACAO = Object.freeze(["auxiliar_1", "auxiliar_2"]);
 
