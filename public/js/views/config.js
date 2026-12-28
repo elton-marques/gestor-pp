@@ -21,6 +21,14 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.8.0",
+    data: "27/12/2026",
+    itens: [
+      "O aplicativo agora se chama Gestor PP, refletindo sua evolução para um painel completo de gestão da equipe de Prevenção de Perdas.",
+      "Visual mais minimalista com ícones vetoriais (estrela limpa para postos preferenciais, relógio para QRF e menos texto repetitivo nas telas).",
+    ],
+  },
+  {
     versao: "2.7.0",
     data: "27/12/2026",
     itens: [
@@ -94,7 +102,7 @@ export const HISTORICO_VERSOES = Object.freeze([
     versao: "1.0.0",
     data: "26/12/2026",
     itens: [
-      "Lançamento do Escala Builder para Prevenção de Perdas: escala diária por posto com alertas de cobertura (Gestão, CFTV e postos essenciais), visão semanal, importação da equipe via Excel, controle de ausências/trocas e envio rápido para WhatsApp.",
+      "Lançamento do Gestor PP para Prevenção de Perdas: escala diária por posto com alertas de cobertura (Gestão, CFTV e postos essenciais), visão semanal, importação da equipe via Excel, controle de ausências/trocas e envio rápido para WhatsApp.",
     ],
   },
 ]);
@@ -981,7 +989,7 @@ export function renderConfig(container, contexto) {
       filhosInstalar.push(
         criarEl("p", {
           className: "texto-suave",
-          text: "O Escala Builder já está instalado neste aparelho e pronto para abrir direto pela tela inicial.",
+          text: "O Gestor PP já está instalado neste aparelho e pronto para abrir direto pela tela inicial.",
         }),
       );
     } else if (podeInstalarPWA && typeof onInstalarPWA === "function") {
@@ -1002,7 +1010,7 @@ export function renderConfig(container, contexto) {
       filhosInstalar.push(
         criarEl("p", {
           className: "texto-suave",
-          text: "O Escala Builder já está instalado neste aparelho. Abra direto pela tela inicial.",
+          text: "O Gestor PP já está instalado neste aparelho. Abra direto pela tela inicial.",
         }),
       );
     } else {
@@ -1051,7 +1059,7 @@ export function renderConfig(container, contexto) {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `escala-builder-backup-${dataHojeISO}.json`;
+        link.download = `gestor-pp-backup-${dataHojeISO}.json`;
         document.body.append(link);
         link.click();
         link.remove();
@@ -1251,7 +1259,7 @@ export function renderConfig(container, contexto) {
       }),
       criarEl("p", {
         className: "aviso-nao-oficial-texto",
-        text: "O Escala Builder é um projeto independente sem vínculo institucional, autorização oficial ou integração com sistemas da empresa. Utilize exclusivamente como apoio operacional e confirme sempre na escala oficial em caso de divergência.",
+        text: "O Gestor PP é um projeto independente sem vínculo institucional, autorização oficial ou integração com sistemas da empresa. Utilize exclusivamente como apoio operacional e confirme sempre na escala oficial em caso de divergência.",
       }),
     ],
   );
@@ -1270,7 +1278,7 @@ export function renderConfig(container, contexto) {
           text: "Base legal e diretrizes de proteção de dados em conformidade com a Lei nº 13.709/2018 (LGPD). Última atualização: 27/12/2026.",
         }),
         criarBlocoArtigoLegal("1. Finalidade e escopo do tratamento", [
-          "Os dados registrados no Escala Builder são utilizados exclusivamente para organizar a disponibilidade diária, alocação de postos, QRF e ausências da equipe de Prevenção de Perdas entre os gestores autorizados.",
+          "Os dados registrados no Gestor PP são utilizados exclusivamente para organizar a disponibilidade diária, alocação de postos, QRF e ausências da equipe de Prevenção de Perdas entre os gestores autorizados.",
           "Os dados nunca são comercializados, cedidos a terceiros, indexados por buscadores ou utilizados para fins publicitários.",
         ]),
         criarBlocoArtigoLegal("2. Quais dados são armazenados em nuvem", [
@@ -1303,10 +1311,10 @@ export function renderConfig(container, contexto) {
     criarEl("div", { className: "legal-conteudo" }, [
       criarEl("p", {
         className: "campo-ajuda",
-        text: "Ao acessar e utilizar o Escala Builder, o usuário declara ciência e concordância com as condições abaixo.",
+        text: "Ao acessar e utilizar o Gestor PP, o usuário declara ciência e concordância com as condições abaixo.",
       }),
       criarBlocoArtigoLegal("1. Caráter auxiliar e não oficial", [
-        "O Escala Builder é uma ferramenta de apoio operacional e não substitui escalas oficiais da empresa, sistemas de ponto eletrônico, controles de Recursos Humanos nem normativas corporativas. Em caso de divergência, prevalece sempre a escala oficial.",
+        "O Gestor PP é uma ferramenta de apoio operacional e não substitui escalas oficiais da empresa, sistemas de ponto eletrônico, controles de Recursos Humanos nem normativas corporativas. Em caso de divergência, prevalece sempre a escala oficial.",
       ]),
       criarBlocoArtigoLegal("2. Responsabilidade sobre os dados cadastrados", [
         "O gestor autenticado é integralmente responsável pela veracidade, licitude e adequação das informações que insere, importa ou compartilha (inclusive textos copiados para aplicativos de mensagens), bem como pelo respeito às políticas internas de confidencialidade do seu ambiente de trabalho.",
@@ -1349,7 +1357,7 @@ export function renderConfig(container, contexto) {
     secaoNovidades,
     criarEl("div", { className: "bloco-creditos" }, [
       criarEl("p", { className: "campo-ajuda" }, [
-        document.createTextNode(`Escala Builder · Versão ${versaoApp} · Desenvolvido por `),
+        document.createTextNode(`Gestor PP · Versão ${versaoApp} · Desenvolvido por `),
         criarEl("a", {
           className: "link-discreto",
           text: "Elton Marques",

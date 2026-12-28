@@ -492,7 +492,7 @@ export function renderTelaAuth(container, contexto) {
         attrs: { src: "./icons/icon-64.png", width: "42", height: "42", alt: "" },
       }),
       criarEl("div", {}, [
-        criarEl("span", { className: "auth-brand-nome", text: "Escala Builder" }),
+        criarEl("span", { className: "auth-brand-nome", text: "Gestor PP" }),
         criarEl("span", { className: "auth-brand-setor", text: "Prevenção de Perdas" }),
       ]),
     ]),
@@ -534,7 +534,7 @@ export function renderTelaAuth(container, contexto) {
       attrs: { src: "./icons/icon-64.png", width: "42", height: "42", alt: "" },
     }),
     criarEl("div", {}, [
-      criarEl("span", { className: "auth-titulo", text: "Escala Builder" }),
+      criarEl("span", { className: "auth-titulo", text: "Gestor PP" }),
       criarEl("p", { className: "auth-subtitulo", text: "Prevenção de Perdas" }),
     ]),
   ]);

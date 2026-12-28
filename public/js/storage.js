@@ -1,6 +1,6 @@
 /**
  * Armazenamento local, CRUD da equipe, exceções/trocas por colaborador,
- * alocação diária, postos opcionais e backup JSON atômico do Escala Builder.
+ * alocação diária, postos opcionais e backup JSON atômico do Gestor PP.
  */
 
 import {

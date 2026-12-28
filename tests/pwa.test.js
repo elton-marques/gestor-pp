@@ -37,7 +37,7 @@ test("manifest.webmanifest e ícones PNG existem com dimensões exatas", async (
     await readFile(path.join(publicDir, "manifest.webmanifest"), "utf8"),
   );
 
-  assert.equal(manifesto.name, "Escala Builder");
+  assert.equal(manifesto.name, "Gestor PP");
   assert.equal(manifesto.display, "standalone");
   assert.ok(manifesto.theme_color);
   assert.ok(manifesto.background_color);
@@ -62,7 +62,7 @@ test("manifest.webmanifest e ícones PNG existem com dimensões exatas", async (
 test("Service Worker mantém precache sincronizado, sem ./index.html e com atualização controlada", async () => {
   const swCodigo = await readFile(path.join(publicDir, "sw.js"), "utf8");
 
-  assert.match(swCodigo, /const CACHE_NAME = "escala-builder-v[\d.]+(?:-[\w.-]+)?";/);
+  assert.match(swCodigo, /const CACHE_NAME = "gestor-pp-v[\d.]+(?:-[\w.-]+)?";/);
   assert.match(swCodigo, /ATIVAR_ATUALIZACAO/);
   assert.match(swCodigo, /normalizarRespostaNavegacao/);
   assert.match(swCodigo, /caches\.delete/);
@@ -133,7 +133,7 @@ test("versões sincronizadas e integridade de CSP, prefixo de storage e ausênci
 
   const matchApp = /const VERSAO_APP = "([^"]+)";/.exec(appJs);
   const matchHist = /versao:\s*"([^"]+)"/.exec(configJs);
-  const matchSw = /const CACHE_NAME = "escala-builder-v([\d.]+)(?:-[\w.-]+)?";/.exec(swJs);
+  const matchSw = /const CACHE_NAME = "gestor-pp-v([\d.]+)(?:-[\w.-]+)?";/.exec(swJs);
 
   assert.ok(matchApp && matchHist && matchSw);
   assert.equal(pkg.version, matchApp[1]);

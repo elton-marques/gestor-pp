@@ -1,9 +1,9 @@
-# AGENTS.md - Escala Builder
+# AGENTS.md - Gestor PP
 
 Instruções para agentes de código que trabalharem neste repositório.
 
 ## Visão geral e stack
-- **Projeto:** Escala Builder, PWA independente, não oficial e offline-first para gestão de escala diária e disponibilidade da equipe de Prevenção de Perdas.
+- **Projeto:** Gestor PP, PWA independente, não oficial e offline-first para gestão de escala diária, proficiência e disponibilidade da equipe de Prevenção de Perdas.
 - **Stack:** HTML, CSS e ES Modules nativos em `public/`, zero dependências externas e sem etapa de build.
 - **Testes:** `npm test` (`node --test`). Todos os testes devem passar antes de commitar ou publicar.
 - **Produção:** `https://builder.eltonmarques.com` (Cloudflare Workers Static Assets via `wrangler.jsonc`).
@@ -27,14 +27,14 @@ Instruções para agentes de código que trabalharem neste repositório.
 1. **Ajustes pequenos, correções e refinamentos visuais:**
    - **Não** altere `VERSAO_APP`, `HISTORICO_VERSOES` nem `package.json`.
    - Registre o item em `## [Em preparação]` no `CHANGELOG.md`.
-   - Incremente apenas o sufixo `-rN` de `CACHE_NAME` em `public/sw.js` (ex.: `escala-builder-v1.0.0-r1` -> `escala-builder-v1.0.0-r2`).
+   - Incremente apenas o sufixo `-rN` de `CACHE_NAME` em `public/sw.js` (ex.: `gestor-pp-v2.8.0-r1` -> `gestor-pp-v2.8.0-r2`).
 2. **Nova versão oficial:**
    - Atualize a versão de forma sincronizada em:
      - `package.json` (`version`)
      - `public/js/app.js` (`VERSAO_APP`)
      - `public/js/views/config.js` (nova entrada no topo de `HISTORICO_VERSOES` com `versao`, `data` em `DD/MM/AAAA` e `itens`)
    - Mova os itens de `## [Em preparação]` para uma nova seção `## [X.Y.Z] - AAAA-MM-DD` no `CHANGELOG.md`.
-   - Atualize `CACHE_NAME` em `public/sw.js` para `escala-builder-vX.Y.Z-r1`.
+   - Atualize `CACHE_NAME` em `public/sw.js` para `gestor-pp-vX.Y.Z-r1`.
 
 ## Ambiente local
 - Em Windows PowerShell 5.1, encadeie comandos com `;` (não `&&`) e verifique `$LASTEXITCODE`.

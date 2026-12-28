@@ -1,5 +1,5 @@
 /**
- * Cloudflare Worker do Escala Builder:
+ * Cloudflare Worker do Gestor PP:
  * - Serve /api/* com autenticação obrigatória (usuário + senha PBKDF2-SHA256),
  *   cookies HttpOnly SameSite=Strict, anti-CSRF (Origin), rate-limit em D1,
  *   gestão de usuários pelo Admin e persistência sincronizada da escala no D1.

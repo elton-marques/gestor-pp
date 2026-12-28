@@ -1,5 +1,5 @@
 /**
- * Orquestrador principal do Escala Builder (Console Operacional de Prevenção de Perdas).
+ * Orquestrador principal do Gestor PP (Console Operacional de Prevenção de Perdas).
  * Sidebar fixa no desktop + navegação inferior própria no celular.
  */
 
@@ -59,7 +59,7 @@ import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
 import { criarEl, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.7.0";
+const VERSAO_APP = "2.8.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -252,7 +252,7 @@ function criarRodapeApp() {
 
   const creditos = document.createElement("p");
   creditos.className = "rodape-texto";
-  creditos.append(document.createTextNode(`Escala Builder v${VERSAO_APP} · Desenvolvido por `));
+  creditos.append(document.createTextNode(`Gestor PP v${VERSAO_APP} · Desenvolvido por `));
   const link = document.createElement("a");
   link.className = "link-discreto";
   link.href = "https://eltonmarques.com";

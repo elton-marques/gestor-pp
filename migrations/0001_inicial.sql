@@ -1,4 +1,4 @@
--- Migração inicial do Escala Builder (Cloudflare D1 / SQLite)
+-- Migração inicial do Gestor PP (Cloudflare D1 / SQLite)
 -- Zero dados sensíveis em texto aberto: senhas com PBKDF2-SHA256 + salt aleatório,
 -- sessões armazenadas apenas como hash SHA-256 e rate-limit de login no banco.
 

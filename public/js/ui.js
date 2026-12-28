@@ -1,5 +1,5 @@
 /**
- * Utilitários compartilhados de interface, formatação de datas e rótulos do Escala Builder.
+ * Utilitários compartilhados de interface, formatação de datas e rótulos do Gestor PP.
  */
 
 export const REGEX_DATA_ISO_SIMPLES = /^\d{4}-\d{2}-\d{2}$/;

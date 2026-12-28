@@ -1,5 +1,5 @@
 /**
- * Primitivas criptográficas e validações de autenticação do Escala Builder.
+ * Primitivas criptográficas e validações de autenticação do Gestor PP.
  * Usa exclusivamente Web Crypto API nativa (Cloudflare Workers + Node.js 24).
  * Zero dependências externas, zero segredos hardcoded.
  */

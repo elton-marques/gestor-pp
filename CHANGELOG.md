@@ -1,8 +1,11 @@
 # Changelog
 
-Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
+Todas as mudanças relevantes do **Gestor PP** serão documentadas neste arquivo.
 
 ## [Em preparação]
+
+## [2.8.0] - 2026-12-27
+- Aplicativo e projeto renomeados oficialmente para **Gestor PP** em toda a interface, manifesto PWA, Service Worker (`gestor-pp-v2.8.0-r1`), arquivos de backup (`gestor-pp-backup-AAAA-MM-DD.json`), documentos legais e documentação.
 - Visual mais minimalista com ícones vetoriais estilo Lucide (100% offline/CSP): botão de posto preferencial agora exibe apenas o ícone de estrela (sem o texto "Pref."), ícones limpos para `+`, `×` e QRF (relógio), e menos texto repetitivo na Escala do Dia e na aba Equipe.
 
 ## [2.7.0] - 2026-12-27

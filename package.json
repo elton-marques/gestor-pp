@@ -1,6 +1,6 @@
 {
-  "name": "escala-builder",
-  "version": "2.7.0",
+  "name": "gestor-pp",
+  "version": "2.8.0",
   "description": "PWA independente e offline-first para gestão de escala diária e disponibilidade da equipe de Prevenção de Perdas.",
   "private": true,
   "type": "module",
