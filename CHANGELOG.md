@@ -3,6 +3,7 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
+- Tela de login redesenhada em layout corporativo dividido (painel institucional escuro à esquerda no computador e cartão limpo no celular), novos campos com ícones e botão de mostrar/ocultar senha, e título ajustado para "Acesse sua conta".
 
 ## [2.5.0] - 2026-12-27
 - Adicionado o quadro **QRF do dia** na coluna lateral da Escala do Dia, listando em ordem cronológica os horários de QRF de todos os colaboradores alocados (com destaque para QRF atípico e botão **Alterar** direto).
