@@ -1426,10 +1426,12 @@ textarea {
   align-items: start;
 }
 
+.dia-coluna-principal,
 .dia-coluna-lateral {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 @media (min-width: 980px) {
@@ -5160,6 +5162,20 @@ textarea {
 .prof-cobertura-baixa {
   color: var(--erro-texto) !important;
   background: var(--erro-fundo) !important;
+}
+
+.btn-copiado {
+  background: #16a34a !important;
+  border-color: #15803d !important;
+  color: #ffffff !important;
+}
+
+.feedback-copia-local {
+  margin-top: 8px;
+}
+
+.feedback-copia-local.oculto {
+  display: none;
 }
 
 .btn-qrf-icone:hover:not(:disabled) {

@@ -3082,6 +3082,30 @@ export function renderDia(container, contexto) {
     });
   });
 
+  const feedbackCopiaEl = criarEl("div", {
+    className: "feedback-copia-local oculto",
+    attrs: { role: "status", "aria-live": "polite" },
+  });
+
+  let timerFeedbackCopia = null;
+  const mostrarFeedbackCopiaLocal = (ok, textoMsg) => {
+    if (timerFeedbackCopia) clearTimeout(timerFeedbackCopia);
+    feedbackCopiaEl.textContent = textoMsg;
+    feedbackCopiaEl.className = ok
+      ? "feedback-inline sucesso feedback-copia-local"
+      : "feedback-inline aviso feedback-copia-local";
+    if (ok) {
+      btnCopiar.classList.add("btn-copiado");
+      btnCopiar.textContent = "✓ Escala copiada!";
+    }
+    timerFeedbackCopia = setTimeout(() => {
+      btnCopiar.classList.remove("btn-copiado");
+      btnCopiar.textContent = "Copiar escala do dia (WhatsApp)";
+      feedbackCopiaEl.className = "feedback-copia-local oculto";
+      feedbackCopiaEl.textContent = "";
+    }, 3500);
+  };
+
   const btnCopiar = criarEl("button", {
     className: "btn btn-primario btn-bloco",
     text: "Copiar escala do dia (WhatsApp)",
@@ -3089,14 +3113,10 @@ export function renderDia(container, contexto) {
   });
   btnCopiar.addEventListener("click", async () => {
     let resultadoAtual = resultado;
-    if (
+    const obsAlterada =
       !dadosBloqueados &&
-      textareaObsGeral.value.trim() !== (resultado.observacaoGeral || "").trim()
-    ) {
-      onSalvarObservacaoDia({
-        dataISO,
-        observacaoGeral: textareaObsGeral.value,
-      });
+      textareaObsGeral.value.trim() !== (resultado.observacaoGeral || "").trim();
+    if (obsAlterada) {
       resultadoAtual = {
         ...resultado,
         observacaoGeral: textareaObsGeral.value.trim(),
@@ -3105,19 +3125,41 @@ export function renderDia(container, contexto) {
 
     const textoFinal = gerarTextoWhatsApp(resultadoAtual);
     const res = await copiarTextoParaAreaTransferencia(textoFinal);
+
     if (res.ok) {
-      onAtualizarEstadoDia({
-        mensagem: `Escala de ${formatarDataBR(dataISO)} copiada para a área de transferência.`,
-        tipoMensagem: "sucesso",
+      estadoDia.copiaFeedback = {
+        dataISO,
+        ok: true,
+        texto: `Escala de ${formatarDataBR(dataISO)} copiada! Agora é só colar no WhatsApp.`,
+        expiraEm: Date.now() + 3500,
+      };
+    } else {
+      estadoDia.copiaFeedback = {
+        dataISO,
+        ok: false,
+        texto:
+          "Não foi possível copiar automaticamente neste navegador. Abra a prévia abaixo para copiar o texto.",
+        expiraEm: Date.now() + 5000,
+      };
+    }
+
+    if (obsAlterada) {
+      onSalvarObservacaoDia({
+        dataISO,
+        observacaoGeral: textareaObsGeral.value,
       });
     } else {
-      onAtualizarEstadoDia({
-        mensagem:
-          "Não foi possível copiar automaticamente neste navegador. Abra a prévia abaixo para copiar o texto.",
-        tipoMensagem: "aviso",
-      });
+      mostrarFeedbackCopiaLocal(estadoDia.copiaFeedback.ok, estadoDia.copiaFeedback.texto);
     }
   });
+
+  if (
+    estadoDia.copiaFeedback &&
+    estadoDia.copiaFeedback.dataISO === dataISO &&
+    estadoDia.copiaFeedback.expiraEm > Date.now()
+  ) {
+    mostrarFeedbackCopiaLocal(estadoDia.copiaFeedback.ok, estadoDia.copiaFeedback.texto);
+  }
 
   const acoesExportacao = [btnCopiar];
   if (resultado.temAjusteManual && !dadosBloqueados) {
@@ -3130,12 +3172,13 @@ export function renderDia(container, contexto) {
       onAtualizarEstadoDia({
         modalPosto: null,
         modalQrf: null,
+        modalMissao: null,
         modalAusenciaAberto: false,
         confirmacao: {
           tipo: "limpar_dia",
           dataISO,
           titulo: "Limpar escala do dia",
-          mensagem: `Tem certeza que deseja limpar toda a escala de ${formatarDataBR(dataISO)}? Todas as alocações de postos, horários de QRF e observações deste dia serão apagados.`,
+          mensagem: `Tem certeza que deseja limpar toda a escala de ${formatarDataBR(dataISO)}? Todas as alocações de postos, missões, horários de QRF e observações deste dia serão apagados.`,
           textoBotao: "Sim, limpar escala",
         },
       });
@@ -3143,30 +3186,34 @@ export function renderDia(container, contexto) {
     acoesExportacao.push(btnLimparDia);
   }
 
-  colunaLateral.append(
-    criarEl("section", { className: "painel" }, [
-      criarEl("h2", { className: "titulo-secao", text: "Copiar para WhatsApp" }),
-      criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", {
-          className: "campo-rotulo",
-          text: "Observação geral do dia",
-          attrs: { for: "dia-obs-geral" },
-        }),
-        textareaObsGeral,
-      ]),
-      criarEl("div", { className: "acoes-linha" }, acoesExportacao),
-      criarEl("details", { className: "acordeao-legal" }, [
-        criarEl("summary", {
-          className: "acordeao-titulo",
-          text: "Ver prévia do texto",
-        }),
-        criarEl("pre", { className: "previa-whatsapp", text: textoWhatsApp }),
-      ]),
+  const painelWhatsApp = criarEl("section", { className: "painel" }, [
+    criarEl("h2", { className: "titulo-secao", text: "Copiar para WhatsApp" }),
+    criarEl("div", { className: "campo-grupo" }, [
+      criarEl("label", {
+        className: "campo-rotulo",
+        text: "Observação geral do dia",
+        attrs: { for: "dia-obs-geral" },
+      }),
+      textareaObsGeral,
     ]),
-  );
+    criarEl("div", { className: "acoes-linha" }, acoesExportacao),
+    feedbackCopiaEl,
+    criarEl("details", { className: "acordeao-legal" }, [
+      criarEl("summary", {
+        className: "acordeao-titulo",
+        text: "Ver prévia do texto",
+      }),
+      criarEl("pre", { className: "previa-whatsapp", text: textoWhatsApp }),
+    ]),
+  ]);
+
+  const colunaPrincipal = criarEl("div", { className: "dia-coluna-principal" }, [
+    painelDisponiveis,
+    painelWhatsApp,
+  ]);
 
   container.append(
-    criarEl("div", { className: "dia-grade-principal" }, [painelDisponiveis, colunaLateral]),
+    criarEl("div", { className: "dia-grade-principal" }, [colunaPrincipal, colunaLateral]),
   );
 
   if (modalEl) {

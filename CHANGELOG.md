@@ -3,6 +3,8 @@
 Todas as mudanças relevantes do **Gestor PP** serão documentadas neste arquivo.
 
 ## [Em preparação]
+- Movido o cartão **Copiar para WhatsApp** para a coluna principal da Escala do Dia (logo abaixo da escala e das missões), equilibrando o layout e eliminando o espaço em branco à esquerda.
+- Adicionada confirmação visual imediata ao copiar a escala do dia: o botão muda temporariamente para `✓ Escala copiada!` em verde e exibe uma mensagem de confirmação logo abaixo, visível sem precisar rolar a página.
 
 ## [2.12.0] - 2026-12-28
 - Adicionada a visão **Matriz (Tabela)** em **Equipe -> Proficiência** (`Por posto` | `Por colaborador` | `Matriz`): tabela completa Colaboradores × Postos com coluna fixa de nomes, células coloridas clicáveis para alterar o nível em 1 toque, filtros (`Todos`, `Falta treinar`, `Nível 1`, `Nível 2`), ordenação (`A–Z` ou `Mais lacunas`) e rodapé com total de cobertura (`Domina`) por posto destacando gargalos (`< 3` pessoas).
