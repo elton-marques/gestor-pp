@@ -27,7 +27,7 @@ export const HORARIOS_ESPECIAIS_DOMFER = Object.freeze({
     id: "dom_0845",
     rotuloCurto: "08:45 às 18:00",
     rotuloBotao: "08:45",
-    rotuloCompleto: "08:45 às 18:00 · Int. 12:00 às 13:10",
+    rotuloCompleto: "08:45 às 18:00 · QRF 12:00 às 13:10",
     entrada: "08:45",
     saida: "18:00",
     intervalo: Object.freeze(["12:00", "13:10"]),
@@ -37,7 +37,7 @@ export const HORARIOS_ESPECIAIS_DOMFER = Object.freeze({
     id: "dom_1000",
     rotuloCurto: "10:00 às 19:30",
     rotuloBotao: "10:00",
-    rotuloCompleto: "10:00 às 19:30 · Int. 13:10 às 14:20",
+    rotuloCompleto: "10:00 às 19:30 · QRF 13:10 às 14:20",
     entrada: "10:00",
     saida: "19:30",
     intervalo: Object.freeze(["13:10", "14:20"]),
@@ -47,7 +47,7 @@ export const HORARIOS_ESPECIAIS_DOMFER = Object.freeze({
     id: "dom_1030",
     rotuloCurto: "10:30 às 20:30",
     rotuloBotao: "10:30",
-    rotuloCompleto: "10:30 às 20:30 · Int. 14:20 às 15:30",
+    rotuloCompleto: "10:30 às 20:30 · QRF 14:20 às 15:30",
     entrada: "10:30",
     saida: "20:30",
     intervalo: Object.freeze(["14:20", "15:30"]),
@@ -57,7 +57,7 @@ export const HORARIOS_ESPECIAIS_DOMFER = Object.freeze({
     id: "dom_1100",
     rotuloCurto: "11:00 às 20:30",
     rotuloBotao: "11:00",
-    rotuloCompleto: "11:00 às 20:30 · Int. 14:20 às 15:30",
+    rotuloCompleto: "11:00 às 20:30 · QRF 14:20 às 15:30",
     entrada: "11:00",
     saida: "20:30",
     intervalo: Object.freeze(["14:20", "15:30"]),
@@ -796,7 +796,7 @@ export function gerarTextoWhatsApp(resultadoDia) {
   }
 
   if (resultadoDia.ehDiaEspecial && !resultadoDia.ehLojaFechadaConfirmada) {
-    linhas.push("Funcionamento da loja: 09:00 às 19:00 (intervalo 1h10)");
+    linhas.push("Funcionamento da loja: 09:00 às 19:00 (QRF 1h10)");
   }
 
   linhas.push("");
@@ -842,7 +842,7 @@ export function gerarTextoWhatsApp(resultadoDia) {
       const horarioTxt = obterTextoHorarioTurno(turnoId, resultadoDia.ehDiaEspecial);
       const intervaloTxt = obterTextoIntervaloTurno(turnoId, resultadoDia.ehDiaEspecial);
       const nomeTurno = ROTULOS_TURNO[turnoId];
-      const faixaTxt = intervaloTxt ? `${horarioTxt} | Int. ${intervaloTxt}` : horarioTxt;
+      const faixaTxt = intervaloTxt ? `${horarioTxt} | QRF ${intervaloTxt}` : horarioTxt;
       linhas.push(`*${nomeTurno} (${faixaTxt})* (${contagemTxt})`);
 
       for (const item of listaTurno) {
@@ -855,12 +855,12 @@ export function gerarTextoWhatsApp(resultadoDia) {
           const hEsp = obterHorarioEspecial(item.horarioDia);
           if (hEsp) {
             const intTexto = intAtipico || `${hEsp.intervalo[0]} às ${hEsp.intervalo[1]}`;
-            extras.push(`${hEsp.rotuloCurto} | Int. ${intTexto}`);
+            extras.push(`${hEsp.rotuloCurto} | QRF ${intTexto}`);
           } else if (intAtipico) {
-            extras.push(`Int. ${intAtipico}`);
+            extras.push(`QRF ${intAtipico}`);
           }
         } else if (intAtipico) {
-          extras.push(`Int. ${intAtipico}`);
+          extras.push(`QRF ${intAtipico}`);
         }
         if (item.tagDisponivel) extras.push(item.tagDisponivel);
         if (item.obsDia && item.obsDia.trim()) extras.push(item.obsDia.trim());

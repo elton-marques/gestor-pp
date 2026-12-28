@@ -231,8 +231,8 @@ test("gerarTextoWhatsApp formata por turno com horários de referência, ausênc
 
   const texto = gerarTextoWhatsApp(diaDomingo);
   assert.equal(texto.includes("—"), false, "Texto do WhatsApp não deve conter travessões");
-  assert.match(texto, /Funcionamento da loja: 09:00 às 19:00 \(intervalo 1h10\)/);
-  assert.match(texto, /\*Abertura \(08:45 às 18:00 \| Int\. 12:00 às 13:10\)\*/);
+  assert.match(texto, /Funcionamento da loja: 09:00 às 19:00 \(QRF 1h10\)/);
+  assert.match(texto, /\*Abertura \(08:45 às 18:00 \| QRF 12:00 às 13:10\)\*/);
   assert.match(texto, /Pessoa Um \(Portaria\)/);
   assert.match(texto, /\*Ausentes \/ Folgas \(3\):\*/);
   assert.match(texto, /Pessoa Dois: DSR/);
@@ -615,9 +615,9 @@ test("v2.1: dia começa sem alocação automática (usa sugestões) e agrupa aus
   assert.equal(diaDom.ehDiaEspecial, true);
   assert.equal(diaDom.disponiveis[0].horarioDia, "dom_1000");
   const wppDom = gerarTextoWhatsApp(diaDom);
-  assert.match(wppDom, /Pessoa A \(P1\) \[10:00 às 19:30 \| Int\. 13:10 às 14:20\]/);
+  assert.match(wppDom, /Pessoa A \(P1\) \[10:00 às 19:30 \| QRF 13:10 às 14:20\]/);
 
-  // Reforço (2 pessoas no mesmo posto) + intervalo atípico substituindo o padrão no WhatsApp
+  // Reforço (2 pessoas no mesmo posto) + QRF atípico substituindo o padrão no WhatsApp
   const diaReforco = calcularDisponibilidadeDia("2026-12-28", {
     colaboradores: [colaboradores[0], colaboradores[2]],
     escalaDiaria: {
@@ -636,7 +636,7 @@ test("v2.1: dia começa sem alocação automática (usa sugestões) e agrupa aus
   assert.equal(noP1.length, 2);
   assert.equal(noP1.find((i) => i.colaborador.id === "c1").intervaloDia, "12:00 às 13:30");
   const wppRef = gerarTextoWhatsApp(diaReforco);
-  assert.match(wppRef, /Pessoa A \(P1\) \[Int\. 12:00 às 13:30\]/);
+  assert.match(wppRef, /Pessoa A \(P1\) \[QRF 12:00 às 13:30\]/);
   assert.match(wppRef, /Pessoa C \(P1\) \[Reforço\]/);
 
   // Helpers de hora e cálculo automático de retorno (+1h30 e +1h10)

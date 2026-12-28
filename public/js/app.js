@@ -100,6 +100,7 @@ const estado = {
     filtroCategoria: "todas",
     filtroCargo: "todos",
     modalPosto: null,
+    modalQrf: null,
     modalAusenciaAberto: false,
     ausenciaColabId: null,
     erroModalAusencia: null,
@@ -658,6 +659,7 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
   }
 
   estado.telaDia.modalPosto = null;
+  estado.telaDia.modalQrf = null;
   estado.telaDia.modalAusenciaAberto = false;
   estado.telaDia.erroModalAusencia = null;
   estado.telaEquipe.modalAberto = null;
@@ -675,6 +677,7 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
       filtroCategoria: "todas",
       filtroCargo: "todos",
       modalPosto: null,
+      modalQrf: null,
       modalAusenciaAberto: false,
       erroModalAusencia: null,
       mensagem: null,
@@ -1953,6 +1956,7 @@ async function iniciar() {
         elModalApp.close();
         estado.telaEquipe.modalAberto = null;
         estado.telaDia.modalPosto = null;
+        estado.telaDia.modalQrf = null;
         estado.telaDia.modalAusenciaAberto = false;
         estado.telaDia.erroModalAusencia = null;
       }
@@ -1960,6 +1964,7 @@ async function iniciar() {
     elModalApp.addEventListener("cancel", () => {
       estado.telaEquipe.modalAberto = null;
       estado.telaDia.modalPosto = null;
+      estado.telaDia.modalQrf = null;
       estado.telaDia.modalAusenciaAberto = false;
       estado.telaDia.erroModalAusencia = null;
     });

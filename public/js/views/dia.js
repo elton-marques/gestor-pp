@@ -80,11 +80,11 @@ export function agruparAusentesDoDia(indisponiveis) {
 
 function formatarFaixaTurnoCompleta(turnoId, ehDiaEspecial = false) {
   if (ehDiaEspecial && turnoId === "fechamento") {
-    return "10:00 / 10:30 / 11:00 · Int. 1h10";
+    return "10:00 / 10:30 / 11:00 · QRF 1h10";
   }
   const horario = obterTextoHorarioTurno(turnoId, ehDiaEspecial);
   const intervalo = obterTextoIntervaloTurno(turnoId, ehDiaEspecial);
-  return intervalo ? `${horario} · Int. ${intervalo}` : horario;
+  return intervalo ? `${horario} · QRF ${intervalo}` : horario;
 }
 
 function obterHorarioPadraoDomFer(turnoId) {
@@ -135,16 +135,13 @@ function separarIntervaloTexto(texto) {
   };
 }
 
-function montarTextoIntervaloAtipico(inicioBruto, fimBruto, duracaoPadraoMin) {
-  const ini = normalizarHoraHHMM(inicioBruto);
-  const fim = normalizarHoraHHMM(fimBruto);
-  if (!ini && !fim) return "";
-  if (ini && fim) return `${ini} às ${fim}`;
-  if (ini && !fimBruto.trim()) {
-    const fimAuto = somarMinutosHHMM(ini, duracaoPadraoMin);
-    return fimAuto ? `${ini} às ${fimAuto}` : "";
-  }
-  return null;
+function montarTextoQrfPorSaida(saidaBruta, duracaoPadraoMin) {
+  const limpo = String(saidaBruta || "").trim();
+  if (!limpo) return "";
+  const ini = normalizarHoraHHMM(limpo);
+  if (!ini) return null;
+  const fimAuto = somarMinutosHHMM(ini, duracaoPadraoMin);
+  return fimAuto ? `${ini} às ${fimAuto}` : null;
 }
 
 /**
@@ -317,10 +314,6 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
   const mostrarExcecao = Boolean(mp.mostrarExcecao);
   const marcarTreinamento = mp.marcarTreinamento !== false;
   const obsDigitada = typeof mp.obs === "string" ? mp.obs : "";
-  const duracaoIntervaloMin = ehDiaEspecial ? 70 : 90;
-  const intInicioDigitado = typeof mp.intervaloInicio === "string" ? mp.intervaloInicio : "";
-  const intFimDigitado = typeof mp.intervaloFim === "string" ? mp.intervaloFim : "";
-  const editandoIntervaloId = mp.editandoIntervaloId || null;
   const opcoesHorarioDomFer = ehDiaEspecial ? obterOpcoesHorarioDomFer(turnoId) : [];
   const horarioSelecionado = ehDiaEspecial
     ? opcoesHorarioDomFer.some((op) => op.id === mp.horario)
@@ -365,29 +358,13 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       criarEl("div", { className: "modal-secao-ocupantes" }, [
         criarEl("h3", {
           className: "titulo-subsecao",
-          text: `Neste posto agora (${ocupantesAtuais.length}) · você pode adicionar reforço abaixo`,
+          text: `Neste posto agora (${ocupantesAtuais.length})`,
         }),
         criarEl(
           "ul",
           { className: "modal-lista-selecao" },
           ocupantesAtuais.map((item) => {
             const colab = item.colaborador;
-            const editandoInt = editandoIntervaloId === colab.id;
-            const btnIntervalo = criarEl("button", {
-              className: "btn-link-micro",
-              text: item.intervaloDia ? "Editar int." : "Intervalo",
-              attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-            });
-            btnIntervalo.addEventListener("click", () => {
-              onAtualizarEstadoDia({
-                modalPosto: {
-                  ...mp,
-                  editandoIntervaloId: editandoInt ? null : colab.id,
-                  erroIntervalo: null,
-                },
-              });
-            });
-
             const btnRemover = criarEl("button", {
               className: "btn-link-micro perigo",
               text: "Remover",
@@ -437,142 +414,31 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                   )
                 : null;
 
-            let editorIntervaloEl = null;
-            if (editandoInt) {
-              const partesInt = separarIntervaloTexto(item.intervaloDia);
-              const inIni = criarEl("input", {
-                className: "campo-input campo-compacto",
-                attrs: {
-                  type: "text",
-                  inputmode: "numeric",
-                  maxlength: "5",
-                  value: partesInt.inicio,
-                  placeholder: ehDiaEspecial ? "12:30" : "12:00",
-                  "aria-label": "Início do intervalo atípico",
-                },
-              });
-              const inFim = criarEl("input", {
-                className: "campo-input campo-compacto",
-                attrs: {
-                  type: "text",
-                  inputmode: "numeric",
-                  maxlength: "5",
-                  value: partesInt.fim,
-                  placeholder: ehDiaEspecial ? "13:40" : "13:30",
-                  "aria-label": "Retorno do intervalo atípico",
-                },
-              });
-              inIni.addEventListener("input", () => {
-                const norm = normalizarHoraHHMM(inIni.value);
-                if (norm && !inFim.value.trim()) {
-                  inFim.value = somarMinutosHHMM(norm, duracaoIntervaloMin);
-                }
-              });
-
-              const btnSalvarInt = criarEl("button", {
-                className: "btn btn-primario btn-compacto",
-                text: "Salvar",
-                attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-              });
-              btnSalvarInt.addEventListener("click", () => {
-                const montado = montarTextoIntervaloAtipico(
-                  inIni.value,
-                  inFim.value,
-                  duracaoIntervaloMin,
-                );
-                if (montado === null) {
-                  onAtualizarEstadoDia({
-                    modalPosto: {
-                      ...mp,
-                      erroIntervalo: "Informe horários válidos no formato HH:MM (ex.: 12:00 e 13:30).",
-                    },
-                  });
-                  return;
-                }
-                onAtualizarEstadoDia({
-                  modalPosto: { ...mp, editandoIntervaloId: null, erroIntervalo: null },
-                });
-                onSalvarAlocacao({
-                  dataISO,
-                  colaboradorId: colab.id,
-                  turno: turnoId,
-                  posto: postoAlvo,
-                  obs: item.obsDia || "",
-                  horario: item.horarioDia || "",
-                  intervalo: montado,
-                });
-              });
-
-              const btnPadraoInt = item.intervaloDia
-                ? criarEl("button", {
-                    className: "btn btn-secundario btn-compacto",
-                    text: "Usar padrão",
-                    attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-                  })
-                : null;
-              if (btnPadraoInt) {
-                btnPadraoInt.addEventListener("click", () => {
-                  onAtualizarEstadoDia({
-                    modalPosto: { ...mp, editandoIntervaloId: null, erroIntervalo: null },
-                  });
-                  onSalvarAlocacao({
-                    dataISO,
-                    colaboradorId: colab.id,
-                    turno: turnoId,
-                    posto: postoAlvo,
-                    obs: item.obsDia || "",
-                    horario: item.horarioDia || "",
-                    intervalo: "",
-                  });
-                });
-              }
-
-              editorIntervaloEl = criarEl("div", { className: "ocupante-intervalo-editor" }, [
-                criarEl("div", { className: "intervalo-atipico-grade" }, [
-                  criarEl("div", { className: "campo-grupo" }, [
-                    criarEl("span", { className: "campo-ajuda", text: "Saída (HH:MM)" }),
-                    inIni,
-                  ]),
-                  criarEl("div", { className: "campo-grupo" }, [
-                    criarEl("span", { className: "campo-ajuda", text: "Retorno (HH:MM)" }),
-                    inFim,
-                  ]),
-                ]),
-                mp.erroIntervalo
-                  ? criarEl("span", { className: "ausente-obs", text: mp.erroIntervalo })
+            return criarEl("li", { className: "excecao-item" }, [
+              criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+                criarEl("strong", {
+                  className: "alocacao-nome",
+                  text: encurtarNomeColaborador(colab.nome),
+                }),
+                criarMetaPessoaLimpa(colab, item),
+                hAtualObj
+                  ? criarEl("span", {
+                      className: "tag-horario-dia",
+                      text: item.intervaloDia ? hAtualObj.rotuloCurto : hAtualObj.rotuloCompleto,
+                    })
                   : null,
-                criarEl("div", { className: "acoes-linha" }, [btnSalvarInt, btnPadraoInt]),
-              ]);
-            }
-
-            return criarEl("li", { className: "excecao-item ocupante-modal-item" }, [
-              criarEl("div", { className: "ocupante-modal-topo" }, [
-                criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-                  criarEl("strong", {
-                    className: "alocacao-nome",
-                    text: encurtarNomeColaborador(colab.nome),
-                  }),
-                  criarMetaPessoaLimpa(colab, item),
-                  hAtualObj
-                    ? criarEl("span", {
-                        className: "tag-horario-dia",
-                        text: item.intervaloDia ? hAtualObj.rotuloCurto : hAtualObj.rotuloCompleto,
-                      })
-                    : null,
-                  item.intervaloDia
-                    ? criarEl("span", {
-                        className: "tag-intervalo-atipico",
-                        text: `Int. ${item.intervaloDia}`,
-                      })
-                    : null,
-                  seletorHorarioOcupante,
-                  item.obsDia
-                    ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
-                    : null,
-                ]),
-                criarEl("div", { className: "ocupante-acoes-modal" }, [btnIntervalo, btnRemover]),
+                item.intervaloDia
+                  ? criarEl("span", {
+                      className: "tag-intervalo-atipico",
+                      text: `QRF ${item.intervaloDia}`,
+                    })
+                  : null,
+                seletorHorarioOcupante,
+                item.obsDia
+                  ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
+                  : null,
               ]),
-              editorIntervaloEl,
+              btnRemover,
             ]);
           }),
         ),
@@ -596,62 +462,8 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     mp.obs = inputObs.value;
   });
 
-  const inputIntInicio = criarEl("input", {
-    className: "campo-input campo-compacto",
-    attrs: {
-      id: "modal-posto-int-inicio",
-      type: "text",
-      inputmode: "numeric",
-      maxlength: "5",
-      value: intInicioDigitado,
-      placeholder: ehDiaEspecial ? "Ex.: 12:30" : "Ex.: 12:00",
-      disabled: dadosBloqueados ? "" : undefined,
-    },
-  });
-  const inputIntFim = criarEl("input", {
-    className: "campo-input campo-compacto",
-    attrs: {
-      id: "modal-posto-int-fim",
-      type: "text",
-      inputmode: "numeric",
-      maxlength: "5",
-      value: intFimDigitado,
-      placeholder: ehDiaEspecial ? "Ex.: 13:40" : "Ex.: 13:30",
-      disabled: dadosBloqueados ? "" : undefined,
-    },
-  });
-  inputIntInicio.addEventListener("input", () => {
-    mp.intervaloInicio = inputIntInicio.value;
-    const norm = normalizarHoraHHMM(inputIntInicio.value);
-    if (norm && !inputIntFim.value.trim()) {
-      const autoFim = somarMinutosHHMM(norm, duracaoIntervaloMin);
-      inputIntFim.value = autoFim;
-      mp.intervaloFim = autoFim;
-    }
-  });
-  inputIntFim.addEventListener("input", () => {
-    mp.intervaloFim = inputIntFim.value;
-  });
-
   const alocarPessoa = (item, obsPadrao = "") => {
     const textoObs = inputObs.value.trim() || obsPadrao;
-    const intervaloMontado = montarTextoIntervaloAtipico(
-      inputIntInicio.value,
-      inputIntFim.value,
-      duracaoIntervaloMin,
-    );
-    if (intervaloMontado === null) {
-      onAtualizarEstadoDia({
-        modalPosto: {
-          ...mp,
-          obs: inputObs.value,
-          intervaloInicio: inputIntInicio.value,
-          intervaloFim: inputIntFim.value,
-          erroIntervaloNovo: "Informe o intervalo atípico no formato HH:MM (ex.: 12:00 e 13:30).",
-        },
-      });
-      return;
-    }
     onSalvarAlocacao({
       dataISO,
       colaboradorId: item.colaborador.id,
@@ -659,35 +471,41 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       posto: postoAlvo,
       obs: textoObs,
       horario: ehDiaEspecial ? horarioSelecionado : "",
-      intervalo: intervaloMontado,
     });
     fecharModal();
   };
 
-  // Seletor de horário específico para Domingos e Feriados (intervalo de 1h10)
+  // Seletor de horário específico para Domingos e Feriados (QRF de 1h10)
   if (ehDiaEspecial && opcoesHorarioDomFer.length > 0) {
     corpoFilhos.push(
       criarEl("div", { className: "modal-secao-divisoria" }, [
         criarEl("h3", {
           className: "titulo-subsecao",
-          text: "Horário (domingo/feriado · intervalo 1h10)",
+          text: "Horário (domingo/feriado · QRF 1h10)",
         }),
         criarEl(
           "div",
-          { className: "opcoes-horario-domfer", attrs: { role: "group", "aria-label": "Escolher horário de domingo ou feriado" } },
+          {
+            className: "opcoes-horario-domfer",
+            attrs: { role: "group", "aria-label": "Escolher horário de domingo ou feriado" },
+          },
           opcoesHorarioDomFer.map((op) => {
             const ativo = horarioSelecionado === op.id;
-            const btn = criarEl("button", {
-              className: ativo ? "btn-opcao-horario ativo" : "btn-opcao-horario",
-              attrs: {
-                type: "button",
-                "aria-pressed": ativo ? "true" : "false",
-                disabled: dadosBloqueados ? "" : undefined,
+            const btn = criarEl(
+              "button",
+              {
+                className: ativo ? "btn-opcao-horario ativo" : "btn-opcao-horario",
+                attrs: {
+                  type: "button",
+                  "aria-pressed": ativo ? "true" : "false",
+                  disabled: dadosBloqueados ? "" : undefined,
+                },
               },
-            }, [
-              criarEl("strong", { text: op.rotuloCurto }),
-              criarEl("span", { text: `Int. ${op.intervalo[0]} às ${op.intervalo[1]}` }),
-            ]);
+              [
+                criarEl("strong", { text: op.rotuloCurto }),
+                criarEl("span", { text: `QRF ${op.intervalo[0]} às ${op.intervalo[1]}` }),
+              ],
+            );
             btn.addEventListener("click", () => {
               onAtualizarEstadoDia({
                 modalPosto: {
@@ -1048,38 +866,13 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
   }
 
   corpoFilhos.push(
-    criarEl("div", { className: "modal-secao-divisoria formulario" }, [
-      criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", {
-          className: "campo-rotulo",
-          text: `Intervalo atípico para esta pessoa (opcional · padrão ${ehDiaEspecial ? "1h10" : "1h30"})`,
-          attrs: { for: "modal-posto-int-inicio" },
-        }),
-        criarEl("div", { className: "intervalo-atipico-grade" }, [
-          criarEl("div", { className: "campo-grupo" }, [
-            criarEl("span", { className: "campo-ajuda", text: "Saída (HH:MM)" }),
-            inputIntInicio,
-          ]),
-          criarEl("div", { className: "campo-grupo" }, [
-            criarEl("span", { className: "campo-ajuda", text: "Retorno (HH:MM)" }),
-            inputIntFim,
-          ]),
-        ]),
-        mp.erroIntervaloNovo
-          ? criarEl("span", { className: "ausente-obs", text: mp.erroIntervaloNovo })
-          : criarEl("span", {
-              className: "campo-ajuda",
-              text: "Deixe em branco para usar o intervalo normal do turno. Ao digitar a saída, o retorno é sugerido automaticamente.",
-            }),
-      ]),
-      criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", {
-          className: "campo-rotulo",
-          text: "Observação pontual (opcional)",
-          attrs: { for: "modal-posto-obs" },
-        }),
-        inputObs,
-      ]),
+    criarEl("div", { className: "modal-secao-divisoria campo-grupo" }, [
+      criarEl("label", {
+        className: "campo-rotulo",
+        text: "Observação pontual (opcional)",
+        attrs: { for: "modal-posto-obs" },
+      }),
+      inputObs,
     ]),
   );
 
@@ -1094,6 +887,180 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     cabecalho,
     criarEl("div", { className: "modal-corpo" }, corpoFilhos),
     criarEl("div", { className: "modal-rodape" }, [btnFecharRodape]),
+  );
+
+  if (!modalEl.open && typeof modalEl.showModal === "function") {
+    modalEl.showModal();
+  }
+}
+
+function renderModalQrfColaborador(modalEl, contexto, resultado, fecharModal) {
+  const {
+    dataISO,
+    estadoDia,
+    dadosBloqueados,
+    onAtualizarEstadoDia,
+    onSalvarAlocacao,
+  } = contexto;
+
+  const mq = estadoDia.modalQrf;
+  if (!mq || !mq.colaboradorId) {
+    if (modalEl.open) modalEl.close();
+    return;
+  }
+
+  const item = resultado.disponiveis.find((i) => i.colaborador.id === mq.colaboradorId);
+  if (!item || !item.alocadoNoDia) {
+    fecharModal();
+    return;
+  }
+
+  const colab = item.colaborador;
+  const ehDiaEspecial = Boolean(resultado.ehDiaEspecial);
+  const duracaoMin = ehDiaEspecial ? 70 : 90;
+  const rotuloDuracao = ehDiaEspecial ? "1h10" : "1h30";
+  const valorInicial =
+    typeof mq.saida === "string" ? mq.saida : separarIntervaloTexto(item.intervaloDia).inicio;
+
+  const btnFechar = criarEl("button", {
+    className: "modal-btn-fechar",
+    text: "×",
+    attrs: { type: "button", "aria-label": "Fechar janela" },
+  });
+  btnFechar.addEventListener("click", fecharModal);
+
+  const cabecalho = criarEl("div", { className: "modal-cabecalho" }, [
+    criarEl("div", { className: "modal-titulo-bloco" }, [
+      criarEl("h2", {
+        className: "modal-titulo",
+        text: `QRF de ${encurtarNomeColaborador(colab.nome)}`,
+        attrs: { id: "modal-app-titulo" },
+      }),
+      criarEl("span", {
+        className: "campo-ajuda",
+        text: `${item.postoAlocadoDia} · ${ROTULOS_TURNO[item.turnoAlocadoDia] || ""} · duração automática de ${rotuloDuracao}`,
+      }),
+    ]),
+    btnFechar,
+  ]);
+
+  const previaRetornoEl = criarEl("p", { className: "qrf-previa-retorno" });
+  const atualizarPrevia = (val) => {
+    const texto = montarTextoQrfPorSaida(val, duracaoMin);
+    if (!String(val || "").trim()) {
+      previaRetornoEl.textContent = "Deixe vazio para manter o QRF padrão do turno.";
+      previaRetornoEl.className = "campo-ajuda";
+    } else if (texto) {
+      previaRetornoEl.textContent = `QRF calculado (${rotuloDuracao}): ${texto}`;
+      previaRetornoEl.className = "qrf-previa-retorno";
+    } else {
+      previaRetornoEl.textContent = "Digite no formato HH:MM (ex.: 12:00).";
+      previaRetornoEl.className = "campo-ajuda";
+    }
+  };
+  atualizarPrevia(valorInicial);
+
+  const inputSaida = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "modal-qrf-saida",
+      type: "text",
+      inputmode: "numeric",
+      maxlength: "5",
+      value: valorInicial,
+      placeholder: ehDiaEspecial ? "Ex.: 12:30" : "Ex.: 12:00",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+  inputSaida.addEventListener("input", () => {
+    mq.saida = inputSaida.value;
+    atualizarPrevia(inputSaida.value);
+  });
+
+  const formId = "form-modal-qrf";
+  const form = criarEl("form", { className: "formulario", attrs: { id: formId } }, [
+    mq.erro
+      ? criarEl("div", { className: "feedback-inline erro", attrs: { role: "alert" } }, [
+          criarEl("span", { text: mq.erro }),
+        ])
+      : null,
+    criarEl("div", { className: "campo-grupo" }, [
+      criarEl("label", {
+        className: "campo-rotulo",
+        text: "Horário de saída para o QRF (HH:MM)",
+        attrs: { for: "modal-qrf-saida" },
+      }),
+      inputSaida,
+      previaRetornoEl,
+    ]),
+  ]);
+
+  form.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    if (dadosBloqueados) return;
+    const textoQrf = montarTextoQrfPorSaida(inputSaida.value, duracaoMin);
+    if (textoQrf === null) {
+      onAtualizarEstadoDia({
+        modalQrf: {
+          ...mq,
+          saida: inputSaida.value,
+          erro: "Informe um horário válido no formato HH:MM (ex.: 12:00).",
+        },
+      });
+      return;
+    }
+    onSalvarAlocacao({
+      dataISO,
+      colaboradorId: colab.id,
+      turno: item.turnoAlocadoDia,
+      posto: item.postoAlocadoDia,
+      obs: item.obsDia || "",
+      horario: item.horarioDia || "",
+      intervalo: textoQrf,
+    });
+    fecharModal();
+  });
+
+  const botoesRodape = [];
+  if (item.intervaloDia) {
+    const btnPadrao = criarEl("button", {
+      className: "btn btn-secundario",
+      text: "Usar QRF padrão",
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnPadrao.addEventListener("click", () => {
+      onSalvarAlocacao({
+        dataISO,
+        colaboradorId: colab.id,
+        turno: item.turnoAlocadoDia,
+        posto: item.postoAlocadoDia,
+        obs: item.obsDia || "",
+        horario: item.horarioDia || "",
+        intervalo: "",
+      });
+      fecharModal();
+    });
+    botoesRodape.push(btnPadrao);
+  }
+
+  const btnCancelar = criarEl("button", {
+    className: "btn btn-secundario",
+    text: "Cancelar",
+    attrs: { type: "button" },
+  });
+  btnCancelar.addEventListener("click", fecharModal);
+
+  const btnSalvar = criarEl("button", {
+    className: "btn btn-primario",
+    text: "Salvar QRF",
+    attrs: { type: "submit", form: formId, disabled: dadosBloqueados ? "" : undefined },
+  });
+  botoesRodape.push(btnCancelar, btnSalvar);
+
+  modalEl.replaceChildren(
+    cabecalho,
+    criarEl("div", { className: "modal-corpo" }, [form]),
+    criarEl("div", { className: "modal-rodape" }, botoesRodape),
   );
 
   if (!modalEl.open && typeof modalEl.showModal === "function") {
@@ -1151,6 +1118,11 @@ export function renderDia(container, contexto) {
   const fecharModalPosto = () => {
     if (modalEl && modalEl.open) modalEl.close();
     onAtualizarEstadoDia({ modalPosto: null });
+  };
+
+  const fecharModalQrf = () => {
+    if (modalEl && modalEl.open) modalEl.close();
+    onAtualizarEstadoDia({ modalQrf: null });
   };
 
   const fecharModalAusencia = () => {
@@ -1312,7 +1284,7 @@ export function renderDia(container, contexto) {
     tagsContextoDia.push(
       criarEl("span", {
         className: "tag-contexto",
-        text: "Loja 09:00 às 19:00 · Intervalo 1h10",
+        text: "Loja 09:00 às 19:00 · QRF 1h10",
       }),
     );
   }
@@ -1552,11 +1524,11 @@ export function renderDia(container, contexto) {
             : essencialSemCobertura
               ? "btn-posto-alocar alerta"
               : "btn-posto-alocar",
-          text: ocupado ? "+ Reforço" : "Alocar",
+          text: ocupado ? "+" : "Alocar",
           attrs: {
             type: "button",
             "aria-label": ocupado
-              ? `Adicionar reforço ou editar intervalo em ${posto} (${ROTULOS_TURNO[turnoId]})`
+              ? `Adicionar outra pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`
               : `Alocar pessoa em ${posto} (${ROTULOS_TURNO[turnoId]})`,
             disabled: dadosBloqueados ? "" : undefined,
           },
@@ -1599,6 +1571,38 @@ export function renderDia(container, contexto) {
               });
 
               const hDiaObj = resultado.ehDiaEspecial ? obterHorarioEspecial(item.horarioDia) : null;
+              const abrirQrf = () => {
+                onAtualizarEstadoDia({
+                  modalPosto: null,
+                  modalAusenciaAberto: false,
+                  modalQrf: {
+                    colaboradorId: colab.id,
+                    saida: separarIntervaloTexto(item.intervaloDia).inicio,
+                    erro: null,
+                  },
+                });
+              };
+
+              const btnQrfLinha = item.intervaloDia
+                ? criarEl("button", {
+                    className: "tag-intervalo-atipico tag-qrf-btn",
+                    text: `QRF ${item.intervaloDia}`,
+                    attrs: {
+                      type: "button",
+                      title: "Alterar QRF atípico",
+                      disabled: dadosBloqueados ? "" : undefined,
+                    },
+                  })
+                : criarEl("button", {
+                    className: "btn-qrf-micro",
+                    text: "QRF",
+                    attrs: {
+                      type: "button",
+                      title: `Definir QRF atípico para ${encurtarNomeColaborador(colab.nome)}`,
+                      disabled: dadosBloqueados ? "" : undefined,
+                    },
+                  });
+              btnQrfLinha.addEventListener("click", abrirQrf);
 
               return criarEl("div", { className: "posto-ocupante-linha" }, [
                 criarEl("div", { className: "posto-ocupante-info" }, [
@@ -1614,18 +1618,16 @@ export function renderDia(container, contexto) {
                           text: item.intervaloDia ? hDiaObj.rotuloCurto : hDiaObj.rotuloCompleto,
                         })
                       : null,
-                    item.intervaloDia
-                      ? criarEl("span", {
-                          className: "tag-intervalo-atipico",
-                          text: `Int. ${item.intervaloDia}`,
-                        })
-                      : null,
+                    item.intervaloDia ? btnQrfLinha : null,
                   ]),
                   item.obsDia
                     ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
                     : null,
                 ]),
-                btnRem,
+                criarEl("div", { className: "posto-ocupante-controles" }, [
+                  !item.intervaloDia ? btnQrfLinha : null,
+                  btnRem,
+                ]),
               ]);
             }),
           );
@@ -2108,6 +2110,13 @@ export function renderDia(container, contexto) {
         { ...contexto, dataISO },
         resultado,
         fecharModalPosto,
+      );
+    } else if (estadoDia.modalQrf) {
+      renderModalQrfColaborador(
+        modalEl,
+        { ...contexto, dataISO },
+        resultado,
+        fecharModalQrf,
       );
     } else if (estadoDia.modalAusenciaAberto) {
       const gruposPorId = new Map((gruposConfig?.grupos || []).map((g) => [g.id, g]));

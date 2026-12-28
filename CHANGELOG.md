@@ -3,6 +3,9 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
+- Botão de reforço nos postos ocupados simplificado de volta para apenas `+`, mantendo o modal de alocação limpo sem edição de horário atípico.
+- Terminologia de intervalo atualizada para **QRF** em toda a interface e no texto copiado para WhatsApp.
+- Adicionado modal dedicado **QRF** diretamente em cada colaborador alocado na Escala do Dia, pedindo apenas o horário de saída (`HH:MM`) e calculando o retorno automaticamente (`1h30` seg a sáb; `1h10` dom/fer).
 
 ## [2.3.0] - 2026-12-27
 - Destaque explícito para **reforço em qualquer posto** (`+ Reforço` na linha do posto ocupado), permitindo alocar 2 ou mais colaboradores no mesmo posto livremente quando houver equipe sobrando.

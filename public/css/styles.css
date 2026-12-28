@@ -3782,3 +3782,47 @@ textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+
+.posto-ocupante-controles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.btn-qrf-micro {
+  min-height: 22px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline-strong);
+  background: transparent;
+  color: var(--texto-fraco);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background-color 120ms ease;
+}
+
+.btn-qrf-micro:hover:not(:disabled) {
+  color: var(--acento-texto);
+  border-color: var(--acento-borda);
+  background: var(--acento-fundo);
+}
+
+.tag-qrf-btn {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.tag-qrf-btn:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+
+.qrf-previa-retorno {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--acento-texto);
+  font-variant-numeric: tabular-nums;
+}
