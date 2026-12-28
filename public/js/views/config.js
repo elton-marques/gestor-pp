@@ -22,6 +22,14 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.12.0",
+    data: "28/12/2026",
+    itens: [
+      "Nova visão Matriz (Tabela) em Equipe -> Proficiência: visualize toda a equipe lado a lado em todos os postos com mapa de cores (★ Preferencial, ✓ Domina, T Treino, ✕ Não sabe), coluna fixa de nomes, linha de cobertura total por posto no rodapé e alteração em 1 clique direto na célula.",
+      "Botão Exportar planilha (.csv) pronto para abrir direto no Microsoft Excel em português (com acentos preservados, níveis por posto e totais de cobertura).",
+    ],
+  },
+  {
     versao: "2.11.0",
     data: "28/12/2026",
     itens: [

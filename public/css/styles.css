@@ -4943,6 +4943,225 @@ textarea {
   color: var(--texto);
 }
 
+/* =========================================================
+   MATRIZ DE PROFICIÊNCIA (TABELA INTERATIVA + EXPORTAÇÃO CSV)
+   ========================================================= */
+.prof-matriz-legenda {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-size: 0.74rem;
+  color: var(--texto-secundario);
+}
+
+.prof-matriz-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.prof-matriz-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 800;
+  border: 1px solid transparent;
+}
+
+.prof-matriz-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--raio-sm);
+  background: var(--surface);
+}
+
+.prof-matriz-tabela {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.78rem;
+}
+
+.prof-matriz-tabela th,
+.prof-matriz-tabela td {
+  padding: 6px 5px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.prof-matriz-tabela thead th {
+  background: var(--surface-2);
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--texto-secundario);
+  white-space: nowrap;
+  padding: 8px 6px;
+}
+
+.prof-matriz-col-nome {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  text-align: left;
+  min-width: 150px;
+  max-width: 190px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-right: 1px solid var(--hairline-strong);
+}
+
+.prof-matriz-tabela thead .prof-matriz-col-nome,
+.prof-matriz-tabela tfoot .prof-matriz-col-nome {
+  background: var(--surface-2);
+  z-index: 3;
+}
+
+.prof-matriz-pessoa-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.prof-matriz-nome-btn {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.prof-matriz-pessoa-meta {
+  font-size: 0.68rem;
+  color: var(--texto-fraco);
+  font-weight: 500;
+}
+
+.prof-matriz-th-posto {
+  min-width: 48px;
+}
+
+.prof-matriz-th-total,
+.prof-matriz-td-total {
+  min-width: 62px;
+  padding: 6px 8px;
+  border-left: 1px solid var(--hairline);
+}
+
+.prof-matriz-td-cel {
+  padding: 4px 3px;
+}
+
+.prof-matriz-cel-btn {
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 100ms ease, filter 120ms ease;
+}
+
+.prof-matriz-cel-btn:hover:not(:disabled) {
+  transform: scale(1.06);
+  filter: brightness(0.96);
+}
+
+.prof-matriz-cel-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.prof-matriz-cel-btn.pref,
+.prof-matriz-swatch.pref {
+  background: #dcfce7;
+  border-color: #facc15;
+  color: #ca8a04;
+}
+
+.prof-matriz-cel-btn.domina,
+.prof-matriz-swatch.domina {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #15803d;
+}
+
+.prof-matriz-cel-btn.treino,
+.prof-matriz-swatch.treino {
+  background: #fef9c3;
+  border-color: #fde047;
+  color: #a16207;
+}
+
+.prof-matriz-cel-btn.nao-apto,
+.prof-matriz-swatch.nao-apto {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.prof-matriz-cel-btn.sem-aval,
+.prof-matriz-swatch.sem-aval {
+  background: var(--surface-2);
+  border-color: var(--hairline);
+  color: var(--texto-fraco);
+}
+
+:root[data-tema="escuro"] .prof-matriz-cel-btn.pref,
+:root[data-tema="escuro"] .prof-matriz-swatch.pref {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(250, 204, 21, 0.55);
+  color: #facc15;
+}
+
+:root[data-tema="escuro"] .prof-matriz-cel-btn.domina,
+:root[data-tema="escuro"] .prof-matriz-swatch.domina {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #86efac;
+}
+
+:root[data-tema="escuro"] .prof-matriz-cel-btn.treino,
+:root[data-tema="escuro"] .prof-matriz-swatch.treino {
+  background: rgba(234, 179, 8, 0.18);
+  border-color: rgba(250, 204, 21, 0.4);
+  color: #fde047;
+}
+
+:root[data-tema="escuro"] .prof-matriz-cel-btn.nao-apto,
+:root[data-tema="escuro"] .prof-matriz-swatch.nao-apto {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.4);
+  color: #fca5a5;
+}
+
+.prof-matriz-rodape th,
+.prof-matriz-rodape td {
+  background: var(--surface-2);
+  font-weight: 800;
+  color: var(--texto);
+  border-top: 1px solid var(--hairline-strong);
+  border-bottom: none;
+  padding: 8px 5px;
+}
+
+.prof-cobertura-baixa {
+  color: var(--erro-texto) !important;
+  background: var(--erro-fundo) !important;
+}
+
 .btn-qrf-icone:hover:not(:disabled) {
   color: var(--acento-texto);
   background: var(--acento-fundo);

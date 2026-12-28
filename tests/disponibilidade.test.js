@@ -35,6 +35,7 @@ import {
 import {
   agruparExcecoesPorPeriodo,
   filtrarColaboradoresEquipe,
+  gerarCsvMatrizProficiencia,
   listarExcecoesOrdenadas,
   resumirProficienciaColaborador,
 } from "../public/js/views/equipe.js";
@@ -990,4 +991,47 @@ test("v2.11: Auditorias e Missões resolvem cobertura de posto essencial e apare
     texto,
     /• \*Auditoria de Estoque:\* Pessoa Abertura, Pessoa Movel \(cobre P4: Pessoa Cobertura\)/,
   );
+});
+
+test("v2.12: gerarCsvMatrizProficiencia gera planilha Excel PT-BR com BOM, níveis, totais e proteção de fórmulas", () => {
+  const postos = ["CFTV", "P1", "Self Checkout"];
+  const gruposPorId = new Map([["d1", { id: "d1", nome: "D1" }]]);
+  const colabs = [
+    {
+      id: "c1",
+      nome: "PESSOA ALFA DA SILVA",
+      cargo: "auxiliar_2",
+      grupoId: "d1",
+      turnoPadrao: "abertura",
+      proficienciaPostos: { CFTV: "domina", P1: "domina", "Self Checkout": "treinamento" },
+      postosPreferenciais: ["CFTV"],
+    },
+    {
+      id: "c2",
+      nome: "PESSOA BETA",
+      cargo: "auxiliar_1",
+      grupoId: "d1",
+      turnoPadrao: "fechamento",
+      proficienciaPostos: { P1: "domina", "Self Checkout": "nao_apto" },
+      postosPreferenciais: [],
+    },
+  ];
+
+  const csv = gerarCsvMatrizProficiencia(colabs, postos, gruposPorId);
+  assert.equal(csv.startsWith("\uFEFF"), true, "CSV deve iniciar com BOM UTF-8 para Excel PT-BR");
+  const linhas = csv.slice(1).split("\r\n");
+  assert.equal(linhas.length, 4); // cabeçalho + 2 pessoas + total
+  assert.equal(
+    linhas[0],
+    "Colaborador;Cargo;Grupo;Turno padrão;CFTV;P1;Self Checkout;Domina;Em treinamento;Não sabe;Sem avaliação;Preferenciais",
+  );
+  assert.equal(
+    linhas[1],
+    "Pessoa Alfa;Nível 2;D1;Abertura;Domina (Preferencial);Domina;Em treinamento;2;1;0;0;1",
+  );
+  assert.equal(
+    linhas[2],
+    "Pessoa Beta;Nível 1;D1;Fechamento;Sem avaliação;Domina;Não sabe;1;0;1;1;0",
+  );
+  assert.equal(linhas[3], "TOTAL (DOMINA);;;;1;2;0;3;1;1;1;1");
 });

@@ -4,6 +4,10 @@ Todas as mudanças relevantes do **Gestor PP** serão documentadas neste arquivo
 
 ## [Em preparação]
 
+## [2.12.0] - 2026-12-28
+- Adicionada a visão **Matriz (Tabela)** em **Equipe -> Proficiência** (`Por posto` | `Por colaborador` | `Matriz`): tabela completa Colaboradores × Postos com coluna fixa de nomes, células coloridas clicáveis para alterar o nível em 1 toque, filtros (`Todos`, `Falta treinar`, `Nível 1`, `Nível 2`), ordenação (`A–Z` ou `Mais lacunas`) e rodapé com total de cobertura (`Domina`) por posto destacando gargalos (`< 3` pessoas).
+- Adicionado o botão **Exportar planilha (.csv)** na Matriz de Proficiência, gerando arquivo compatível com Microsoft Excel PT-BR (UTF-8 com BOM, separador `;`, proteção contra injeção de fórmulas e linha final de totais).
+
 ## [2.11.0] - 2026-12-28
 - Adicionado o bloco **Auditorias e Missões** na Escala do Dia (janela padrão `13:00 às 15:00`, flexível) com modal dedicado para criar/selecionar nomes de missões, escolher os colaboradores que vão executá-las e definir quem cobre cada posto durante a atividade (com destaque para postos essenciais pendentes de cobertura).
 - Adicionado o catálogo personalizável de **Auditorias e Missões** em **Configurações -> Operação** (com salvamento automático ao criar novas missões na Escala do Dia e confirmação obrigatória ao remover).

@@ -111,6 +111,11 @@ const LUCIDE_ICON_DEFS = Object.freeze({
     Object.freeze({ tag: "circle", attrs: Object.freeze({ cx: "12", cy: "12", r: "10" }) }),
     Object.freeze({ tag: "polyline", attrs: Object.freeze({ points: "12 6 12 12 16 14" }) }),
   ]),
+  download: Object.freeze([
+    Object.freeze({ tag: "path", attrs: Object.freeze({ d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }) }),
+    Object.freeze({ tag: "polyline", attrs: Object.freeze({ points: "7 10 12 15 17 10" }) }),
+    Object.freeze({ tag: "line", attrs: Object.freeze({ x1: "12", x2: "12", y1: "15", y2: "3" }) }),
+  ]),
   sparkles: Object.freeze([
     Object.freeze({
       tag: "path",

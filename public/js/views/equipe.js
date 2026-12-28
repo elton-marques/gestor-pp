@@ -230,6 +230,122 @@ export function resumirProficienciaColaborador(colaborador, postosOperacionais) 
   };
 }
 
+function escaparCelulaCsv(valor) {
+  let texto = String(valor === undefined || valor === null ? "" : valor);
+  if (/^[=+\-@\t\r]/.test(texto)) {
+    texto = `'${texto}`;
+  }
+  if (/[;"\n\r]/.test(texto)) {
+    return `"${texto.replace(/"/g, '""')}"`;
+  }
+  return texto;
+}
+
+/**
+ * Gera planilha CSV compatível com Microsoft Excel PT-BR (UTF-8 com BOM e separador ";")
+ * contendo a matriz completa Colaboradores x Postos + resumo de lacunas e totais de cobertura.
+ */
+export function gerarCsvMatrizProficiencia(
+  colaboradores,
+  postosOperacionais,
+  gruposPorId = new Map(),
+) {
+  const postos = Array.isArray(postosOperacionais) ? postosOperacionais : [];
+  const lista = Array.isArray(colaboradores) ? colaboradores : [];
+
+  const cabecalho = [
+    "Colaborador",
+    "Cargo",
+    "Grupo",
+    "Turno padrão",
+    ...postos,
+    "Domina",
+    "Em treinamento",
+    "Não sabe",
+    "Sem avaliação",
+    "Preferenciais",
+  ];
+
+  const linhas = [cabecalho.map(escaparCelulaCsv).join(";")];
+  const totaisDominaPorPosto = postos.map(() => 0);
+  let somaDomina = 0;
+  let somaTreino = 0;
+  let somaNaoSabe = 0;
+  let somaSemAval = 0;
+  let somaPref = 0;
+
+  for (const colab of lista) {
+    const resumo = resumirProficienciaColaborador(colab, postos);
+    const grupo = gruposPorId instanceof Map ? gruposPorId.get(colab.grupoId) : null;
+    const celulasPostos = resumo.detalhes.map((det, idx) => {
+      if (det.nivel === "domina") {
+        totaisDominaPorPosto[idx] += 1;
+        return det.preferencial ? "Domina (Preferencial)" : "Domina";
+      }
+      if (det.nivel === "treinamento") return "Em treinamento";
+      if (det.nivel === "nao_apto") return "Não sabe";
+      return "Sem avaliação";
+    });
+
+    somaDomina += resumo.domina;
+    somaTreino += resumo.treinamento;
+    somaNaoSabe += resumo.naoApto;
+    somaSemAval += resumo.semAvaliacao;
+    somaPref += resumo.preferenciais;
+
+    const linha = [
+      encurtarNomeColaborador(colab.nome),
+      obterRotuloCargo(colab.cargo, { curto: true }) || "",
+      grupo ? grupo.nome : "",
+      colab.turnoPadrao ? ROTULOS_TURNO[colab.turnoPadrao] || "" : "",
+      ...celulasPostos,
+      resumo.domina,
+      resumo.treinamento,
+      resumo.naoApto,
+      resumo.semAvaliacao,
+      resumo.preferenciais,
+    ];
+    linhas.push(linha.map(escaparCelulaCsv).join(";"));
+  }
+
+  const linhaTotais = [
+    "TOTAL (DOMINA)",
+    "",
+    "",
+    "",
+    ...totaisDominaPorPosto,
+    somaDomina,
+    somaTreino,
+    somaNaoSabe,
+    somaSemAval,
+    somaPref,
+  ];
+  linhas.push(linhaTotais.map(escaparCelulaCsv).join(";"));
+
+  return `\uFEFF${linhas.join("\r\n")}`;
+}
+
+function abreviarRotuloPostoMatriz(posto) {
+  const norm = String(posto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  if (norm === "movel geral") return "Móv. Geral";
+  if (norm.startsWith("movel 1")) return "Móv. 1";
+  if (norm.startsWith("movel 2")) return "Móv. 2";
+  if (norm.startsWith("movel 3")) return "Móv. 3";
+  if (norm.includes("self") && norm.includes("checkout")) return "Self";
+  return posto;
+}
+
+function proximoNivelCicloMatriz(nivelAtual) {
+  if (!nivelAtual) return "domina";
+  if (nivelAtual === "domina") return "treinamento";
+  if (nivelAtual === "treinamento") return "nao_apto";
+  return "";
+}
+
 function criarControleProficienciaPills(
   nivelAtual,
   { preferencial = false, disabled = false, onAlterar, onAlternarPreferencial = null },
@@ -1863,7 +1979,12 @@ export function renderEquipe(container, contexto) {
 
   if (subAbaAtiva === "proficiencia") {
     const postosOp = listarPostosOperacionaisOrdenados(postosCadastrados);
-    const profModo = estadoEquipe.profModo === "colaborador" ? "colaborador" : "posto";
+    const profModo =
+      estadoEquipe.profModo === "colaborador"
+        ? "colaborador"
+        : estadoEquipe.profModo === "matriz"
+          ? "matriz"
+          : "posto";
 
     const ativosOp = ativos
       .filter((c) => {
@@ -1881,12 +2002,13 @@ export function renderEquipe(container, contexto) {
     const alternadorModoProf = criarEl(
       "div",
       {
-        className: "cal-alternador prof-modo-alternador",
+        className: "cal-alternador alternador-tres prof-modo-alternador",
         attrs: { role: "tablist", "aria-label": "Modo de visualização de proficiência" },
       },
       [
         { id: "posto", rotulo: "Por posto" },
         { id: "colaborador", rotulo: "Por colaborador" },
+        { id: "matriz", rotulo: "Matriz" },
       ].map((op) => {
         const ativo = profModo === op.id;
         const btn = criarEl("button", {
@@ -1909,7 +2031,324 @@ export function renderEquipe(container, contexto) {
       }),
     );
 
-    if (profModo === "colaborador") {
+    if (profModo === "matriz") {
+      const resumosPorId = new Map();
+      for (const c of ativosOp) {
+        resumosPorId.set(c.id, resumirProficienciaColaborador(c, postosOp));
+      }
+
+      const filtroMatriz = estadoEquipe.profMatrizFiltro || "todos";
+      const ordemMatriz = estadoEquipe.profMatrizOrdem === "lacunas" ? "lacunas" : "nome";
+
+      let qtdComLacunas = 0;
+      let qtdN1 = 0;
+      let qtdN2 = 0;
+      for (const c of ativosOp) {
+        if (resumosPorId.get(c.id).lacunas > 0) qtdComLacunas += 1;
+        if (c.cargo === "auxiliar_1") qtdN1 += 1;
+        else if (c.cargo === "auxiliar_2") qtdN2 += 1;
+      }
+
+      const colabsMatriz = ativosOp
+        .filter((c) => {
+          if (filtroMatriz === "lacunas") return resumosPorId.get(c.id).lacunas > 0;
+          if (filtroMatriz === "auxiliar_1") return c.cargo === "auxiliar_1";
+          if (filtroMatriz === "auxiliar_2") return c.cargo === "auxiliar_2";
+          return true;
+        })
+        .sort((a, b) => {
+          if (ordemMatriz === "lacunas") {
+            const rA = resumosPorId.get(a.id);
+            const rB = resumosPorId.get(b.id);
+            if (rB.lacunas !== rA.lacunas) return rB.lacunas - rA.lacunas;
+          }
+          return encurtarNomeColaborador(a.nome).localeCompare(
+            encurtarNomeColaborador(b.nome),
+            "pt-BR",
+            { sensitivity: "base" },
+          );
+        });
+
+      const btnExportarPlanilha = criarEl(
+        "button",
+        {
+          className: "btn btn-secundario btn-compacto",
+          attrs: {
+            type: "button",
+            title: "Baixar planilha CSV compatível com Microsoft Excel",
+            disabled: colabsMatriz.length === 0 ? "" : undefined,
+          },
+        },
+        [
+          criarIconeLucide("download", { tamanho: 14 }),
+          criarEl("span", { text: "Exportar planilha (.csv)" }),
+        ],
+      );
+      btnExportarPlanilha.addEventListener("click", () => {
+        const csvConteudo = gerarCsvMatrizProficiencia(colabsMatriz, postosOp, gruposPorId);
+        const blob = new Blob([csvConteudo], { type: "text/csv;charset=utf-8;" });
+        const urlObj = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = urlObj;
+        link.download = `gestor-pp-matriz-proficiencia-${dataHojeISO}.csv`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(urlObj), 1000);
+        onAtualizarEstadoEquipe({
+          mensagem: `Planilha exportada com ${colabsMatriz.length} colaborador(es) e ${postosOp.length} postos.`,
+          tipoMensagem: "sucesso",
+        });
+      });
+
+      const chipsFiltroMatriz = criarEl(
+        "div",
+        { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar matriz" } },
+        [
+          { id: "todos", rotulo: `Todos (${ativosOp.length})` },
+          { id: "lacunas", rotulo: `Falta treinar (${qtdComLacunas})` },
+          { id: "auxiliar_1", rotulo: `Nível 1 (${qtdN1})` },
+          { id: "auxiliar_2", rotulo: `Nível 2 (${qtdN2})` },
+        ].map((op) => {
+          const ativo = filtroMatriz === op.id;
+          const btn = criarEl("button", {
+            className: ativo ? "chip-filtro ativo" : "chip-filtro",
+            text: op.rotulo,
+            attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+          });
+          btn.addEventListener("click", () => {
+            onAtualizarEstadoEquipe({ profMatrizFiltro: op.id });
+          });
+          return btn;
+        }),
+      );
+
+      const btnOrdemMatriz = criarEl("button", {
+        className: ordemMatriz === "lacunas" ? "chip-filtro ativo" : "chip-filtro",
+        text: ordemMatriz === "lacunas" ? "Ordem: Mais lacunas" : "Ordem: A–Z",
+        attrs: {
+          type: "button",
+          title: "Alternar ordenação entre alfabética e quem mais precisa treinar",
+        },
+      });
+      btnOrdemMatriz.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({
+          profMatrizOrdem: ordemMatriz === "lacunas" ? "nome" : "lacunas",
+        });
+      });
+
+      const legendaMatriz = criarEl("div", { className: "prof-matriz-legenda" }, [
+        criarEl("span", { className: "prof-matriz-leg-item" }, [
+          criarEl("span", { className: "prof-matriz-swatch pref" }, [
+            criarIconeLucide("star", { tamanho: 10, preenchido: true }),
+          ]),
+          criarEl("span", { text: "Preferencial" }),
+        ]),
+        criarEl("span", { className: "prof-matriz-leg-item" }, [
+          criarEl("span", { className: "prof-matriz-swatch domina", text: "✓" }),
+          criarEl("span", { text: "Domina" }),
+        ]),
+        criarEl("span", { className: "prof-matriz-leg-item" }, [
+          criarEl("span", { className: "prof-matriz-swatch treino", text: "T" }),
+          criarEl("span", { text: "Treino" }),
+        ]),
+        criarEl("span", { className: "prof-matriz-leg-item" }, [
+          criarEl("span", { className: "prof-matriz-swatch nao-apto", text: "✕" }),
+          criarEl("span", { text: "Não sabe" }),
+        ]),
+        criarEl("span", { className: "prof-matriz-leg-item" }, [
+          criarEl("span", { className: "prof-matriz-swatch sem-aval", text: "·" }),
+          criarEl("span", { text: "Sem avaliação" }),
+        ]),
+        criarEl("span", {
+          className: "campo-ajuda",
+          text: "Toque em uma célula para alterar o nível.",
+        }),
+      ]);
+
+      const totaisDominaPosto = postosOp.map(() => 0);
+
+      let tabelaMatrizEl = null;
+      if (colabsMatriz.length > 0 && postosOp.length > 0) {
+        const linhasCorpo = colabsMatriz.map((colab) => {
+          const resumo = resumosPorId.get(colab.id);
+          const g = gruposPorId.get(colab.grupoId);
+          const cargoSigla = colab.cargo === "auxiliar_2" ? "N2" : colab.cargo === "auxiliar_1" ? "N1" : "";
+
+          const btnNome = criarEl("button", {
+            className: "btn-nome-prof-link prof-matriz-nome-btn",
+            text: encurtarNomeColaborador(colab.nome),
+            attrs: {
+              type: "button",
+              title: `Abrir perfil completo de ${encurtarNomeColaborador(colab.nome)}`,
+            },
+          });
+          btnNome.addEventListener("click", () => {
+            onAtualizarEstadoEquipe({
+              profModo: "colaborador",
+              profColabSelecionadoId: colab.id,
+              profFiltroPostoColab: "todos",
+            });
+          });
+
+          const celulas = resumo.detalhes.map((det, idx) => {
+            if (det.nivel === "domina") totaisDominaPosto[idx] += 1;
+
+            let cls = "prof-matriz-cel-btn sem-aval";
+            let rotuloNivel = "Sem avaliação";
+            let conteudo = [criarEl("span", { text: "·" })];
+
+            if (det.nivel === "domina" && det.preferencial) {
+              cls = "prof-matriz-cel-btn pref";
+              rotuloNivel = "Domina (Preferencial)";
+              conteudo = [criarIconeLucide("star", { tamanho: 12, preenchido: true })];
+            } else if (det.nivel === "domina") {
+              cls = "prof-matriz-cel-btn domina";
+              rotuloNivel = "Domina";
+              conteudo = [criarEl("span", { text: "✓" })];
+            } else if (det.nivel === "treinamento") {
+              cls = "prof-matriz-cel-btn treino";
+              rotuloNivel = "Em treinamento";
+              conteudo = [criarEl("span", { text: "T" })];
+            } else if (det.nivel === "nao_apto") {
+              cls = "prof-matriz-cel-btn nao-apto";
+              rotuloNivel = "Não sabe";
+              conteudo = [criarEl("span", { text: "✕" })];
+            }
+
+            const btnCel = criarEl(
+              "button",
+              {
+                className: cls,
+                attrs: {
+                  type: "button",
+                  title: `${encurtarNomeColaborador(colab.nome)} · ${det.posto}: ${rotuloNivel} (clique para alterar)`,
+                  "aria-label": `${encurtarNomeColaborador(colab.nome)} em ${det.posto}: ${rotuloNivel}`,
+                  disabled: dadosBloqueados ? "" : undefined,
+                },
+              },
+              conteudo,
+            );
+            btnCel.addEventListener("click", () => {
+              if (typeof contexto.onSalvarProficienciaPosto === "function") {
+                contexto.onSalvarProficienciaPosto({
+                  colaboradorId: colab.id,
+                  posto: det.posto,
+                  nivel: proximoNivelCicloMatriz(det.nivel),
+                });
+              }
+            });
+
+            return criarEl("td", { className: "prof-matriz-td-cel" }, [btnCel]);
+          });
+
+          return criarEl("tr", {}, [
+            criarEl("th", { className: "prof-matriz-col-nome", attrs: { scope: "row" } }, [
+              criarEl("div", { className: "prof-matriz-pessoa-wrap" }, [
+                btnNome,
+                criarEl("span", {
+                  className: "prof-matriz-pessoa-meta",
+                  text: [cargoSigla, g ? g.nome : ""].filter(Boolean).join(" · "),
+                }),
+              ]),
+            ]),
+            ...celulas,
+            criarEl("td", { className: "prof-matriz-td-total" }, [
+              criarEl("span", {
+                className: resumo.completo ? "prof-pill-mini completo" : "prof-pill-mini domina",
+                text: `${resumo.domina}/${resumo.totalPostos}`,
+              }),
+            ]),
+          ]);
+        });
+
+        const linhaRodape = criarEl("tr", { className: "prof-matriz-rodape" }, [
+          criarEl("th", {
+            className: "prof-matriz-col-nome",
+            text: "Cobertura (Domina)",
+            attrs: { scope: "row" },
+          }),
+          ...totaisDominaPosto.map((qtd, idx) =>
+            criarEl("td", {
+              className:
+                qtd < 3 ? "prof-matriz-td-cel prof-cobertura-baixa" : "prof-matriz-td-cel",
+              text: String(qtd),
+              attrs: {
+                title: `${postosOp[idx]}: ${qtd} colaborador(es) dominam este posto`,
+              },
+            }),
+          ),
+          criarEl("td", {
+            className: "prof-matriz-td-total",
+            text: `${colabsMatriz.length}`,
+            attrs: { title: `${colabsMatriz.length} colaborador(es) exibido(s)` },
+          }),
+        ]);
+
+        tabelaMatrizEl = criarEl("div", { className: "prof-matriz-scroll" }, [
+          criarEl("table", { className: "prof-matriz-tabela" }, [
+            criarEl("thead", {}, [
+              criarEl("tr", {}, [
+                criarEl("th", {
+                  className: "prof-matriz-col-nome",
+                  text: "Colaborador",
+                  attrs: { scope: "col" },
+                }),
+                ...postosOp.map((p) =>
+                  criarEl("th", {
+                    className: "prof-matriz-th-posto",
+                    text: abreviarRotuloPostoMatriz(p),
+                    attrs: { scope: "col", title: p },
+                  }),
+                ),
+                criarEl("th", {
+                  className: "prof-matriz-th-total",
+                  text: "Domina",
+                  attrs: { scope: "col" },
+                }),
+              ]),
+            ]),
+            criarEl("tbody", {}, linhasCorpo),
+            criarEl("tfoot", {}, [linhaRodape]),
+          ]),
+        ]);
+      } else {
+        tabelaMatrizEl = criarEl("p", {
+          className: "texto-suave",
+          text:
+            ativosOp.length === 0
+              ? "Nenhum auxiliar ativo cadastrado para montar a matriz."
+              : "Nenhum colaborador encontrado neste filtro.",
+        });
+      }
+
+      container.append(
+        criarEl("section", { className: "painel equipe-busca-barra" }, [
+          criarEl("div", { className: "prof-modo-barra" }, [
+            alternadorModoProf,
+            btnExportarPlanilha,
+          ]),
+          criarEl("div", { className: "prof-modo-barra" }, [
+            chipsFiltroMatriz,
+            btnOrdemMatriz,
+          ]),
+        ]),
+        criarEl("section", { className: "painel" }, [
+          criarEl("div", { className: "equipe-secao-cargo-topo" }, [
+            criarEl("h3", {
+              className: "equipe-secao-cargo-titulo",
+              text: "Matriz de Proficiência",
+            }),
+            criarEl("span", {
+              className: "campo-ajuda",
+              text: `${colabsMatriz.length} colaborador(es) × ${postosOp.length} postos`,
+            }),
+          ]),
+          legendaMatriz,
+          tabelaMatrizEl,
+        ]),
+      );
+    } else if (profModo === "colaborador") {
       const resumosPorId = new Map();
       for (const c of ativosOp) {
         resumosPorId.set(c.id, resumirProficienciaColaborador(c, postosOp));
