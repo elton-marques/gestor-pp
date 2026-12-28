@@ -2982,9 +2982,9 @@ textarea {
 
 .posto-slot {
   display: grid;
-  grid-template-columns: minmax(186px, 204px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(128px, 162px) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 9px 10px;
   border-top: 1px solid var(--hairline);
   border-left: 3px solid transparent;
@@ -3012,6 +3012,8 @@ textarea {
   font-weight: 700;
   color: var(--texto);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .posto-slot.vago:not(.essencial-vago) .posto-slot-nome {
@@ -3031,6 +3033,9 @@ textarea {
 .posto-alerta-vago {
   display: flex;
   align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 .tag-essencial-falta {
@@ -3042,6 +3047,8 @@ textarea {
   font-weight: 700;
   background: rgba(220, 38, 38, 0.12);
   color: var(--erro-texto);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .posto-slot-ocupantes {
@@ -3361,6 +3368,10 @@ textarea {
   .posto-slot-vago-texto,
   .posto-alerta-vago {
     grid-column: 1 / 3;
+  }
+
+  .posto-alerta-vago {
+    flex-wrap: wrap;
   }
 
   .semana-linha-dia {
@@ -3789,13 +3800,6 @@ textarea {
   flex-wrap: wrap;
 }
 
-.posto-alerta-vago {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .posto-sugestao-linha {
   display: inline-flex;
   align-items: center;
@@ -3804,12 +3808,18 @@ textarea {
   border-radius: var(--raio-sm);
   background: var(--surface-2);
   border: 1px solid var(--hairline-strong);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .posto-sugestao-texto {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--texto-secundario);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .btn-usar-sugestao {
@@ -3823,6 +3833,7 @@ textarea {
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 

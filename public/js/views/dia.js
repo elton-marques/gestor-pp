@@ -1927,17 +1927,11 @@ export function renderDia(container, contexto) {
               });
             });
 
-            const ehSugPref = Boolean(entradaSugestao && entradaSugestao.preferencial);
             const tituloSug = entradaSugestao
-              ? `Sugestão: ${entradaSugestao.motivo}`
-              : "Sugestão";
+              ? `${encurtarNomeColaborador(primeiraSugestao.colaborador.nome)} (${entradaSugestao.motivo})`
+              : encurtarNomeColaborador(primeiraSugestao.colaborador.nome);
             elementosVago.push(
               criarEl("div", { className: "posto-sugestao-linha", attrs: { title: tituloSug } }, [
-                ehSugPref
-                  ? criarEl("span", { className: "icone-estrela-pref", attrs: { "aria-hidden": "true" } }, [
-                      criarIconeLucide("star", { tamanho: 12, preenchido: true }),
-                    ])
-                  : null,
                 criarEl("span", {
                   className: "posto-sugestao-texto",
                   text: encurtarNomeColaborador(primeiraSugestao.colaborador.nome),
@@ -1959,6 +1953,7 @@ export function renderDia(container, contexto) {
             criarEl("span", {
               className: essencial ? "posto-slot-nome essencial" : "posto-slot-nome",
               text: posto,
+              attrs: { title: posto },
             }),
           ]),
           areaOcupantes,
