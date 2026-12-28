@@ -9,7 +9,11 @@ import {
   paraTimestampUTC,
   resolverDia,
 } from "./motor.js";
-import { HORARIOS_ESPECIAIS_IDS, TURNOS_VALIDOS } from "./disponibilidade.js";
+import {
+  HORARIOS_ESPECIAIS_IDS,
+  NIVEIS_PROFICIENCIA_VALIDOS,
+  TURNOS_VALIDOS,
+} from "./disponibilidade.js";
 import { CARGOS_VALIDOS } from "./ui.js";
 
 export const CHAVE_STORAGE = "escala-gestor-pp:dados";
@@ -52,6 +56,35 @@ function limparPostoSeNomeSetor(posto) {
     return "";
   }
   return limpo;
+}
+
+function normalizarMapaProficiencia(bruto, habilitadoCftvLegado = false) {
+  const limpo = {};
+  if (ehObjetoSimples(bruto)) {
+    for (const [postoRaw, nivel] of Object.entries(bruto)) {
+      const posto = limparPostoSeNomeSetor(postoRaw).slice(0, MAX_POSTO_LENGTH);
+      if (!posto) continue;
+      if (typeof nivel === "string" && NIVEIS_PROFICIENCIA_VALIDOS.includes(nivel)) {
+        limpo[posto] = nivel;
+      }
+    }
+  }
+  const chaveCftvExistente = Object.keys(limpo).find((k) => k.trim().toLowerCase() === "cftv");
+  if (!chaveCftvExistente && habilitadoCftvLegado === true) {
+    limpo.CFTV = "domina";
+  }
+  return limpo;
+}
+
+function derivarHabilitadoCftv(proficienciaPostos, fallbackBool = false) {
+  if (ehObjetoSimples(proficienciaPostos)) {
+    for (const [k, v] of Object.entries(proficienciaPostos)) {
+      if (k.trim().toLowerCase() === "cftv") {
+        return v === "domina";
+      }
+    }
+  }
+  return Boolean(fallbackBool);
 }
 
 function ehObjetoSimples(valor) {
@@ -186,6 +219,26 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
     }
     if (colab.habilitadoCftv !== undefined && typeof colab.habilitadoCftv !== "boolean") {
       throw new Error(`Campo "habilitadoCftv" deve ser booleano para "${colab.nome}".`);
+    }
+    if (colab.proficienciaPostos !== undefined && colab.proficienciaPostos !== null) {
+      if (!ehObjetoSimples(colab.proficienciaPostos)) {
+        throw new Error(`Proficiência em postos inválida para "${colab.nome}".`);
+      }
+      for (const [postoNome, nivel] of Object.entries(colab.proficienciaPostos)) {
+        if (typeof postoNome !== "string" || postoNome.trim().length === 0 || postoNome.length > MAX_POSTO_LENGTH) {
+          throw new Error(`Nome de posto inválido na proficiência de "${colab.nome}".`);
+        }
+        if (
+          nivel !== "" &&
+          nivel !== null &&
+          nivel !== undefined &&
+          !NIVEIS_PROFICIENCIA_VALIDOS.includes(nivel)
+        ) {
+          throw new Error(
+            `Nível de proficiência inválido em "${postoNome}" para "${colab.nome}": "${String(nivel)}".`,
+          );
+        }
+      }
     }
     if (typeof colab.ativo !== "boolean") {
       throw new Error(`Campo "ativo" deve ser booleano para "${colab.nome}".`);
@@ -363,6 +416,8 @@ function normalizarDados(dados) {
         }
       }
     }
+    const profLimpa = normalizarMapaProficiencia(c.proficienciaPostos, Boolean(c.habilitadoCftv));
+    const habCftv = derivarHabilitadoCftv(profLimpa, Boolean(c.habilitadoCftv));
     return {
       id: c.id,
       nome: c.nome.trim(),
@@ -374,7 +429,8 @@ function normalizarDados(dados) {
           ? c.turnoPadrao
           : "",
       postoPadrao: limparPostoSeNomeSetor(c.postoPadrao),
-      habilitadoCftv: Boolean(c.habilitadoCftv),
+      habilitadoCftv: habCftv,
+      proficienciaPostos: profLimpa,
       alocacaoMensal: mensalLimpo,
       ativo: Boolean(c.ativo),
     };
@@ -567,6 +623,7 @@ export function adicionarColaborador(
     turnoPadrao = "",
     postoPadrao = "",
     habilitadoCftv = false,
+    proficienciaPostos = null,
     gruposValidosIds = null,
     bloqueado = false,
   },
@@ -598,6 +655,9 @@ export function adicionarColaborador(
     throw new Error(`O posto mensal deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
   }
 
+  const profNorm = normalizarMapaProficiencia(proficienciaPostos, Boolean(habilitadoCftv));
+  const habCftvFinal = derivarHabilitadoCftv(profNorm, Boolean(habilitadoCftv));
+
   const proximo = clonar(dadosAtuais);
   const novo = {
     id: gerarColaboradorId(),
@@ -607,7 +667,8 @@ export function adicionarColaborador(
     grupoId,
     turnoPadrao: turnoLimpo,
     postoPadrao: postoLimpo,
-    habilitadoCftv: Boolean(habilitadoCftv),
+    habilitadoCftv: habCftvFinal,
+    proficienciaPostos: profNorm,
     alocacaoMensal: {},
     ativo: true,
   };
@@ -630,6 +691,7 @@ export function atualizarColaborador(
     turnoPadrao,
     postoPadrao,
     habilitadoCftv,
+    proficienciaPostos,
     ativo,
     gruposValidosIds = null,
     bloqueado = false,
@@ -683,11 +745,74 @@ export function atualizarColaborador(
     }
     alvo.postoPadrao = postoLimpo;
   }
-  if (habilitadoCftv !== undefined) {
+  if (proficienciaPostos !== undefined) {
+    const mapaLimpo = normalizarMapaProficiencia(proficienciaPostos, false);
+    if (habilitadoCftv === true && !Object.keys(mapaLimpo).some((k) => k.toLowerCase() === "cftv")) {
+      mapaLimpo.CFTV = "domina";
+    }
+    alvo.proficienciaPostos = mapaLimpo;
+    alvo.habilitadoCftv = derivarHabilitadoCftv(
+      mapaLimpo,
+      habilitadoCftv !== undefined ? Boolean(habilitadoCftv) : false,
+    );
+  } else if (habilitadoCftv !== undefined) {
     alvo.habilitadoCftv = Boolean(habilitadoCftv);
+    if (!ehObjetoSimples(alvo.proficienciaPostos)) alvo.proficienciaPostos = {};
+    const chaveCftv = Object.keys(alvo.proficienciaPostos).find((k) => k.toLowerCase() === "cftv");
+    if (alvo.habilitadoCftv) {
+      alvo.proficienciaPostos[chaveCftv || "CFTV"] = "domina";
+    } else if (chaveCftv && alvo.proficienciaPostos[chaveCftv] === "domina") {
+      delete alvo.proficienciaPostos[chaveCftv];
+    }
   }
   if (ativo !== undefined) {
     alvo.ativo = Boolean(ativo);
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds });
+}
+
+/**
+ * Define ou limpa a proficiência de um colaborador em um único posto (1 clique na matriz).
+ * nivel: "domina" | "treinamento" | "nao_apto" | "" (limpa).
+ */
+export function salvarProficienciaPosto(
+  storage,
+  dadosAtuais,
+  { colaboradorId, posto, nivel = "", gruposValidosIds = null, bloqueado = false },
+) {
+  const postoLimpo = limparPostoSeNomeSetor(posto);
+  if (!postoLimpo) {
+    throw new Error("Informe um posto válido.");
+  }
+  if (postoLimpo.length > MAX_POSTO_LENGTH) {
+    throw new Error(`Posto deve ter no máximo ${MAX_POSTO_LENGTH} caracteres.`);
+  }
+  const nivelLimpo = String(nivel || "").trim();
+  if (nivelLimpo !== "" && !NIVEIS_PROFICIENCIA_VALIDOS.includes(nivelLimpo)) {
+    throw new Error("Nível de proficiência inválido.");
+  }
+
+  const proximo = clonar(dadosAtuais);
+  const alvo = proximo.colaboradores.find((c) => c.id === colaboradorId);
+  if (!alvo) {
+    throw new Error("Colaborador não encontrado.");
+  }
+
+  const mapa = ehObjetoSimples(alvo.proficienciaPostos) ? { ...alvo.proficienciaPostos } : {};
+  const chaveNorm = postoLimpo.toLowerCase();
+  for (const k of Object.keys(mapa)) {
+    if (k.trim().toLowerCase() === chaveNorm) {
+      delete mapa[k];
+    }
+  }
+  if (nivelLimpo) {
+    mapa[postoLimpo] = nivelLimpo;
+  }
+
+  alvo.proficienciaPostos = mapa;
+  if (chaveNorm === "cftv") {
+    alvo.habilitadoCftv = nivelLimpo === "domina";
   }
 
   return salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds });

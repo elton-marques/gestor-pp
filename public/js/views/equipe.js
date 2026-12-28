@@ -5,7 +5,11 @@
  */
 
 import { somarDias } from "../motor.js";
-import { TURNOS_VALIDOS } from "../disponibilidade.js";
+import {
+  TURNOS_VALIDOS,
+  obterOrdemPosto,
+  obterProficienciaColaborador,
+} from "../disponibilidade.js";
 import { analisarImportacaoTexto } from "../importador.js";
 import {
   MAX_MATRICULA_LENGTH,
@@ -164,6 +168,54 @@ function criarOpcoesPostosEquipe(valorAtual, postosCadastrados) {
     opcoes.push({ valor: posto, rotulo: posto });
   }
   return opcoes;
+}
+
+function listarPostosOperacionaisOrdenados(postosCadastrados) {
+  return (postosCadastrados || [])
+    .filter((p) => {
+      const norm = String(p || "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toLowerCase();
+      return norm && norm !== "gestao";
+    })
+    .sort((a, b) => {
+      const rA = obterOrdemPosto(a);
+      const rB = obterOrdemPosto(b);
+      if (rA !== rB) return rA - rB;
+      return a.localeCompare(b, "pt-BR", { sensitivity: "base" });
+    });
+}
+
+function criarControleProficienciaPills(nivelAtual, { disabled = false, onAlterar }) {
+  const opcoes = [
+    { id: "domina", rotulo: "Domina", classe: "domina" },
+    { id: "treinamento", rotulo: "Treino", classe: "treino" },
+    { id: "nao_apto", rotulo: "Não sabe", classe: "nao-apto" },
+  ];
+
+  return criarEl(
+    "div",
+    { className: "prof-pills-grupo", attrs: { role: "group", "aria-label": "Nível de proficiência" } },
+    opcoes.map((op) => {
+      const ativo = nivelAtual === op.id;
+      const btn = criarEl("button", {
+        className: ativo ? `prof-pill-btn ${op.classe} ativo` : `prof-pill-btn ${op.classe}`,
+        text: op.rotulo,
+        attrs: {
+          type: "button",
+          "aria-pressed": ativo ? "true" : "false",
+          disabled: disabled ? "" : undefined,
+        },
+      });
+      btn.addEventListener("click", () => {
+        // Clicar no nível já ativo limpa de volta para não avaliado
+        onAlterar(ativo ? "" : op.id);
+      });
+      return btn;
+    }),
+  );
 }
 
 const ORDEM_CARGOS_EQUIPE = Object.freeze([
@@ -345,13 +397,77 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
     },
   });
 
+  const postosOperacionais = listarPostosOperacionaisOrdenados(postosCadastrados);
+  const profRascunho = {};
+  for (const p of postosOperacionais) {
+    const nivel = colabEditando ? obterProficienciaColaborador(colabEditando, p) : "";
+    if (nivel) profRascunho[p] = nivel;
+  }
+
   const checkCftv = criarEl("input", {
     attrs: {
       id: "modal-colab-cftv",
       type: "checkbox",
-      checked: colabEditando && colabEditando.habilitadoCftv ? "" : undefined,
+      checked: profRascunho.CFTV === "domina" || (colabEditando && colabEditando.habilitadoCftv)
+        ? ""
+        : undefined,
       disabled: dadosBloqueados ? "" : undefined,
     },
+  });
+
+  const resumoProfTitulo = criarEl("span");
+  const listaProfModal = criarEl("div", { className: "prof-modal-lista" });
+
+  const renderizarLinhasProfModal = () => {
+    const qtdAvaliados = Object.values(profRascunho).filter(Boolean).length;
+    resumoProfTitulo.textContent =
+      qtdAvaliados > 0
+        ? `Proficiência em postos (${qtdAvaliados}/${postosOperacionais.length})`
+        : "Proficiência em postos (opcional)";
+
+    listaProfModal.replaceChildren(
+      ...postosOperacionais.map((posto) => {
+        const nivelAtual = profRascunho[posto] || "";
+        return criarEl("div", { className: "prof-modal-linha" }, [
+          criarEl("span", { className: "prof-modal-posto", text: posto }),
+          criarControleProficienciaPills(nivelAtual, {
+            disabled: dadosBloqueados,
+            onAlterar: (novoNivel) => {
+              if (novoNivel) profRascunho[posto] = novoNivel;
+              else delete profRascunho[posto];
+              if (posto.trim().toLowerCase() === "cftv") {
+                checkCftv.checked = novoNivel === "domina";
+              }
+              renderizarLinhasProfModal();
+            },
+          }),
+        ]);
+      }),
+    );
+  };
+
+  checkCftv.addEventListener("change", () => {
+    if (checkCftv.checked) {
+      profRascunho.CFTV = "domina";
+    } else if (profRascunho.CFTV === "domina") {
+      delete profRascunho.CFTV;
+    }
+    renderizarLinhasProfModal();
+  });
+
+  renderizarLinhasProfModal();
+
+  const btnMarcarTodosDomina = criarEl("button", {
+    className: "btn-link-micro",
+    text: "Marcar todos operacionais (exceto CFTV) como Domina",
+    attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+  });
+  btnMarcarTodosDomina.addEventListener("click", () => {
+    for (const p of postosOperacionais) {
+      if (p.trim().toLowerCase() === "cftv") continue;
+      profRascunho[p] = "domina";
+    }
+    renderizarLinhasProfModal();
   });
 
   const formId = "form-modal-colaborador";
@@ -401,12 +517,23 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
     criarEl("div", { className: "campo-grupo" }, [
       criarEl("label", { className: "check-linha" }, [
         checkCftv,
-        criarEl("span", { text: "Habilitado para CFTV" }),
+        criarEl("span", { text: "Habilitado para CFTV (Domina CFTV)" }),
       ]),
       criarEl("span", {
         className: "campo-ajuda",
         text: "Normalmente Prevenção Nível 2 (outros cargos continuam permitidos em exceção).",
       }),
+    ]),
+    criarEl("details", { className: "acordeao-legal" }, [
+      criarEl("summary", { className: "acordeao-titulo" }, [resumoProfTitulo]),
+      criarEl("div", { className: "formulario bloco-espacado" }, [
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Toque em Domina, Treino ou Não sabe para orientar as sugestões da Escala do Dia. Toque novamente no botão ativo para limpar.",
+        }),
+        criarEl("div", { className: "acoes-linha" }, [btnMarcarTodosDomina]),
+        listaProfModal,
+      ]),
     ]),
   ]);
 
@@ -421,6 +548,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
       turnoPadrao: dropTurno.value,
       postoPadrao: dropPosto.value,
       habilitadoCftv: checkCftv.checked,
+      proficienciaPostos: { ...profRascunho },
     };
     if (editando) {
       onAtualizarColaborador({ colaboradorId: colabEditando.id, ...payload });
@@ -1564,7 +1692,12 @@ export function renderEquipe(container, contexto) {
     });
   });
 
-  const subAbaAtiva = estadoEquipe.subAba === "ausencias" ? "ausencias" : "equipe";
+  const subAbaAtiva =
+    estadoEquipe.subAba === "ausencias"
+      ? "ausencias"
+      : estadoEquipe.subAba === "proficiencia"
+        ? "proficiencia"
+        : "equipe";
 
   // Calcula lista geral de todas as ausências registradas (ativas/futuras + histórico)
   const colabsPorId = new Map(dadosLocais.colaboradores.map((c) => [c.id, c]));
@@ -1588,11 +1721,12 @@ export function renderEquipe(container, contexto) {
   const alternadorSubAba = criarEl(
     "div",
     {
-      className: "cal-alternador alternador-dois",
+      className: "cal-alternador alternador-tres",
       attrs: { role: "tablist", "aria-label": "Visão da Equipe" },
     },
     [
       { id: "equipe", rotulo: `Colaboradores (${ativos.length})` },
+      { id: "proficiencia", rotulo: "Proficiência" },
       { id: "ausencias", rotulo: `Ausências (${ausenciasAtivasFuturas.length})` },
     ].map((op) => {
       const btn = criarEl("button", {
@@ -1631,6 +1765,170 @@ export function renderEquipe(container, contexto) {
       alternadorSubAba,
     ]),
   );
+
+  if (subAbaAtiva === "proficiencia") {
+    const postosOp = listarPostosOperacionaisOrdenados(postosCadastrados);
+    const postoSel = postosOp.some((p) => p === estadoEquipe.profPostoSelecionado)
+      ? estadoEquipe.profPostoSelecionado
+      : postosOp[0] || "CFTV";
+    const filtroNivel = estadoEquipe.profFiltroNivel || "todos";
+
+    const ativosOp = ativos
+      .filter((c) => {
+        const g = gruposPorId.get(c.grupoId) || null;
+        return obterPerfilColaborador(c, g) !== "gestao";
+      })
+      .sort((a, b) =>
+        encurtarNomeColaborador(a.nome).localeCompare(
+          encurtarNomeColaborador(b.nome),
+          "pt-BR",
+          { sensitivity: "base" },
+        ),
+      );
+
+    let qtdDomina = 0;
+    let qtdTreino = 0;
+    let qtdNaoSabe = 0;
+    let qtdSemAval = 0;
+    for (const c of ativosOp) {
+      const nv = obterProficienciaColaborador(c, postoSel);
+      if (nv === "domina") qtdDomina += 1;
+      else if (nv === "treinamento") qtdTreino += 1;
+      else if (nv === "nao_apto") qtdNaoSabe += 1;
+      else qtdSemAval += 1;
+    }
+
+    const chipsPostos = criarEl(
+      "div",
+      { className: "chips-filtro", attrs: { role: "group", "aria-label": "Escolher posto" } },
+      postosOp.map((p) => {
+        const ativo = p === postoSel;
+        const btn = criarEl("button", {
+          className: ativo ? "chip-filtro ativo" : "chip-filtro",
+          text: p,
+          attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+        });
+        btn.addEventListener("click", () => {
+          onAtualizarEstadoEquipe({ profPostoSelecionado: p });
+        });
+        return btn;
+      }),
+    );
+
+    const opcoesNivel = [
+      { id: "todos", rotulo: `Todos (${ativosOp.length})` },
+      { id: "domina", rotulo: `Domina (${qtdDomina})` },
+      { id: "treinamento", rotulo: `Em treinamento (${qtdTreino})` },
+      { id: "nao_apto", rotulo: `Não sabe (${qtdNaoSabe})` },
+      { id: "sem_avaliacao", rotulo: `Sem avaliação (${qtdSemAval})` },
+    ];
+
+    const chipsNivel = criarEl(
+      "div",
+      { className: "chips-filtro", attrs: { role: "group", "aria-label": "Filtrar por nível" } },
+      opcoesNivel.map((op) => {
+        const ativo = filtroNivel === op.id;
+        const btn = criarEl("button", {
+          className: ativo ? "chip-filtro ativo" : "chip-filtro",
+          text: op.rotulo,
+          attrs: { type: "button", "aria-pressed": ativo ? "true" : "false" },
+        });
+        btn.addEventListener("click", () => {
+          onAtualizarEstadoEquipe({ profFiltroNivel: op.id });
+        });
+        return btn;
+      }),
+    );
+
+    const filtradosProf = ativosOp.filter((c) => {
+      const nv = obterProficienciaColaborador(c, postoSel);
+      if (filtroNivel === "todos") return true;
+      if (filtroNivel === "sem_avaliacao") return !nv;
+      return nv === filtroNivel;
+    });
+
+    const listaProfEl =
+      filtradosProf.length > 0
+        ? criarEl(
+            "ul",
+            { className: "lista-linhas" },
+            filtradosProf.map((colab) => {
+              const g = gruposPorId.get(colab.grupoId);
+              const nivelAtual = obterProficienciaColaborador(colab, postoSel);
+              const metaPartes = [];
+              if (colab.cargo) metaPartes.push(obterRotuloCargo(colab.cargo, { curto: true }));
+              if (g) metaPartes.push(`Grupo ${g.nome}`);
+              if (colab.turnoPadrao) metaPartes.push(ROTULOS_TURNO[colab.turnoPadrao]);
+              if (colab.postoPadrao) metaPartes.push(`Mensal: ${colab.postoPadrao}`);
+
+              return criarEl("li", { className: "equipe-linha-limpa" }, [
+                criarEl("div", { className: "alocacao-resumo-pessoa" }, [
+                  criarEl("strong", {
+                    className: "alocacao-nome",
+                    text: encurtarNomeColaborador(colab.nome),
+                  }),
+                  criarEl("p", { className: "colab-meta", text: metaPartes.join(" · ") }),
+                ]),
+                criarControleProficienciaPills(nivelAtual, {
+                  disabled: dadosBloqueados,
+                  onAlterar: (novoNivel) => {
+                    if (typeof contexto.onSalvarProficienciaPosto === "function") {
+                      contexto.onSalvarProficienciaPosto({
+                        colaboradorId: colab.id,
+                        posto: postoSel,
+                        nivel: novoNivel,
+                      });
+                    }
+                  },
+                }),
+              ]);
+            }),
+          )
+        : criarEl("p", {
+            className: "texto-suave",
+            text:
+              ativosOp.length === 0
+                ? "Nenhum auxiliar ativo cadastrado para avaliar."
+                : "Nenhum colaborador corresponde ao filtro selecionado.",
+          });
+
+    container.append(
+      criarEl("section", { className: "painel equipe-busca-barra" }, [
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Escolha um posto e marque em 1 clique quem domina, está em treinamento ou ainda não sabe. As sugestões da Escala do Dia usam esses níveis automaticamente.",
+        }),
+        chipsPostos,
+        chipsNivel,
+      ]),
+      criarEl("section", { className: "painel" }, [
+        criarEl("div", { className: "equipe-secao-cargo-topo" }, [
+          criarEl("h3", {
+            className: "equipe-secao-cargo-titulo",
+            text: `Proficiência em ${postoSel}`,
+          }),
+          criarEl("span", {
+            className: "campo-ajuda",
+            text: `${qtdDomina} dominam · ${qtdTreino} treino · ${qtdNaoSabe} não sabem`,
+          }),
+        ]),
+        listaProfEl,
+      ]),
+    );
+
+    if (modalEl) {
+      if (estadoEquipe.modalAberto === "colaborador") {
+        renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fecharModal);
+      } else if (estadoEquipe.modalAberto === "ausencia") {
+        renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal);
+      } else if (estadoEquipe.modalAberto === "importar") {
+        renderModalImportacao(modalEl, contexto, grupos, fecharModal);
+      } else if (modalEl.open) {
+        modalEl.close();
+      }
+    }
+    return;
+  }
 
   if (subAbaAtiva === "ausencias") {
     const filtroTipoAus = estadoEquipe.filtroTipoAusencia || "todas";

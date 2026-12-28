@@ -13,9 +13,11 @@ import {
   calcularResumoSemana,
   ehPostoEssencial,
   filtrarDisponibilidadeDia,
+  gerarSugestoesInteligentesTurno,
   gerarTextoWhatsApp,
   obterOpcoesHorarioDomFer,
   obterOrdemPosto,
+  obterProficienciaColaborador,
   obterTextoHorarioTurno,
   obterTextoIntervaloTurno,
   resolverQrfColaboradorNoDia,
@@ -661,4 +663,86 @@ test("v2.1: dia começa sem alocação automática (usa sugestões) e agrupa aus
   const qrfDom = resolverQrfColaboradorNoDia(diaDom.disponiveis[0], true);
   assert.equal(qrfDom.horario, "13:10 às 14:20");
   assert.equal(qrfDom.atipico, false);
+});
+
+test("v2.6: proficiência em postos e sugestões inteligentes cobrem faltas sem duplicar nem sugerir não aptos", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  // 2026-12-28 (segunda): D1 trabalha
+  const colaboradores = [
+    {
+      id: "p1_mensal",
+      nome: "Titular P1",
+      cargo: "auxiliar_1",
+      grupoId: "d1",
+      turnoPadrao: "abertura",
+      postoPadrao: "P1",
+      proficienciaPostos: { P1: "domina", P4: "domina" },
+      ativo: true,
+    },
+    {
+      id: "p4_domina",
+      nome: "Reserva P4",
+      cargo: "auxiliar_2",
+      grupoId: "d1",
+      turnoPadrao: "abertura",
+      postoPadrao: "",
+      proficienciaPostos: { P4: "domina", CFTV: "treinamento" },
+      ativo: true,
+    },
+    {
+      id: "cftv_outro",
+      nome: "Especialista CFTV",
+      cargo: "auxiliar_2",
+      grupoId: "d1",
+      turnoPadrao: "fechamento",
+      postoPadrao: "",
+      habilitadoCftv: true,
+      proficienciaPostos: {},
+      ativo: true,
+    },
+    {
+      id: "nao_sabe_p5",
+      nome: "Iniciante P5",
+      cargo: "auxiliar_1",
+      grupoId: "d1",
+      turnoPadrao: "abertura",
+      postoPadrao: "P5",
+      proficienciaPostos: { P5: "nao_apto" },
+      ativo: true,
+    },
+  ];
+
+  // Compatibilidade retroativa: habilitadoCftv === true conta como "domina" em CFTV
+  assert.equal(obterProficienciaColaborador(colaboradores[2], "CFTV"), "domina");
+  assert.equal(obterProficienciaColaborador(colaboradores[1], "CFTV"), "treinamento");
+  assert.equal(obterProficienciaColaborador(colaboradores[3], "P5"), "nao_apto");
+
+  const dia = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+  });
+
+  const mapaSug = gerarSugestoesInteligentesTurno({
+    postosVagos: ["CFTV", "P1", "P4", "P5"],
+    turnoId: "abertura",
+    disponiveisSemPosto: dia.disponiveis,
+    ehDiaEspecial: false,
+  });
+
+  // P1 pega o titular mensal (Tier 1)
+  assert.equal(mapaSug.get("p1")?.[0]?.item.colaborador.id, "p1_mensal");
+  assert.equal(mapaSug.get("p1")?.[0]?.tier, 1);
+
+  // P4 não tem titular mensal, mas pega quem DOMINA no mesmo turno (Tier 2) sem roubar p1_mensal
+  assert.equal(mapaSug.get("p4")?.[0]?.item.colaborador.id, "p4_domina");
+  assert.equal(mapaSug.get("p4")?.[0]?.tier, 2);
+
+  // CFTV é essencial e não tem quem domine na abertura -> sugere especialista do fechamento (Tier 3),
+  // nunca quem está em treinamento!
+  assert.equal(mapaSug.get("cftv")?.[0]?.item.colaborador.id, "cftv_outro");
+  assert.equal(mapaSug.get("cftv")?.[0]?.tier, 3);
+
+  // P5: iniciante está marcado como nao_apto -> NUNCA é sugerido mesmo com postoPadrao P5!
+  assert.equal(mapaSug.get("p5"), undefined);
 });

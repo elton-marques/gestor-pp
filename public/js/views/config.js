@@ -21,6 +21,16 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.6.0",
+    data: "27/12/2026",
+    itens: [
+      "Proficiência em postos (Domina, Em treinamento e Não sabe): avalie rapidamente por posto na nova aba Proficiência dentro de Equipe ou individualmente no cadastro de cada colaborador.",
+      "Sugestões inteligentes na Escala do Dia: quando o titular do posto está de folga ou ausente, o app sugere automaticamente quem domina aquele posto sem repetir pessoas e sem sugerir quem ainda não sabe ou está em treinamento.",
+      "No modal de alocação de cada posto, quem domina aparece destacado no topo, quem está em treinamento fica identificado e quem ainda não sabe o posto fica recolhido ao final.",
+      "Novo visual corporativo da tela de login com painel lateral e botão para mostrar ou ocultar a senha.",
+    ],
+  },
+  {
     versao: "2.5.0",
     data: "27/12/2026",
     itens: [

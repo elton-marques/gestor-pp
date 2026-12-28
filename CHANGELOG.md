@@ -3,7 +3,13 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
-- Tela de login redesenhada em layout corporativo dividido (painel institucional escuro à esquerda no computador e cartão limpo no celular), novos campos com ícones e botão de mostrar/ocultar senha, e título ajustado para "Acesse sua conta".
+
+## [2.6.0] - 2026-12-27
+- Implementado sistema de **proficiência por posto** (`Domina`, `Em treinamento` e `Não sabe`) salvo por colaborador na nuvem e sincronizado automaticamente com `habilitadoCftv` para o posto CFTV.
+- Adicionada a nova sub-aba **Proficiência** na aba Equipe (marcação em 1 clique por posto + filtro por nível) e seção recolhível de proficiência dentro do cadastro individual do colaborador (com atalho para marcar todos os operacionais exceto CFTV como Domina).
+- Motor de **sugestões inteligentes** na Escala do Dia (`gerarSugestoesInteligentesTurno`): prioriza o posto mensal/padrão, cobre faltas automaticamente com colaboradores livres que dominam aquele posto sem conflito de duplicidade e nunca sugere quem está marcado como `Não sabe` ou `Em treinamento`.
+- Modal de alocação de cada posto agora organiza candidatos por proficiência (`Sugestão inteligente` -> `Dominam este posto` -> `Em treinamento ou não avaliados` -> recolhido `Ainda não sabem este posto`).
+- Tela de login redesenhada em layout corporativo dividido (painel institucional escuro à esquerda no computador e cartão limpo no celular), campos com ícones, botão de mostrar/ocultar senha e textos ajustados.
 
 ## [2.5.0] - 2026-12-27
 - Adicionado o quadro **QRF do dia** na coluna lateral da Escala do Dia, listando em ordem cronológica os horários de QRF de todos os colaboradores alocados (com destaque para QRF atípico e botão **Alterar** direto).

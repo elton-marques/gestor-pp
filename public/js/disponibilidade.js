@@ -21,6 +21,12 @@ import {
 
 export const TURNOS_VALIDOS = Object.freeze(["abertura", "intermedio", "fechamento"]);
 export const CATEGORIAS_VALIDAS = Object.freeze(["Masculino", "Feminino"]);
+export const NIVEIS_PROFICIENCIA_VALIDOS = Object.freeze(["domina", "treinamento", "nao_apto"]);
+export const ROTULOS_PROFICIENCIA = Object.freeze({
+  domina: "Domina",
+  treinamento: "Em treinamento",
+  nao_apto: "Não sabe",
+});
 
 export const HORARIOS_ESPECIAIS_DOMFER = Object.freeze({
   dom_0845: Object.freeze({
@@ -264,6 +270,196 @@ export function agruparQrfDoDia(disponiveis, ehDiaEspecial = false) {
   }
 
   return grupos;
+}
+
+/**
+ * Retorna o nível de proficiência de um colaborador em um posto específico:
+ * "domina" | "treinamento" | "nao_apto" | "" (não avaliado).
+ * Mantém compatibilidade retroativa com habilitadoCftv === true para o posto CFTV.
+ */
+export function obterProficienciaColaborador(colaborador, posto) {
+  const chaveAlvo = normalizarNomePosto(posto);
+  if (!chaveAlvo || !colaborador) return "";
+
+  const mapa = colaborador.proficienciaPostos;
+  if (mapa && typeof mapa === "object") {
+    for (const [nomePosto, nivel] of Object.entries(mapa)) {
+      if (normalizarNomePosto(nomePosto) === chaveAlvo) {
+        if (NIVEIS_PROFICIENCIA_VALIDOS.includes(nivel)) {
+          return nivel;
+        }
+      }
+    }
+  }
+
+  if (chaveAlvo === "cftv" && colaborador.habilitadoCftv === true) {
+    return "domina";
+  }
+
+  return "";
+}
+
+/**
+ * Indica se um colaborador é elegível para receber sugestão automática em um posto.
+ * Nunca sugere quem está marcado como "nao_apto" ou "treinamento".
+ */
+function podeSerSugeridoNoPosto(item, posto) {
+  const norm = normalizarNomePosto(posto);
+  if (!norm) return false;
+  if (norm === "gestao") {
+    return item.ehGestao === true;
+  }
+  const prof = obterProficienciaColaborador(item.colaborador, posto);
+  if (norm === "cftv") {
+    return prof === "domina";
+  }
+  if (prof === "nao_apto" || prof === "treinamento") {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Gera sugestões inteligentes e sem conflito para os postos vagos de um turno:
+ * - Passo 1 (Prioridade máxima): definição mensal/padrão do colaborador para aquele posto e turno
+ *   (desde que não esteja marcado como "nao_apto" ou "treinamento").
+ * - Passo 2 (Cobertura inteligente): colaboradores livres do mesmo turno que DOMINAM aquele posto
+ *   (começando pelos postos essenciais, ex.: Gestão, CFTV, P1..P8, Self Checkout).
+ * - Passo 3 (Cobertura cruzada): se ainda faltar cobertura em posto essencial, sugere quem DOMINA
+ *   aquele posto vindo de outro horário padrão / sem turno.
+ *
+ * Retorna Map<chavePostoNormalizada, Array<{ item, motivo, tier, proficiencia }>>.
+ */
+export function gerarSugestoesInteligentesTurno({
+  postosVagos = [],
+  turnoId,
+  disponiveisSemPosto = [],
+  ehDiaEspecial = false,
+}) {
+  const resultado = new Map();
+  const usados = new Set();
+
+  const ordenaPorNome = (a, b) =>
+    encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+      encurtarNomeColaborador(b.colaborador.nome),
+      "pt-BR",
+      { sensitivity: "base" },
+    );
+
+  // Ordena postos vagos colocando essenciais (e CFTV/Gestão) primeiro para não roubar especialistas
+  const postosOrdenados = [...postosVagos].sort((a, b) => {
+    const essA = ehPostoEssencial(a, turnoId, ehDiaEspecial) ? 0 : 1;
+    const essB = ehPostoEssencial(b, turnoId, ehDiaEspecial) ? 0 : 1;
+    if (essA !== essB) return essA - essB;
+    return obterOrdemPosto(a) - obterOrdemPosto(b);
+  });
+
+  const adicionarSugestao = (chave, entrada) => {
+    if (!resultado.has(chave)) resultado.set(chave, []);
+    resultado.get(chave).push(entrada);
+  };
+
+  // Passo 1: Match exato (posto mensal/padrão + mesmo turno)
+  for (const posto of postosOrdenados) {
+    const chave = normalizarNomePosto(posto);
+    const candidatos = disponiveisSemPosto
+      .filter((item) => {
+        if (usados.has(item.colaborador.id)) return false;
+        if (item.turnoSugerido !== turnoId) return false;
+        if (normalizarNomePosto(item.postoSugerido) !== chave) return false;
+        return podeSerSugeridoNoPosto(item, posto);
+      })
+      .sort((a, b) => {
+        const pA = obterProficienciaColaborador(a.colaborador, posto) === "domina" ? 0 : 1;
+        const pB = obterProficienciaColaborador(b.colaborador, posto) === "domina" ? 0 : 1;
+        if (pA !== pB) return pA - pB;
+        return ordenaPorNome(a, b);
+      });
+
+    if (candidatos.length > 0) {
+      const escolhido = candidatos[0];
+      usados.add(escolhido.colaborador.id);
+      const prof = obterProficienciaColaborador(escolhido.colaborador, posto);
+      adicionarSugestao(chave, {
+        item: escolhido,
+        tier: 1,
+        proficiencia: prof,
+        motivo: prof === "domina" ? "Posto mensal · Domina" : "Posto mensal",
+      });
+    }
+  }
+
+  // Passo 2: Proficiência "domina" no mesmo turno padrão (preferindo quem não é gestor em posto operacional)
+  for (const posto of postosOrdenados) {
+    const chave = normalizarNomePosto(posto);
+    if (resultado.has(chave)) continue;
+    const ehGest = chave === "gestao";
+
+    const candidatos = disponiveisSemPosto
+      .filter((item) => {
+        if (usados.has(item.colaborador.id)) return false;
+        if (item.turnoSugerido !== turnoId) return false;
+        if (ehGest) return item.ehGestao === true;
+        if (item.ehGestao) return false;
+        return obterProficienciaColaborador(item.colaborador, posto) === "domina";
+      })
+      .sort(ordenaPorNome);
+
+    if (candidatos.length > 0) {
+      const escolhido = candidatos[0];
+      usados.add(escolhido.colaborador.id);
+      adicionarSugestao(chave, {
+        item: escolhido,
+        tier: 2,
+        proficiencia: ehGest ? "" : "domina",
+        motivo: ehGest ? "Gestão disponível" : "Domina o posto",
+      });
+    }
+  }
+
+  // Passo 3: Para postos essenciais ainda vagos, sugere quem domina (ou gestor) de sem turno / outro turno
+  for (const posto of postosOrdenados) {
+    const chave = normalizarNomePosto(posto);
+    if (resultado.has(chave)) continue;
+    if (!ehPostoEssencial(posto, turnoId, ehDiaEspecial)) continue;
+    const ehGest = chave === "gestao";
+
+    const candidatos = disponiveisSemPosto
+      .filter((item) => {
+        if (usados.has(item.colaborador.id)) return false;
+        if (ehGest) return item.ehGestao === true;
+        if (item.ehGestao) return false;
+        return obterProficienciaColaborador(item.colaborador, posto) === "domina";
+      })
+      .sort((a, b) => {
+        const sA = !a.turnoSugerido ? 0 : 1;
+        const sB = !b.turnoSugerido ? 0 : 1;
+        if (sA !== sB) return sA - sB;
+        return ordenaPorNome(a, b);
+      });
+
+    if (candidatos.length > 0) {
+      const escolhido = candidatos[0];
+      usados.add(escolhido.colaborador.id);
+      const turnoOrig = escolhido.turnoSugerido
+        ? ROTULOS_TURNO[escolhido.turnoSugerido] || escolhido.turnoSugerido
+        : "";
+      adicionarSugestao(chave, {
+        item: escolhido,
+        tier: 3,
+        proficiencia: ehGest ? "" : "domina",
+        motivo: ehGest
+          ? turnoOrig
+            ? `Gestão · Padrão ${turnoOrig}`
+            : "Gestão disponível"
+          : turnoOrig
+            ? `Domina · Padrão ${turnoOrig}`
+            : "Domina o posto",
+      });
+    }
+  }
+
+  return resultado;
 }
 
 /**

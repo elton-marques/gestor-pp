@@ -9,15 +9,18 @@
 
 import { somarDias } from "../motor.js";
 import {
+  ROTULOS_PROFICIENCIA,
   TURNOS_VALIDOS,
   agruparQrfDoDia,
   calcularDisponibilidadeDia,
   ehPostoEssencial,
   filtrarDisponibilidadeDia,
+  gerarSugestoesInteligentesTurno,
   gerarTextoWhatsApp,
   obterHorarioEspecial,
   obterOpcoesHorarioDomFer,
   obterOrdemPosto,
+  obterProficienciaColaborador,
   obterTextoHorarioTurno,
   obterTextoIntervaloTurno,
 } from "../disponibilidade.js";
@@ -262,26 +265,38 @@ function detalheCandidatoModal(item, turnoId) {
   return partes.join(" · ");
 }
 
-function obterSugestoesPosto(disponiveisSemPosto, turnoId, posto) {
-  const chave = normalizarPostoChave(posto);
-  const cftv = ehPostoCftv(posto);
-  const gestao = ehPostoGestao(posto);
-
-  return disponiveisSemPosto.filter((item) => {
-    if (item.turnoSugerido !== turnoId) return false;
-    if (normalizarPostoChave(item.postoSugerido) !== chave) return false;
-    if (gestao && !item.ehGestao) return false;
-    if (cftv && !item.colaborador.habilitadoCftv) return false;
-    return true;
+function criarBadgeProficiencia(colab, posto) {
+  if (!posto || ehPostoGestao(posto)) return null;
+  const nivel = obterProficienciaColaborador(colab, posto);
+  if (!nivel) return null;
+  const classe =
+    nivel === "domina"
+      ? "pill-prof pill-prof-domina"
+      : nivel === "treinamento"
+        ? "pill-prof pill-prof-treino"
+        : "pill-prof pill-prof-nao-apto";
+  return criarEl("span", {
+    className: classe,
+    text: ROTULOS_PROFICIENCIA[nivel] || nivel,
   });
 }
 
-function criarBotaoPessoaModal(item, { acaoTexto = "Alocar", detalheExtra = "", onEscolher }) {
+function criarBotaoPessoaModal(
+  item,
+  { acaoTexto = "Alocar", detalheExtra = "", postoAlvo = "", onEscolher },
+) {
   const colab = item.colaborador;
+  const badgeProf = criarBadgeProficiencia(colab, postoAlvo);
   const btn = criarEl("button", { className: "modal-pessoa-btn", attrs: { type: "button" } }, [
     criarEl("div", { className: "alocacao-resumo-pessoa" }, [
-      criarEl("strong", { className: "alocacao-nome", text: encurtarNomeColaborador(colab.nome) }),
-      criarMetaPessoaLimpa(colab, item, { incluirHabCftv: true, detalheExtra }),
+      criarEl("div", { className: "alocacao-identidade" }, [
+        criarEl("strong", {
+          className: "alocacao-nome",
+          text: encurtarNomeColaborador(colab.nome),
+        }),
+        badgeProf,
+      ]),
+      criarMetaPessoaLimpa(colab, item, { incluirHabCftv: !badgeProf, detalheExtra }),
     ]),
     criarEl("span", { className: "modal-pessoa-acao", text: acaoTexto }),
   ]);
@@ -562,34 +577,42 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     (i) => i.alocadoNoDia && !ocupantesIds.has(i.colaborador.id),
   );
 
+  // Sugestão inteligente para este posto usando o mesmo motor da tela do dia
+  const mapaSugModal = gerarSugestoesInteligentesTurno({
+    postosVagos: [postoAlvo],
+    turnoId,
+    disponiveisSemPosto: todosSemPosto,
+    ehDiaEspecial,
+  });
+  const sugestoesModal = mapaSugModal.get(chavePostoAlvo) || [];
+  const sugestoesIds = new Set(sugestoesModal.map((s) => s.item.colaborador.id));
+
   if (postoGestao) {
     const gestoresLivres = ordenarCandidatosParaTurno(
-      todosSemPosto.filter((i) => i.ehGestao === true),
+      todosSemPosto.filter((i) => i.ehGestao === true && !sugestoesIds.has(i.colaborador.id)),
       turnoId,
     );
-    const sugestoesGest = obterSugestoesPosto(gestoresLivres, turnoId, postoAlvo);
-    const sugestoesIds = new Set(sugestoesGest.map((i) => i.colaborador.id));
-    const demaisGestoresLivres = gestoresLivres.filter((i) => !sugestoesIds.has(i.colaborador.id));
     const gestoresAlocados = ordenarCandidatosParaTurno(
       todosJaAlocadosOutro.filter((i) => i.ehGestao === true),
       turnoId,
     );
 
-    if (sugestoesGest.length > 0) {
+    if (sugestoesModal.length > 0) {
       corpoFilhos.push(
         criarEl("div", { className: "modal-secao-divisoria" }, [
           criarEl("h3", {
             className: "titulo-subsecao",
-            text: `Sugestão para Gestão (${sugestoesGest.length})`,
+            text: `Sugestão para Gestão (${sugestoesModal.length})`,
           }),
           criarEl(
             "div",
             { className: "modal-lista-selecao" },
-            sugestoesGest.map((item) =>
-              criarBotaoPessoaModal(item, {
+            sugestoesModal.map((s) =>
+              criarBotaoPessoaModal(s.item, {
                 acaoTexto: "Usar sugestão",
-                detalheExtra: "Definição mensal/padrão",
-                onEscolher: () => alocarPessoa(item),
+                detalheExtra: s.motivo,
+                postoAlvo,
+                onEscolher: () => alocarPessoa(s.item),
               }),
             ),
           ),
@@ -601,25 +624,26 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       criarEl("div", { className: "modal-secao-divisoria" }, [
         criarEl("h3", {
           className: "titulo-subsecao",
-          text: `Gestores disponíveis hoje (${demaisGestoresLivres.length})`,
+          text: `Gestores disponíveis hoje (${gestoresLivres.length})`,
         }),
         criarEl("p", {
           className: "campo-ajuda",
           text: "Apenas cargos de liderança (Encarregado, Supervisor e Gerente) podem assumir o posto Gestão. Todos os horários padrão são liberados.",
         }),
-        demaisGestoresLivres.length > 0
+        gestoresLivres.length > 0
           ? criarEl(
               "div",
               { className: "modal-lista-selecao" },
-              demaisGestoresLivres.map((item) =>
+              gestoresLivres.map((item) =>
                 criarBotaoPessoaModal(item, {
                   acaoTexto: "Alocar",
                   detalheExtra: detalheCandidatoModal(item, turnoId),
+                  postoAlvo,
                   onEscolher: () => alocarPessoa(item),
                 }),
               ),
             )
-          : sugestoesGest.length === 0
+          : sugestoesModal.length === 0
             ? criarEl("p", {
                 className: "campo-ajuda",
                 text: "Nenhum gestor sem posto disponível nesta data.",
@@ -642,6 +666,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
               criarBotaoPessoaModal(item, {
                 acaoTexto: "Mover",
                 detalheExtra: detalheCandidatoModal(item, turnoId),
+                postoAlvo,
                 onEscolher: () => alocarPessoa(item),
               }),
             ),
@@ -651,32 +676,36 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     }
   } else if (cftv) {
     const habLivres = ordenarCandidatosParaTurno(
-      todosSemPosto.filter((i) => i.colaborador.habilitadoCftv === true),
+      todosSemPosto.filter(
+        (i) =>
+          obterProficienciaColaborador(i.colaborador, postoAlvo) === "domina" &&
+          !sugestoesIds.has(i.colaborador.id),
+      ),
       turnoId,
     );
-    const sugestoesCftv = obterSugestoesPosto(habLivres, turnoId, postoAlvo);
-    const sugestoesIds = new Set(sugestoesCftv.map((i) => i.colaborador.id));
-    const demaisHabLivres = habLivres.filter((i) => !sugestoesIds.has(i.colaborador.id));
     const habAlocados = ordenarCandidatosParaTurno(
-      todosJaAlocadosOutro.filter((i) => i.colaborador.habilitadoCftv === true),
+      todosJaAlocadosOutro.filter(
+        (i) => obterProficienciaColaborador(i.colaborador, postoAlvo) === "domina",
+      ),
       turnoId,
     );
 
-    if (sugestoesCftv.length > 0) {
+    if (sugestoesModal.length > 0) {
       corpoFilhos.push(
         criarEl("div", { className: "modal-secao-divisoria" }, [
           criarEl("h3", {
             className: "titulo-subsecao",
-            text: `Sugestão para CFTV (${sugestoesCftv.length})`,
+            text: `Sugestão para CFTV (${sugestoesModal.length})`,
           }),
           criarEl(
             "div",
             { className: "modal-lista-selecao" },
-            sugestoesCftv.map((item) =>
-              criarBotaoPessoaModal(item, {
+            sugestoesModal.map((s) =>
+              criarBotaoPessoaModal(s.item, {
                 acaoTexto: "Usar sugestão",
-                detalheExtra: "Definição mensal/padrão",
-                onEscolher: () => alocarPessoa(item),
+                detalheExtra: s.motivo,
+                postoAlvo,
+                onEscolher: () => alocarPessoa(s.item),
               }),
             ),
           ),
@@ -688,21 +717,22 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       criarEl("div", { className: "modal-secao-divisoria" }, [
         criarEl("h3", {
           className: "titulo-subsecao",
-          text: `Habilitados para CFTV disponíveis hoje (${demaisHabLivres.length})`,
+          text: `Dominam CFTV disponíveis hoje (${habLivres.length})`,
         }),
-        demaisHabLivres.length > 0
+        habLivres.length > 0
           ? criarEl(
               "div",
               { className: "modal-lista-selecao" },
-              demaisHabLivres.map((item) =>
+              habLivres.map((item) =>
                 criarBotaoPessoaModal(item, {
                   acaoTexto: "Alocar",
                   detalheExtra: detalheCandidatoModal(item, turnoId),
+                  postoAlvo,
                   onEscolher: () => alocarPessoa(item),
                 }),
               ),
             )
-          : sugestoesCftv.length === 0
+          : sugestoesModal.length === 0
             ? criarEl("p", {
                 className: "campo-ajuda",
                 text: "Nenhum colaborador habilitado para CFTV sem posto hoje. Ative a opção de exceção/treinamento abaixo ou mova alguém já alocado.",
@@ -716,7 +746,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
         criarEl("details", { className: "postos-livres-acordeao" }, [
           criarEl("summary", {
             className: "postos-livres-summary",
-            text: `Habilitados já alocados hoje (${habAlocados.length})`,
+            text: `Dominam CFTV já alocados hoje (${habAlocados.length})`,
           }),
           criarEl(
             "div",
@@ -725,6 +755,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
               criarBotaoPessoaModal(item, {
                 acaoTexto: "Mover",
                 detalheExtra: detalheCandidatoModal(item, turnoId),
+                postoAlvo,
                 onEscolher: () => alocarPessoa(item),
               }),
             ),
@@ -785,15 +816,25 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     );
 
     if (mostrarExcecao) {
-      const naoHabDisponiveis = ordenarCandidatosParaTurno(
-        [...todosSemPosto, ...todosJaAlocadosOutro].filter((i) => !i.colaborador.habilitadoCftv),
-        turnoId,
-      );
+      // Ordena colocando quem está "Em treinamento" em CFTV no topo
+      const naoHabDisponiveis = [...todosSemPosto, ...todosJaAlocadosOutro]
+        .filter((i) => obterProficienciaColaborador(i.colaborador, postoAlvo) !== "domina")
+        .sort((a, b) => {
+          const pA = obterProficienciaColaborador(a.colaborador, postoAlvo);
+          const pB = obterProficienciaColaborador(b.colaborador, postoAlvo);
+          const rank = (p) => (p === "treinamento" ? 0 : p === "" ? 1 : 2);
+          if (rank(pA) !== rank(pB)) return rank(pA) - rank(pB);
+          return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+            encurtarNomeColaborador(b.colaborador.nome),
+            "pt-BR",
+            { sensitivity: "base" },
+          );
+        });
       corpoFilhos.push(
         criarEl("div", { className: "modal-secao-divisoria" }, [
           criarEl("h3", {
             className: "titulo-subsecao",
-            text: `Outros disponíveis (${naoHabDisponiveis.length})`,
+            text: `Em treinamento e outros disponíveis (${naoHabDisponiveis.length})`,
           }),
           naoHabDisponiveis.length > 0
             ? criarEl(
@@ -803,6 +844,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                   criarBotaoPessoaModal(item, {
                     acaoTexto: marcarTreinamento ? "Treinamento" : "Exceção",
                     detalheExtra: detalheCandidatoModal(item, turnoId),
+                    postoAlvo,
                     onEscolher: () =>
                       alocarPessoa(item, marcarTreinamento ? "Em treinamento" : ""),
                   }),
@@ -816,29 +858,71 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       );
     }
   } else {
-    // Postos operacionais: qualquer disponível do dia (qualquer horário padrão)
-    const sugestoesPosto = obterSugestoesPosto(todosSemPosto, turnoId, postoAlvo);
-    const sugestoesIds = new Set(sugestoesPosto.map((i) => i.colaborador.id));
-    const livresOrdenados = ordenarCandidatosParaTurno(
-      todosSemPosto.filter((i) => !sugestoesIds.has(i.colaborador.id)),
+    // Postos operacionais: separa por proficiência (Sugestão -> Dominam -> Treino/Não avaliados -> Não sabem)
+    const restantesLivres = todosSemPosto.filter((i) => !sugestoesIds.has(i.colaborador.id));
+    const dominamLivres = ordenarCandidatosParaTurno(
+      restantesLivres.filter(
+        (i) => obterProficienciaColaborador(i.colaborador, postoAlvo) === "domina",
+      ),
+      turnoId,
+    );
+    const treinoOuNeutrosLivres = ordenarCandidatosParaTurno(
+      restantesLivres.filter((i) => {
+        const p = obterProficienciaColaborador(i.colaborador, postoAlvo);
+        return p === "treinamento" || p === "";
+      }),
+      turnoId,
+    ).sort((a, b) => {
+      const pA = obterProficienciaColaborador(a.colaborador, postoAlvo) === "treinamento" ? 0 : 1;
+      const pB = obterProficienciaColaborador(b.colaborador, postoAlvo) === "treinamento" ? 0 : 1;
+      return pA - pB;
+    });
+    const naoSabemLivres = ordenarCandidatosParaTurno(
+      restantesLivres.filter(
+        (i) => obterProficienciaColaborador(i.colaborador, postoAlvo) === "nao_apto",
+      ),
       turnoId,
     );
     const alocadosOrdenados = ordenarCandidatosParaTurno(todosJaAlocadosOutro, turnoId);
 
-    if (sugestoesPosto.length > 0) {
+    if (sugestoesModal.length > 0) {
       corpoFilhos.push(
         criarEl("div", { className: "modal-secao-divisoria" }, [
           criarEl("h3", {
             className: "titulo-subsecao",
-            text: `Sugestão (posto mensal / padrão) (${sugestoesPosto.length})`,
+            text: `Sugestão inteligente (${sugestoesModal.length})`,
           }),
           criarEl(
             "div",
             { className: "modal-lista-selecao" },
-            sugestoesPosto.map((item) =>
-              criarBotaoPessoaModal(item, {
+            sugestoesModal.map((s) =>
+              criarBotaoPessoaModal(s.item, {
                 acaoTexto: "Usar sugestão",
-                detalheExtra: "Definição mensal/padrão",
+                detalheExtra: s.motivo,
+                postoAlvo,
+                onEscolher: () => alocarPessoa(s.item),
+              }),
+            ),
+          ),
+        ]),
+      );
+    }
+
+    if (dominamLivres.length > 0) {
+      corpoFilhos.push(
+        criarEl("div", { className: "modal-secao-divisoria" }, [
+          criarEl("h3", {
+            className: "titulo-subsecao",
+            text: `Dominam ${postoAlvo} (${dominamLivres.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao" },
+            dominamLivres.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Alocar",
+                detalheExtra: detalheCandidatoModal(item, turnoId),
+                postoAlvo,
                 onEscolher: () => alocarPessoa(item),
               }),
             ),
@@ -847,32 +931,63 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
       );
     }
 
-    corpoFilhos.push(
-      criarEl("div", { className: "modal-secao-divisoria" }, [
-        criarEl("h3", {
-          className: "titulo-subsecao",
-          text: `Disponíveis sem posto hoje (${livresOrdenados.length})`,
-        }),
-        livresOrdenados.length > 0
-          ? criarEl(
-              "div",
-              { className: "modal-lista-selecao" },
-              livresOrdenados.map((item) =>
-                criarBotaoPessoaModal(item, {
-                  acaoTexto: "Alocar",
-                  detalheExtra: detalheCandidatoModal(item, turnoId),
-                  onEscolher: () => alocarPessoa(item),
+    if (treinoOuNeutrosLivres.length > 0 || (dominamLivres.length === 0 && sugestoesModal.length === 0)) {
+      const tituloResto =
+        dominamLivres.length > 0
+          ? `Em treinamento ou não avaliados (${treinoOuNeutrosLivres.length})`
+          : `Disponíveis sem posto hoje (${treinoOuNeutrosLivres.length})`;
+
+      corpoFilhos.push(
+        criarEl("div", { className: "modal-secao-divisoria" }, [
+          criarEl("h3", {
+            className: "titulo-subsecao",
+            text: tituloResto,
+          }),
+          treinoOuNeutrosLivres.length > 0
+            ? criarEl(
+                "div",
+                { className: "modal-lista-selecao" },
+                treinoOuNeutrosLivres.map((item) => {
+                  const ehTreino =
+                    obterProficienciaColaborador(item.colaborador, postoAlvo) === "treinamento";
+                  return criarBotaoPessoaModal(item, {
+                    acaoTexto: ehTreino ? "Treinamento" : "Alocar",
+                    detalheExtra: detalheCandidatoModal(item, turnoId),
+                    postoAlvo,
+                    onEscolher: () => alocarPessoa(item, ehTreino ? "Em treinamento" : ""),
+                  });
                 }),
-              ),
-            )
-          : sugestoesPosto.length === 0
-            ? criarEl("p", {
+              )
+            : criarEl("p", {
                 className: "campo-ajuda",
                 text: "Todos os disponíveis de hoje já estão alocados em algum posto.",
-              })
-            : null,
-      ]),
-    );
+              }),
+        ]),
+      );
+    }
+
+    if (naoSabemLivres.length > 0) {
+      corpoFilhos.push(
+        criarEl("details", { className: "postos-livres-acordeao" }, [
+          criarEl("summary", {
+            className: "postos-livres-summary",
+            text: `Ainda não sabem ${postoAlvo} (${naoSabemLivres.length})`,
+          }),
+          criarEl(
+            "div",
+            { className: "modal-lista-selecao bloco-espacado" },
+            naoSabemLivres.map((item) =>
+              criarBotaoPessoaModal(item, {
+                acaoTexto: "Alocar assim mesmo",
+                detalheExtra: detalheCandidatoModal(item, turnoId),
+                postoAlvo,
+                onEscolher: () => alocarPessoa(item),
+              }),
+            ),
+          ),
+        ]),
+      );
+    }
 
     if (alocadosOrdenados.length > 0) {
       corpoFilhos.push(
@@ -888,6 +1003,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
               criarBotaoPessoaModal(item, {
                 acaoTexto: "Mover",
                 detalheExtra: detalheCandidatoModal(item, turnoId),
+                postoAlvo,
                 onEscolher: () => alocarPessoa(item),
               }),
             ),
@@ -1573,6 +1689,17 @@ export function renderDia(container, contexto) {
               : `${operTurno} alocado(s)`;
 
       const postosDoTurno = construirListaPostosOrdenada(postosCadastrados, alocadosReaisTurno);
+      const postosVagosTurno = postosDoTurno.filter((p) => {
+        const ch = normalizarPostoChave(p);
+        return !alocadosReaisTurno.some((it) => normalizarPostoChave(it.postoAlocadoDia) === ch);
+      });
+      const mapaSugestoesTurno = gerarSugestoesInteligentesTurno({
+        postosVagos: postosVagosTurno,
+        turnoId,
+        disponiveisSemPosto: disponiveisSemPostoGlobal,
+        ehDiaEspecial: resultado.ehDiaEspecial,
+      });
+
       const essenciaisSemCobertura = [];
       const linhasVisiveis = [];
       const linhasOpcionaisLivres = [];
@@ -1604,10 +1731,9 @@ export function renderDia(container, contexto) {
         }
 
         const ocupado = ocupantes.length > 0;
-        const sugestoesPosto = !ocupado
-          ? obterSugestoesPosto(disponiveisSemPostoGlobal, turnoId, posto)
-          : [];
-        const primeiraSugestao = sugestoesPosto[0] || null;
+        const sugestoesPosto = !ocupado ? mapaSugestoesTurno.get(chave) || [] : [];
+        const entradaSugestao = sugestoesPosto[0] || null;
+        const primeiraSugestao = entradaSugestao ? entradaSugestao.item : null;
 
         if (primeiraSugestao && !idsJaSugeridosLote.has(primeiraSugestao.colaborador.id)) {
           idsJaSugeridosLote.add(primeiraSugestao.colaborador.id);
@@ -1772,12 +1898,13 @@ export function renderDia(container, contexto) {
               });
             });
 
-            const qtdExtras = sugestoesPosto.length > 1 ? ` (+${sugestoesPosto.length - 1})` : "";
+            const sufixoMotivo =
+              entradaSugestao && entradaSugestao.tier >= 2 ? ` (${entradaSugestao.motivo})` : "";
             elementosVago.push(
               criarEl("div", { className: "posto-sugestao-linha" }, [
                 criarEl("span", {
                   className: "posto-sugestao-texto",
-                  text: `Sugestão: ${encurtarNomeColaborador(primeiraSugestao.colaborador.nome)}${qtdExtras}`,
+                  text: `Sugestão: ${encurtarNomeColaborador(primeiraSugestao.colaborador.nome)}${sufixoMotivo}`,
                 }),
                 btnUsar,
               ]),

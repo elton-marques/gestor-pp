@@ -470,13 +470,13 @@ export function renderTelaAuth(container, contexto) {
   const destaques = [
     {
       icone: "postos",
-      titulo: "Cobertura por posto e QRF",
-      texto: "Organize Gestão, CFTV, P1 a P8, Móveis e Self Checkout com horários de QRF em tempo real.",
+      titulo: "Cobertura por posto",
+      texto: "Organize Gestão, CFTV, P1 a P8, Móveis e Self Checkout com alertas de postos essenciais.",
     },
     {
       icone: "nuvem",
       titulo: "Sincronizado na nuvem",
-      texto: "A mesma escala atualizada no computador da gestão e no celular da liderança.",
+      texto: "A mesma escala atualizada em tempo real no computador da loja e no celular.",
     },
     {
       icone: "seguranca",

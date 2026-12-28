@@ -4227,3 +4227,106 @@ textarea {
   border: 1px solid var(--erro-borda);
   flex-shrink: 0;
 }
+
+/* =========================================================
+   PROFICIÊNCIA EM POSTOS (v2.6.0)
+   ========================================================= */
+.pill-prof {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pill-prof-domina {
+  background: var(--verde-fundo);
+  border: 1px solid var(--verde-borda);
+  color: var(--verde-texto);
+}
+
+.pill-prof-treino {
+  background: var(--aviso-fundo);
+  border: 1px solid var(--aviso-borda);
+  color: var(--aviso-texto);
+}
+
+.pill-prof-nao-apto {
+  background: var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  color: var(--texto-fraco);
+}
+
+.prof-pills-grupo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.prof-pill-btn {
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: var(--raio-sm);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface);
+  color: var(--texto-secundario);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.prof-pill-btn:hover:not(:disabled):not(.ativo) {
+  background: var(--surface-2);
+  color: var(--texto);
+}
+
+.prof-pill-btn.domina.ativo {
+  background: var(--verde-fundo);
+  border-color: var(--verde-borda);
+  color: var(--verde-texto);
+  font-weight: 700;
+}
+
+.prof-pill-btn.treino.ativo {
+  background: var(--aviso-fundo);
+  border-color: var(--aviso-borda);
+  color: var(--aviso-texto);
+  font-weight: 700;
+}
+
+.prof-pill-btn.nao-apto.ativo {
+  background: var(--erro-fundo);
+  border-color: var(--erro-borda);
+  color: var(--erro-texto);
+  font-weight: 700;
+}
+
+.prof-modal-lista {
+  display: flex;
+  flex-direction: column;
+}
+
+.prof-modal-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--hairline);
+  flex-wrap: wrap;
+}
+
+.prof-modal-linha:first-child {
+  border-top: none;
+}
+
+.prof-modal-posto {
+  font-size: 0.81rem;
+  font-weight: 700;
+  color: var(--texto);
+}

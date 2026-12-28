@@ -34,6 +34,7 @@ import {
   salvarAlocacaoMensal,
   salvarExcecaoPeriodo,
   salvarObservacaoDia,
+  salvarProficienciaPosto,
 } from "../public/js/storage.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -428,4 +429,32 @@ test("exclusão permanente limpa colaborador, exceções e ajustes; turno/posto 
   });
   assert.equal(semTurno.dados.colaboradores.at(-1).turnoPadrao, "");
   assert.equal(semTurno.dados.colaboradores.at(-1).postoPadrao, "");
+
+  // Proficiência por posto sincroniza automaticamente CFTV <-> habilitadoCftv
+  const idGest = semTurno.colaborador.id;
+  dados = salvarProficienciaPosto(storage, semTurno.dados, {
+    colaboradorId: idGest,
+    posto: "CFTV",
+    nivel: "domina",
+  });
+  const colabCftv = dados.colaboradores.find((c) => c.id === idGest);
+  assert.equal(colabCftv.proficienciaPostos.CFTV, "domina");
+  assert.equal(colabCftv.habilitadoCftv, true);
+
+  dados = salvarProficienciaPosto(storage, dados, {
+    colaboradorId: idGest,
+    posto: "CFTV",
+    nivel: "treinamento",
+  });
+  const colabTreino = dados.colaboradores.find((c) => c.id === idGest);
+  assert.equal(colabTreino.proficienciaPostos.CFTV, "treinamento");
+  assert.equal(colabTreino.habilitadoCftv, false);
+
+  dados = salvarProficienciaPosto(storage, dados, {
+    colaboradorId: idGest,
+    posto: "CFTV",
+    nivel: "",
+  });
+  const colabLimpo = dados.colaboradores.find((c) => c.id === idGest);
+  assert.equal(colabLimpo.proficienciaPostos.CFTV, undefined);
 });

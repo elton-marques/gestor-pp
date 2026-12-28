@@ -34,6 +34,7 @@ import {
   salvarDadosLocais,
   salvarExcecaoPeriodo,
   salvarObservacaoDia,
+  salvarProficienciaPosto,
   solicitarPersistenciaArmazenamento,
 } from "./storage.js";
 import {
@@ -57,7 +58,7 @@ import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
 import { criarEl, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.5.0";
+const VERSAO_APP = "2.6.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -128,6 +129,8 @@ const estado = {
   telaEquipe: {
     subAba: "equipe",
     filtroTipoAusencia: "todas",
+    profPostoSelecionado: "CFTV",
+    profFiltroNivel: "todos",
     busca: "",
     filtroPerfil: "todos",
     filtroTurno: "todos",
@@ -704,6 +707,7 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
       ...estado.telaEquipe,
       subAba: "equipe",
       filtroTipoAusencia: "todas",
+      profFiltroNivel: "todos",
       busca: "",
       filtroPerfil: "todos",
       filtroTurno: "todos",
@@ -1341,6 +1345,23 @@ function renderizarAbaAtiva() {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             erroModal: erro instanceof Error ? erro.message : "Erro ao remover período.",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onSalvarProficienciaPosto: (params) => {
+        try {
+          estado.dadosLocais = salvarProficienciaPosto(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            gruposValidosIds,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+        } catch (erro) {
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao salvar proficiência.",
+            tipoMensagem: "erro",
           };
         }
         renderizarAbaAtiva();
