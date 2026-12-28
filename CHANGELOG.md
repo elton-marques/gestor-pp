@@ -3,9 +3,13 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
+
+## [2.4.0] - 2026-12-27
+- Tela de Configurações reorganizada em 5 abas temáticas (`Conta`, `Operação`, `Aparência`, `Dados` e `Legal e Sobre`) para navegação mais clara e rápida.
+- Política de Privacidade (LGPD · Lei nº 13.709/2018) e Termos de Uso totalmente reescritos para refletir o armazenamento em nuvem (Cloudflare D1), proibição de dados pessoais sensíveis (CID, CPF, documentos e diagnósticos), responsabilidade sobre credenciais em equipamentos compartilhados e eliminação definitiva da base.
+- Histórico de novidades do aplicativo condensado em linguagem direta voltada aos gestores (sem jargões técnicos internos).
 - Botão de reforço nos postos ocupados simplificado de volta para apenas `+`, mantendo o modal de alocação limpo sem edição de horário atípico.
-- Terminologia de intervalo atualizada para **QRF** em toda a interface e no texto copiado para WhatsApp.
-- Adicionado modal dedicado **QRF** diretamente em cada colaborador alocado na Escala do Dia, pedindo apenas o horário de saída (`HH:MM`) e calculando o retorno automaticamente (`1h30` seg a sáb; `1h10` dom/fer).
+- Terminologia de intervalo atualizada para **QRF** em toda a interface e no texto copiado para WhatsApp, com modal dedicado **QRF** por colaborador pedindo apenas o horário de saída (`HH:MM`) e calculando o retorno automaticamente (`1h30` seg a sáb; `1h10` dom/fer).
 
 ## [2.3.0] - 2026-12-27
 - Destaque explícito para **reforço em qualquer posto** (`+ Reforço` na linha do posto ocupado), permitindo alocar 2 ou mais colaboradores no mesmo posto livremente quando houver equipe sobrando.

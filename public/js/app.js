@@ -57,7 +57,7 @@ import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
 import { criarEl, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.3.0";
+const VERSAO_APP = "2.4.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -160,6 +160,7 @@ const estado = {
     tipoMensagem: "sucesso",
   },
   telaConfig: {
+    secaoAtiva: "conta",
     backupPendente: null,
     confirmandoLimpeza: false,
     usuarios: null,
@@ -707,6 +708,7 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
   } else if (aba === "config") {
     estado.telaConfig = {
       ...estado.telaConfig,
+      secaoAtiva: "conta",
       backupPendente: null,
       confirmandoLimpeza: false,
       redefinindoSenhaUsuarioId: null,

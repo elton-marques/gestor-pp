@@ -3826,3 +3826,82 @@ textarea {
   color: var(--acento-texto);
   font-variant-numeric: tabular-nums;
 }
+
+/* =========================================================
+   CONFIGURAÇÕES POR TÓPICO + DOCUMENTOS LEGAIS (v2.4.0)
+   ========================================================= */
+.config-topo-painel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.config-nav-abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--raio-md);
+  background: var(--surface-2);
+  border: 1px solid var(--hairline);
+}
+
+.config-aba-btn {
+  flex: 1 1 auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: var(--raio-sm);
+  background: transparent;
+  color: var(--texto-secundario);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.config-aba-btn:hover:not(.ativo) {
+  color: var(--texto);
+}
+
+.config-aba-btn.ativo {
+  background: var(--surface);
+  color: var(--acento-texto);
+  font-weight: 700;
+  box-shadow: var(--sombra-sm);
+}
+
+.legal-conteudo {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.legal-artigo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.legal-artigo:first-of-type {
+  padding-top: 0;
+  border-top: none;
+}
+
+.legal-artigo-titulo {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--texto);
+}
+
+.legal-artigo-texto {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.5;
+  color: var(--texto-secundario);
+}

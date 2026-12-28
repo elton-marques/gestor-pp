@@ -1,7 +1,10 @@
 /**
- * Tela de Configurações: aviso não oficial, aparência, postos opcionais,
- * alerta de mínimo diário, referência dos 7 grupos de PP, backup JSON,
- * exclusão local, instalação PWA e privacidade (LGPD).
+ * Tela de Configurações organizada por tópicos:
+ * - Conta (minha conta, sincronização na nuvem, senha e gestão de acessos)
+ * - Operação (alerta semanal, postos e referência dos grupos de PP)
+ * - Aparência (tema claro/escuro/automático e instalação PWA)
+ * - Dados (backup JSON com prévia e exclusão definitiva)
+ * - Legal e Sobre (aviso não oficial, Política de Privacidade/LGPD, Termos de Uso e novidades)
  */
 
 import {
@@ -18,166 +21,63 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.4.0",
+    data: "27/12/2026",
+    itens: [
+      "Configurações reorganizadas em abas (Conta, Operação, Aparência, Dados e Legal e Sobre) para facilitar a navegação.",
+      "Política de Privacidade (LGPD) e Termos de Uso atualizados para refletir o armazenamento em nuvem e boas práticas de proteção de dados.",
+      "Histórico de novidades simplificado em linguagem direta para os gestores.",
+    ],
+  },
+  {
     versao: "2.3.0",
     data: "27/12/2026",
     itens: [
-      "Reforço em qualquer posto: postos ocupados agora exibem o botão + Reforço para alocar duas ou mais pessoas no mesmo posto quando houver equipe sobrando.",
-      "Intervalo atípico flexível por colaborador no dia: defina horário de saída e retorno personalizado ao alocar ou diretamente em quem já está no posto (com sugestão automática de retorno em 1h30 de seg a sáb e 1h10 em dom/fer).",
-      "Intervalos atípicos aparecem destacados na linha do posto na Escala do Dia e substituem automaticamente o intervalo padrão no texto copiado para WhatsApp.",
+      "Reforço livre em qualquer posto: clique no botão + do posto ocupado para alocar duas ou mais pessoas quando houver equipe sobrando.",
+      "QRF atípico por colaborador direto na Escala do Dia: basta informar o horário de saída e o retorno é calculado automaticamente (1h30 de segunda a sábado e 1h10 em domingos e feriados).",
+      "Código QRF padronizado em toda a escala e no texto copiado para o WhatsApp.",
     ],
   },
   {
     versao: "2.2.0",
     data: "27/12/2026",
     itens: [
-      "Postos P6 e P8 agora são obrigatórios na Abertura e no Fechamento de segunda a sábado (ficando opcionais apenas aos domingos e feriados).",
-      "Horários diferenciados para domingos e feriados (loja 09:00 às 19:00, intervalo 1h10): Abertura 08:45 às 18:00 (int. 12:00 às 13:10) e opção 10:00 às 19:30 (int. 13:10 às 14:20); Fechamento com escolha individual entre 10:00 às 19:30 (int. 13:10 às 14:20), 10:30 às 20:30 (int. 14:20 às 15:30) e 11:00 às 20:30 (int. 14:20 às 15:30).",
-      "Os horários individuais escolhidos em domingos e feriados aparecem na linha do colaborador na Escala do Dia e entram automaticamente no texto copiado para WhatsApp.",
+      "P6 e P8 passaram a ser obrigatórios na Abertura e no Fechamento de segunda a sábado, ficando opcionais aos domingos e feriados.",
+      "Horários próprios para domingos e feriados (loja das 09:00 às 19:00 e QRF de 1h10), com escolha individual de entrada no Fechamento (10:00, 10:30 ou 11:00).",
     ],
   },
   {
     versao: "2.1.0",
     data: "27/12/2026",
     itens: [
-      "Horários oficiais e intervalos de 1h30 atualizados: Abertura (07:45 às 17:40 | Int. 11:30 às 13:00), Intermédio (09:00 às 19:00 | Int. 13:00 às 14:30) e Fechamento (11:00 às 20:54 | Int. 15:00 às 16:30).",
-      "Intermédio passou a ser totalmente opcional (nenhum posto obrigatório) e fica recolhido por padrão na Escala do Dia.",
-      "Corrigido o filtro do posto Gestão: agora lista exclusivamente cargos de liderança (Encarregado, Supervisor e Gerente).",
-      "A Escala do Dia agora começa limpa (sem preenchimento automático) e mostra o posto mensal/padrão como Sugestão em 1 clique (ou botão Aplicar sugestões), liberando todos os colaboradores disponíveis para qualquer turno.",
-      "Ausências organizadas em Atestado, DSR, Férias e Outras na Escala do Dia, novo botão + Ausência direto na escala e nova visão geral de Ausências na aba Equipe.",
+      "Horários e QRF oficiais atualizados para Abertura, Intermédio e Fechamento, com o turno Intermédio opcional e recolhido por padrão.",
+      "A Escala do Dia começa limpa, exibindo o posto mensal como sugestão em 1 clique e permitindo alocar qualquer disponível em qualquer turno.",
+      "Ausências organizadas em Atestado, DSR, Férias e Outras, cadastro rápido (+ Ausência) direto na escala e visão geral de ausências na aba Equipe.",
     ],
   },
   {
     versao: "2.0.0",
     data: "27/12/2026",
     itens: [
-      "Banco de dados em nuvem com Cloudflare D1 e login obrigatório por usuário e senha (sem necessidade de e-mail), mantendo zero chaves ou tokens expostos no código ou navegador.",
-      "Contas individuais gerenciadas pelo Administrador (criar gestor com senha provisória, exigir troca no 1º acesso, ativar/desativar derrubando sessões imediatamente e excluir contas).",
-      "Segurança de produção: senhas com PBKDF2-SHA256 (100.000 iterações + salt aleatório), sessões em cookie HttpOnly SameSite=Strict, anti-CSRF (Origin), rate-limit contra força bruta e controle de concorrência otimista.",
-      "Sincronização automática entre computador da gestão e celular, com migração em 1 clique da equipe já salva localmente.",
-    ],
-  },
-  {
-    versao: "1.11.0",
-    data: "27/12/2026",
-    itens: [
-      "Posto Gestão movido para o 1º lugar da escala (antes de CFTV), obrigatório na Abertura e no Fechamento e restrito exclusivamente a cargos de liderança (Encarregado, Supervisor e Gerente).",
-      "Aviso positivo de turno quando todos os postos essenciais estão cobertos (Escala completa ou quantidade restante sem posto).",
-      "Postos opcionais livres recolhidos em uma seção discreta Postos opcionais livres (N), deixando a tela limpa e focada nos postos ocupados e essenciais.",
-      "Visão Semana redesenhada em lista vertical única de Segunda a Domingo (elimina confusão de colunas lado a lado) com leitura direta de disponíveis, auxiliares, gestores e turnos.",
-      "Clicar em qualquer aba do menu agora fecha modais/menus abertos, limpa filtros temporários e retorna ao início da aba sem perder nenhum dado salvo.",
-    ],
-  },
-  {
-    versao: "1.10.0",
-    data: "27/12/2026",
-    itens: [
-      "Visual totalmente simplificado com base neutra e limpa (sem excesso de cores e sem cards dentro de cards), deixando a cor reservada para alertas reais, gestão e ações principais.",
-      "Alerta automático de cobertura para os 6 postos essenciais que não podem ficar vagos: CFTV, P1, P4, P5, P7 e Self Checkout (destaque vermelho na linha e aviso no topo do turno).",
-      "Formatação dos postos ajustada para manter nomes longos como Móvel 1 Não Construção em uma única linha.",
-      "Ordem dos postos corrigida: Móvel 1 Não Construção agora aparece antes de Móvel 2 Construção.",
-    ],
-  },
-  {
-    versao: "1.9.0",
-    data: "27/12/2026",
-    itens: [
-      "Escala do Dia redesenhada para montar por posto: cada posto (CFTV, P1 a P8, Móveis, Self Checkout e Gestão) exibe quem está alocado e permite clicar para escolher pessoas em um modal corporativo.",
-      "No posto CFTV, apenas colaboradores habilitados aparecem por padrão, com opção de exceção/treinamento para alocar outra pessoa e registrar a observação Em treinamento.",
-      "Visual mais limpo: badges curtas Nível 1 e Nível 2 com cores suaves e próximas, remoção do selo Ajustado, identificação colorida para cada grupo (D1 a D4, HP1, HP2, I1, X, Y e Z) e grupos em DSR exibidos ao lado de Folga / Ausentes.",
-      "Rótulo do turno corrigido para Intermédio em todo o aplicativo.",
-      "Visão Semana exibe o total de disponíveis junto com as pílulas Auxiliares e Gestores.",
-      "Aba Equipe separada por cargo (Gerente, Supervisor, Encarregado, Prevenção Nível 2 e Prevenção Nível 1).",
-      "Todos os menus de seleção, calendário de data e seletor de mês agora são 100% customizados e estilizados no padrão corporativo do app (clicáveis em toda a área).",
-    ],
-  },
-  {
-    versao: "1.8.0",
-    data: "27/12/2026",
-    itens: [
-      "Contagem de disponíveis agora separa Operação de Gestão nos indicadores do topo, nos filtros de turno, nos blocos da Escala do Dia, na visão Semana e no texto do WhatsApp.",
-      "Cores distintas para cada cargo (Prevenção Nível 1, Prevenção Nível 2, Encarregado, Supervisor e Gerente) e para cada posto (CFTV, P1 a P8, Móveis, Self Checkout e Gestão), nos temas claro e escuro.",
-      "Filtro de cargo da Escala do Dia ganhou atalhos Somente Operação e Somente Gestão.",
-    ],
-  },
-  {
-    versao: "1.7.0",
-    data: "27/12/2026",
-    itens: [
-      "Escala do Dia e texto do WhatsApp ordenados por posto: CFTV, P1 a P8, Móvel Geral, Móvel Construção, Móvel Não Construção, Móvel Cinefoto, Self Checkout e Gestão.",
-      "Novo posto Gestão adicionado à lista padrão para Encarregado, Supervisor e Gerente (com ajuste livre para qualquer posto operacional quando necessário).",
-      "Nova marcação opcional Habilitado para CFTV no cadastro do colaborador, facilitando identificar quem pode cobrir o CFTV.",
-      "Novos filtros na aba Equipe por perfil (Todos, Auxiliares e Gestão) e por horário padrão (Abertura, Intermediário, Fechamento ou Sem horário definido).",
-    ],
-  },
-  {
-    versao: "1.6.0",
-    data: "27/12/2026",
-    itens: [
-      "Horário de Abertura corrigido para 07:45 às 17:39 em todos os dias e folga da escala exibida como DSR.",
-      "Aba Equipe redesenhada com foco em simplicidade para gestores: linhas limpas com apenas Ausências e Editar, e modais centralizados para cadastrar colaborador, registrar ausências (Atestado, Férias, Outras e Troca) e importar planilha.",
-      "Todos os campos de data, mês e seleção padronizados com componentes estilizados próprios.",
-    ],
-  },
-  {
-    versao: "1.5.0",
-    data: "27/12/2026",
-    itens: [
-      "Adicionados os grupos X, Y e Z exclusivos para a Gestão (Encarregado, Supervisor e Gerente), separados dos 7 grupos da Operação (D1 a D4, HP1, HP2 e I1).",
-      "Turno padrão agora inicia como Não selecionado para escolha manual pelo supervisor, com rótulo Intermediário (09:00 às 18:54), Abertura (07:45 às 17:39) e Fechamento (11:00 às 20:54).",
-      "Escala diária e texto do WhatsApp simplificados com primeiro e segundo nome e menos ruído visual.",
-      "Corrigido o importador para nunca preencher o setor Prevenção de Perdas no campo de posto.",
-    ],
-  },
-  {
-    versao: "1.4.0",
-    data: "27/12/2026",
-    itens: [
-      "Adicionado tipo Atestado nas ausências e atalhos diretos na aba Equipe para cadastrar Atestado, Férias e Outras ausências.",
-      "Cargos renomeados para Prevenção Nível 1, Prevenção Nível 2, Encarregado, Supervisor e Gerente.",
-    ],
-  },
-  {
-    versao: "1.3.0",
-    data: "27/12/2026",
-    itens: [
-      "Novo visual Painel Corporativo Claro como padrão (azul cobalto + superfícies brancas), com tema escuro e automático opcionais.",
-      "Seletores redesenhados (pílula de data com calendário e listas suspensas estilizadas).",
-      "12 postos oficiais da Prevenção de Perdas pré-cadastrados (CFTV, P1, P4, P5, P6, P7, P8, Móvel Geral, Móvel 1 Não Construção, Móvel 2 Construção, Móvel 3 Cinefoto e Self Checkout) com edição livre.",
-      "Nomenclatura ajustada para Auxiliar Nível 1 e Auxiliar Nível 2, remoção dos rótulos Masc/Fem da interface e créditos para Elton Marques.",
-    ],
-  },
-  {
-    versao: "1.2.0",
-    data: "27/12/2026",
-    itens: [
-      "Nova identidade visual Console Operacional (azul-petróleo escuro + acento âmbar, tema claro de alto contraste, menu lateral no computador e barra própria no celular).",
-      "Aba Dia em duas colunas no computador (Disponíveis ao lado de Folga / Ausentes) com linhas compactas para cruzamento rápido com planilhas.",
-      "Importação em lote de colaboradores colando direto do Excel ou carregando arquivo CSV/TXT, com prévia antes de aplicar.",
-      "Modo Edição rápida na aba Equipe para ajustar grupo, cargo ou turno em um clique, além de exclusão permanente de colaborador com confirmação.",
-      "Suporte a turno e posto mensais por colaborador (AAAA-MM) para quem alterna mensalmente.",
-    ],
-  },
-  {
-    versao: "1.1.0",
-    data: "26/12/2026",
-    itens: [
-      "Adicionados campos de matrícula (opcional) e cargo de Prevenção de Perdas (Auxiliar Nível 1, Auxiliar Nível 2, Encarregado, Supervisor e Gerente), com busca por matrícula e filtro por cargo.",
-      "Tela Dia mais limpa e direta para consultar quem está disponível e quem está de folga, com controles de ajuste pontual recolhidos no botão Ajustar.",
-      "Campo de posto renomeado para Posto mensal (opcional) e lista de postos recolhida em Configurações para uso futuro.",
+      "Sincronização em nuvem com acesso protegido por login individual, mantendo a mesma escala atualizada no computador da gestão e no celular.",
+      "Gerenciamento de contas da gestão pelo Administrador (criar acessos, redefinir senhas e desativar usuários).",
     ],
   },
   {
     versao: "1.0.0",
     data: "26/12/2026",
     itens: [
-      "Lançamento inicial do Escala Builder para gestão diária da equipe de Prevenção de Perdas.",
-      "Separação automática entre Disponíveis, Indisponíveis / Ausentes e Escala não confirmada (respeitando o limite até 03/01/2027 para D2, D3, HP2 e I1).",
-      "Aba Dia com filtros por turno e categoria, ajustes pontuais de turno/posto/observação e texto formatado para WhatsApp.",
-      "Aba Semana (segunda a domingo) com quantitativo por turno, destaque de domingos/feriados e alerta configurável de equipe reduzida.",
-      "Aba Equipe com cadastro local, desativação preservando histórico e exceções, períodos consecutivos e troca de folga atômica por colaborador.",
-      "Tema escuro, claro e automático, postos opcionais e backup JSON atômico com prévia.",
+      "Lançamento do Escala Builder para Prevenção de Perdas: escala diária por posto com alertas de cobertura (Gestão, CFTV e postos essenciais), visão semanal, importação da equipe via Excel, controle de ausências/trocas e envio rápido para WhatsApp.",
     ],
   },
+]);
+
+const SECOES_CONFIG = Object.freeze([
+  { id: "conta", rotulo: "Conta" },
+  { id: "operacao", rotulo: "Operação" },
+  { id: "aparencia", rotulo: "Aparência" },
+  { id: "dados", rotulo: "Dados" },
+  { id: "sobre", rotulo: "Legal e Sobre" },
 ]);
 
 function criarIconeTemaAnimado() {
@@ -235,6 +135,13 @@ function descreverCicloGrupo(grupo) {
   };
 }
 
+function criarBlocoArtigoLegal(titulo, paragrafos) {
+  return criarEl("div", { className: "legal-artigo" }, [
+    criarEl("h4", { className: "legal-artigo-titulo", text: titulo }),
+    ...paragrafos.map((txt) => criarEl("p", { className: "legal-artigo-texto", text: txt })),
+  ]);
+}
+
 export function renderConfig(container, contexto) {
   const {
     gruposConfig,
@@ -269,6 +176,60 @@ export function renderConfig(container, contexto) {
 
   container.replaceChildren();
 
+  const secoesDisponiveis = usuario
+    ? SECOES_CONFIG
+    : SECOES_CONFIG.filter((s) => s.id !== "conta");
+
+  const secaoAtiva = secoesDisponiveis.some((s) => s.id === estadoConfig.secaoAtiva)
+    ? estadoConfig.secaoAtiva
+    : secoesDisponiveis[0].id;
+
+  // Cabeçalho com abas de tópicos das Configurações
+  const navAbasConfig = criarEl(
+    "div",
+    {
+      className: "config-nav-abas",
+      attrs: { role: "tablist", "aria-label": "Categorias de configurações" },
+    },
+    secoesDisponiveis.map((sec) => {
+      const ativo = secaoAtiva === sec.id;
+      const btn = criarEl("button", {
+        className: ativo ? "config-aba-btn ativo" : "config-aba-btn",
+        text: sec.rotulo,
+        attrs: {
+          type: "button",
+          role: "tab",
+          "aria-selected": ativo ? "true" : "false",
+        },
+      });
+      btn.addEventListener("click", () => {
+        onAtualizarEstadoConfig({
+          secaoAtiva: sec.id,
+          mensagem: null,
+          confirmandoLimpeza: false,
+          redefinindoSenhaUsuarioId: null,
+          confirmandoExclusaoUsuarioId: null,
+        });
+      });
+      return btn;
+    }),
+  );
+
+  container.append(
+    criarEl("section", { className: "painel config-topo-painel" }, [
+      criarEl("div", { className: "secao-cabecalho" }, [
+        criarEl("div", {}, [
+          criarEl("h2", { className: "titulo-secao", text: "Configurações" }),
+          criarEl("p", {
+            className: "campo-ajuda",
+            text: "Escolha um tópico abaixo para gerenciar sua conta, operação, aparência, dados ou documentos legais.",
+          }),
+        ]),
+      ]),
+      navAbasConfig,
+    ]),
+  );
+
   if (estadoConfig.mensagem) {
     container.append(
       criarEl(
@@ -287,10 +248,12 @@ export function renderConfig(container, contexto) {
     );
   }
 
-  // 0. Minha conta e sincronização na nuvem
-  let cardConta = null;
-  let cardAdminUsuarios = null;
-  if (usuario) {
+  const grupos = Array.isArray(gruposConfig?.grupos) ? gruposConfig.grupos : [];
+
+  /* =========================================================
+     ABA 1: CONTA E ACESSOS
+     ========================================================= */
+  if (secaoAtiva === "conta" && usuario) {
     const ehAdmin = usuario.papel === "admin";
     const statusTxt = nuvem
       ? nuvem.status === "salvando"
@@ -298,7 +261,7 @@ export function renderConfig(container, contexto) {
         : nuvem.status === "offline"
           ? "Sem conexão (cache local ativo)"
           : nuvem.versao > 0
-            ? `Sincronizado · v${nuvem.versao}${nuvem.atualizadoPor ? ` · por ${nuvem.atualizadoPor}` : ""}`
+            ? `Sincronizado · revisão ${nuvem.versao}${nuvem.atualizadoPor ? ` · última edição por ${nuvem.atualizadoPor}` : ""}`
             : "Conectado · aguardando primeiro envio"
       : "Conectado";
 
@@ -357,16 +320,28 @@ export function renderConfig(container, contexto) {
 
     const formTrocarSenha = criarEl("form", { className: "formulario bloco-espacado" }, [
       criarEl("div", { className: "campo-grupo" }, [
-        criarEl("label", { className: "campo-rotulo", text: "Senha atual", attrs: { for: "cfg-senha-atual" } }),
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Senha atual",
+          attrs: { for: "cfg-senha-atual" },
+        }),
         inputSenhaAtual,
       ]),
       criarEl("div", { className: "grade-duas-colunas" }, [
         criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", { className: "campo-rotulo", text: "Nova senha", attrs: { for: "cfg-senha-nova" } }),
+          criarEl("label", {
+            className: "campo-rotulo",
+            text: "Nova senha",
+            attrs: { for: "cfg-senha-nova" },
+          }),
           inputNovaSenha,
         ]),
         criarEl("div", { className: "campo-grupo" }, [
-          criarEl("label", { className: "campo-rotulo", text: "Confirmar", attrs: { for: "cfg-senha-conf" } }),
+          criarEl("label", {
+            className: "campo-rotulo",
+            text: "Confirmar",
+            attrs: { for: "cfg-senha-conf" },
+          }),
           inputConfSenha,
         ]),
       ]),
@@ -389,23 +364,25 @@ export function renderConfig(container, contexto) {
       }
     });
 
-    cardConta = criarEl("section", { className: "card" }, [
-      criarEl("div", { className: "secao-cabecalho" }, [
-        criarEl("div", {}, [
-          criarEl("h2", { className: "titulo-secao", text: "Minha conta e nuvem" }),
-          criarEl("p", {
-            className: "campo-ajuda",
-            text: `${usuario.nomeExibicao} (@${usuario.username}) · ${ehAdmin ? "Administrador" : "Gestor"}`,
-          }),
+    container.append(
+      criarEl("section", { className: "card" }, [
+        criarEl("div", { className: "secao-cabecalho" }, [
+          criarEl("div", {}, [
+            criarEl("h3", { className: "titulo-secao", text: "Minha conta e nuvem" }),
+            criarEl("p", {
+              className: "campo-ajuda",
+              text: `${usuario.nomeExibicao} (@${usuario.username}) · ${ehAdmin ? "Administrador" : "Gestor"}`,
+            }),
+          ]),
+          criarEl("div", { className: "acoes-linha" }, [btnSync, btnSair]),
         ]),
-        criarEl("div", { className: "acoes-linha" }, [btnSync, btnSair]),
+        criarEl("p", { className: "texto-suave", text: statusTxt }),
+        criarEl("details", { className: "acordeao-legal" }, [
+          criarEl("summary", { className: "acordeao-titulo", text: "Alterar minha senha" }),
+          formTrocarSenha,
+        ]),
       ]),
-      criarEl("p", { className: "texto-suave", text: statusTxt }),
-      criarEl("details", { className: "acordeao-legal" }, [
-        criarEl("summary", { className: "acordeao-titulo", text: "Alterar minha senha" }),
-        formTrocarSenha,
-      ]),
-    ]);
+    );
 
     if (ehAdmin) {
       const listaUsuarios = Array.isArray(estadoConfig.usuarios) ? estadoConfig.usuarios : null;
@@ -456,21 +433,37 @@ export function renderConfig(container, contexto) {
       const formNovoUsuario = criarEl("form", { className: "formulario bloco-espacado" }, [
         criarEl("div", { className: "grade-duas-colunas" }, [
           criarEl("div", { className: "campo-grupo" }, [
-            criarEl("label", { className: "campo-rotulo", text: "Nome de exibição", attrs: { for: "cfg-usr-nome" } }),
+            criarEl("label", {
+              className: "campo-rotulo",
+              text: "Nome de exibição",
+              attrs: { for: "cfg-usr-nome" },
+            }),
             inputNovoNome,
           ]),
           criarEl("div", { className: "campo-grupo" }, [
-            criarEl("label", { className: "campo-rotulo", text: "Usuário de login", attrs: { for: "cfg-usr-login" } }),
+            criarEl("label", {
+              className: "campo-rotulo",
+              text: "Usuário de login",
+              attrs: { for: "cfg-usr-login" },
+            }),
             inputNovoUser,
           ]),
         ]),
         criarEl("div", { className: "grade-duas-colunas" }, [
           criarEl("div", { className: "campo-grupo" }, [
-            criarEl("label", { className: "campo-rotulo", text: "Perfil", attrs: { for: "cfg-usr-papel" } }),
+            criarEl("label", {
+              className: "campo-rotulo",
+              text: "Perfil",
+              attrs: { for: "cfg-usr-papel" },
+            }),
             dropPapel.wrap,
           ]),
           criarEl("div", { className: "campo-grupo" }, [
-            criarEl("label", { className: "campo-rotulo", text: "Senha provisória", attrs: { for: "cfg-usr-senha" } }),
+            criarEl("label", {
+              className: "campo-rotulo",
+              text: "Senha provisória",
+              attrs: { for: "cfg-usr-senha" },
+            }),
             inputNovaSenhaTemp,
           ]),
         ]),
@@ -575,7 +568,7 @@ export function renderConfig(container, contexto) {
                       minlength: "8",
                       maxlength: "128",
                       autocomplete: "new-password",
-                      placeholder: "Nova senha provisória (mín. 8 chars)",
+                      placeholder: "Nova senha provisória (mín. 8 caracteres)",
                       required: "",
                     },
                   });
@@ -638,25 +631,515 @@ export function renderConfig(container, contexto) {
               }),
             );
 
-      cardAdminUsuarios = criarEl("section", { className: "card" }, [
-        criarEl("div", { className: "secao-cabecalho" }, [
-          criarEl("h2", { className: "titulo-secao", text: "Contas da Gestão (Admin)" }),
-          btnRecarregarUsr,
+      container.append(
+        criarEl("section", { className: "card" }, [
+          criarEl("div", { className: "secao-cabecalho" }, [
+            criarEl("h3", { className: "titulo-secao", text: "Contas da Gestão (Admin)" }),
+            btnRecarregarUsr,
+          ]),
+          criarEl("p", {
+            className: "texto-suave",
+            text: "Crie acessos individuais para Encarregados, Supervisores e Gerentes sem precisar de e-mail. Ao desativar uma conta, todas as sessões dela são encerradas imediatamente.",
+          }),
+          corpoListaUsr,
+          criarEl("details", { className: "acordeao-legal" }, [
+            criarEl("summary", { className: "acordeao-titulo", text: "+ Novo usuário" }),
+            formNovoUsuario,
+          ]),
+        ]),
+      );
+    }
+    return;
+  }
+
+  /* =========================================================
+     ABA 2: OPERAÇÃO (POSTOS, ALERTA SEMANAL E GRUPOS DE PP)
+     ========================================================= */
+  if (secaoAtiva === "operacao") {
+    const postos = dadosLocais.configuracoes?.postos || [];
+    const minimoAtual = dadosLocais.configuracoes?.minimoEquipeDia ?? null;
+
+    const inputNovoPosto = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "cfg-novo-posto",
+        type: "text",
+        maxlength: String(MAX_POSTO_LENGTH),
+        placeholder: "Ex.: Portaria, CFTV, Salão, Doca",
+        disabled: dadosBloqueados ? "" : undefined,
+      },
+    });
+
+    const formPosto = criarEl("form", { className: "linha-form-inline" }, [
+      inputNovoPosto,
+      criarEl("button", {
+        className: "btn btn-secundario",
+        text: "Adicionar",
+        attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
+      }),
+    ]);
+    formPosto.addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      if (dadosBloqueados) return;
+      const valor = inputNovoPosto.value.trim();
+      if (!valor) return;
+      onAdicionarPosto(valor);
+    });
+
+    const listaPostosEl =
+      postos.length > 0
+        ? criarEl(
+            "div",
+            { className: "lista-postos-tags" },
+            postos.map((posto) => {
+              const btnRem = criarEl("button", {
+                className: "posto-tag-remover",
+                text: "×",
+                attrs: {
+                  type: "button",
+                  "aria-label": `Remover posto ${posto}`,
+                  disabled: dadosBloqueados ? "" : undefined,
+                },
+              });
+              btnRem.addEventListener("click", () => {
+                onRemoverPosto(posto);
+              });
+              return criarEl("span", { className: "posto-tag" }, [
+                criarEl("span", { text: posto }),
+                btnRem,
+              ]);
+            }),
+          )
+        : criarEl("p", {
+            className: "campo-ajuda",
+            text: "Nenhum posto cadastrado. Adicione os postos da loja acima.",
+          });
+
+    const inputMinimo = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "cfg-minimo-equipe",
+        type: "number",
+        min: "1",
+        max: "200",
+        step: "1",
+        value: minimoAtual !== null ? String(minimoAtual) : "",
+        placeholder: "Desativado (deixe em branco)",
+        disabled: dadosBloqueados ? "" : undefined,
+      },
+    });
+
+    const formMinimo = criarEl("form", { className: "linha-form-inline" }, [
+      inputMinimo,
+      criarEl("button", {
+        className: "btn btn-secundario",
+        text: "Salvar",
+        attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
+      }),
+    ]);
+    formMinimo.addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      if (dadosBloqueados) return;
+      const bruto = inputMinimo.value.trim();
+      onDefinirMinimoEquipe(bruto === "" ? null : Number(bruto));
+    });
+
+    const btnRestaurarPostos =
+      dadosLocais.configuracoes?.postosPersonalizados &&
+      typeof onRestaurarPostosPadrao === "function"
+        ? criarEl("button", {
+            className: "btn btn-secundario btn-compacto",
+            text: "Restaurar postos padrão",
+            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+          })
+        : null;
+    if (btnRestaurarPostos) {
+      btnRestaurarPostos.addEventListener("click", () => onRestaurarPostosPadrao());
+    }
+
+    const listaGruposRef = criarEl(
+      "div",
+      { className: "lista-grupos-ref" },
+      grupos.map((g) => {
+        const ciclo = descreverCicloGrupo(g);
+        return criarEl("div", { className: "grupo-ref-item" }, [
+          criarEl("div", { className: "grupo-ref-topo" }, [
+            criarEl("div", { className: "alocacao-identidade" }, [
+              criarEl("strong", { text: `Grupo ${g.nome}` }),
+              criarEl("span", {
+                className: g.perfil === "gestao" ? "pill-cargo pill-cargo-lider" : "pill-cargo",
+                text: g.perfil === "gestao" ? "Gestão" : "Operação",
+              }),
+            ]),
+            criarEl("span", {
+              className: ciclo?.vigenteAte ? "pill-parcial" : "pill-completo",
+              text: ciclo?.vigenteAte
+                ? `Parcial até ${formatarDataBR(ciclo.vigenteAte)}`
+                : `Ciclo de ${ciclo?.totalSemanas || 4} semanas`,
+            }),
+          ]),
+          ciclo
+            ? criarEl(
+                "ul",
+                { className: "lista-ciclo" },
+                ciclo.semanas.map((s) =>
+                  criarEl("li", { className: "ciclo-item" }, [
+                    criarEl("span", { className: "ciclo-semana", text: `Semana ${s.numero}` }),
+                    criarEl("span", { className: "ciclo-folgas", text: s.folgas }),
+                  ]),
+                ),
+              )
+            : null,
+        ]);
+      }),
+    );
+
+    container.append(
+      criarEl("section", { className: "card" }, [
+        criarEl("h3", { className: "titulo-secao", text: `Postos da Prevenção de Perdas (${postos.length})` }),
+        criarEl("p", {
+          className: "texto-suave",
+          text: "Adicione novos postos ou remova conforme a necessidade da loja. Os postos principais (incluindo Gestão e CFTV) já vêm pré-cadastrados.",
+        }),
+        formPosto,
+        listaPostosEl,
+        btnRestaurarPostos
+          ? criarEl("div", { className: "acoes-linha bloco-espacado" }, [btnRestaurarPostos])
+          : null,
+      ]),
+      criarEl("section", { className: "card" }, [
+        criarEl("h3", { className: "titulo-secao", text: "Alerta de equipe reduzida" }),
+        criarEl("div", { className: "campo-grupo" }, [
+          criarEl("label", {
+            className: "campo-rotulo",
+            text: "Mínimo de auxiliares disponíveis no dia (aba Visão Semanal)",
+            attrs: { for: "cfg-minimo-equipe" },
+          }),
+          formMinimo,
+          criarEl("p", {
+            className: "campo-ajuda",
+            text: "Quando preenchido, dias de loja aberta com menos pessoas disponíveis que esse número ganham destaque na Visão Semanal.",
+          }),
+        ]),
+      ]),
+      criarEl("section", { className: "card" }, [
+        criarEl("h3", { className: "titulo-secao", text: "Grupos de Prevenção de Perdas" }),
+        criarEl("p", {
+          className: "texto-suave",
+          text: "Operação (7 grupos): D1, D4 e HP1 completos (4 semanas); D2, D3, HP2 e I1 parciais até 03/01/2027. Gestão (3 grupos): X, Y e Z (ciclo de 3 semanas).",
+        }),
+        criarEl("details", { className: "acordeao-legal" }, [
+          criarEl("summary", { className: "acordeao-titulo", text: "Ver ciclos dos 10 grupos" }),
+          listaGruposRef,
+        ]),
+      ]),
+    );
+    return;
+  }
+
+  /* =========================================================
+     ABA 3: APARÊNCIA E APLICATIVO
+     ========================================================= */
+  if (secaoAtiva === "aparencia") {
+    const opcoesTema = [
+      { valor: "claro", rotulo: "Claro" },
+      { valor: "escuro", rotulo: "Escuro" },
+      { valor: "sistema", rotulo: "Automático" },
+    ];
+
+    const botoesTema = [];
+    const alternadorTema = criarEl(
+      "div",
+      {
+        className: "cal-alternador alternador-tres",
+        attrs: { role: "group", "aria-label": "Tema da interface" },
+      },
+      opcoesTema.map((op) => {
+        const btn = criarEl("button", {
+          className: "cal-alternador-btn",
+          text: op.rotulo,
+          attrs: {
+            type: "button",
+            "aria-pressed": temaAtual === op.valor ? "true" : "false",
+          },
+        });
+        btn.addEventListener("click", () => {
+          for (const b of botoesTema) {
+            b.el.setAttribute("aria-pressed", b.valor === op.valor ? "true" : "false");
+          }
+          if (typeof onAlterarTema === "function") {
+            onAlterarTema(op.valor);
+          }
+        });
+        botoesTema.push({ valor: op.valor, el: btn });
+        return btn;
+      }),
+    );
+
+    const filhosInstalar = [
+      criarEl("h3", { className: "titulo-secao", text: "Instalar aplicativo" }),
+    ];
+    if (emModoStandalone) {
+      filhosInstalar.push(
+        criarEl("p", {
+          className: "texto-suave",
+          text: "O Escala Builder já está instalado neste aparelho e pronto para abrir direto pela tela inicial.",
+        }),
+      );
+    } else if (podeInstalarPWA && typeof onInstalarPWA === "function") {
+      const btnInstalar = criarEl("button", {
+        className: "btn btn-primario",
+        text: "Instalar app",
+        attrs: { type: "button" },
+      });
+      btnInstalar.addEventListener("click", onInstalarPWA);
+      filhosInstalar.push(
+        criarEl("p", {
+          className: "texto-suave",
+          text: "Instale na tela inicial do celular ou computador para abrir rápido como um aplicativo.",
+        }),
+        criarEl("div", { className: "acoes-linha" }, [btnInstalar]),
+      );
+    } else if (appInstalado) {
+      filhosInstalar.push(
+        criarEl("p", {
+          className: "texto-suave",
+          text: "O Escala Builder já está instalado neste aparelho. Abra direto pela tela inicial.",
+        }),
+      );
+    } else {
+      filhosInstalar.push(
+        criarEl("p", {
+          className: "texto-suave",
+          text: 'Android (Chrome): toque no menu do navegador e escolha "Instalar app" ou "Adicionar à tela inicial".',
+        }),
+        criarEl("p", {
+          className: "texto-suave",
+          text: 'iPhone (Safari): toque em Compartilhar e depois em "Adicionar à Tela de Início".',
+        }),
+      );
+    }
+
+    container.append(
+      criarEl("section", { className: "card" }, [
+        criarEl("div", { className: "aparencia-topo" }, [
+          criarEl("h3", { className: "titulo-secao", text: "Tema da interface" }),
+          criarIconeTemaAnimado(),
         ]),
         criarEl("p", {
           className: "texto-suave",
-          text: "Crie acessos individuais para Encarregados, Supervisores e Gerentes sem precisar de e-mail. Ao desativar uma conta, todas as sessões dela são encerradas imediatamente.",
+          text: "Escolha o tema claro corporativo (padrão), escuro ou automático conforme o sistema.",
         }),
-        corpoListaUsr,
-        criarEl("details", { className: "acordeao-legal" }, [
-          criarEl("summary", { className: "acordeao-titulo", text: "+ Novo usuário" }),
-          formNovoUsuario,
-        ]),
-      ]);
-    }
+        criarEl("div", { className: "acoes-linha" }, [alternadorTema]),
+      ]),
+      criarEl("section", { className: "card" }, filhosInstalar),
+    );
+    return;
   }
 
-  // 1. Aviso de ferramenta independente e não oficial
+  /* =========================================================
+     ABA 4: DADOS E BACKUP
+     ========================================================= */
+  if (secaoAtiva === "dados") {
+    const btnExportar = criarEl("button", {
+      className: "btn btn-secundario",
+      text: "Exportar backup (.json)",
+      attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+    });
+    btnExportar.addEventListener("click", () => {
+      try {
+        const conteudo = exportarBackupJSON(dadosLocais);
+        const blob = new Blob([conteudo], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `escala-builder-backup-${dataHojeISO}.json`;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        onAtualizarEstadoConfig({
+          mensagem: "Backup JSON exportado com sucesso.",
+          tipoMensagem: "sucesso",
+        });
+      } catch (erro) {
+        onAtualizarEstadoConfig({
+          mensagem: erro instanceof Error ? erro.message : "Não foi possível exportar o backup.",
+          tipoMensagem: "erro",
+        });
+      }
+    });
+
+    const inputArquivo = criarEl("input", {
+      className: "sr-only",
+      attrs: { id: "cfg-importar-arquivo", type: "file", accept: "application/json,.json" },
+    });
+    inputArquivo.addEventListener("change", async () => {
+      const arquivo = inputArquivo.files && inputArquivo.files[0];
+      if (!arquivo) return;
+      try {
+        const texto = await arquivo.text();
+        inputArquivo.value = "";
+        const gruposIds = grupos.map((g) => g.id);
+        const analise = analisarBackupJSON(texto, gruposIds);
+        if (!analise.ok) {
+          onAtualizarEstadoConfig({
+            backupPendente: null,
+            mensagem: `Backup rejeitado: ${analise.erro}`,
+            tipoMensagem: "erro",
+          });
+          return;
+        }
+        onAtualizarEstadoConfig({
+          backupPendente: {
+            textoJSON: texto,
+            nomeArquivo: arquivo.name,
+            previa: analise.previa,
+          },
+          mensagem: null,
+        });
+      } catch {
+        inputArquivo.value = "";
+        onAtualizarEstadoConfig({
+          backupPendente: null,
+          mensagem: "Não foi possível ler o arquivo selecionado.",
+          tipoMensagem: "erro",
+        });
+      }
+    });
+
+    const labelImportar = criarEl(
+      "label",
+      { className: "btn btn-secundario", attrs: { for: "cfg-importar-arquivo", tabindex: "0" } },
+      [criarEl("span", { text: "Importar backup (.json)" })],
+    );
+    labelImportar.addEventListener("keydown", (evento) => {
+      if (evento.key === "Enter" || evento.key === " ") {
+        evento.preventDefault();
+        inputArquivo.click();
+      }
+    });
+
+    const filhosBackup = [
+      criarEl("h3", { className: "titulo-secao", text: "Backup de segurança (JSON)" }),
+      criarEl("p", {
+        className: "texto-suave",
+        text: "Baixe uma cópia de segurança da equipe, ausências, postos e escalas ou restaure um arquivo salvo anteriormente.",
+      }),
+      criarEl("div", { className: "acoes-linha" }, [btnExportar, labelImportar, inputArquivo]),
+    ];
+
+    if (estadoConfig.backupPendente) {
+      const { nomeArquivo, previa, textoJSON } = estadoConfig.backupPendente;
+      const btnConfirmarImport = criarEl("button", {
+        className: "btn btn-primario",
+        text: "Confirmar importação",
+        attrs: { type: "button" },
+      });
+      btnConfirmarImport.addEventListener("click", () => {
+        onImportarBackup(textoJSON);
+      });
+
+      const btnCancelarImport = criarEl("button", {
+        className: "btn btn-secundario",
+        text: "Cancelar",
+        attrs: { type: "button" },
+      });
+      btnCancelarImport.addEventListener("click", () => {
+        onAtualizarEstadoConfig({ backupPendente: null });
+      });
+
+      const resumoPrevia =
+        `Prévia de "${nomeArquivo}": ${previa.colaboradoresAtivos} colaborador(es) ativo(s)` +
+        (previa.colaboradoresInativos > 0 ? ` e ${previa.colaboradoresInativos} inativo(s)` : "") +
+        `, ${previa.totalExcecoes} ausência(s), ${previa.totalDiasEscala} dia(s) com escala e ${previa.totalPostos} posto(s). Importar substituirá os dados atuais.`;
+
+      filhosBackup.push(
+        criarEl(
+          "div",
+          {
+            className: "caixa-confirmacao",
+            attrs: { role: "region", "aria-label": "Prévia do backup" },
+          },
+          [
+            criarEl("p", { className: "caixa-confirmacao-texto", text: resumoPrevia }),
+            criarEl("div", { className: "acoes-linha" }, [btnCancelarImport, btnConfirmarImport]),
+          ],
+        ),
+      );
+    }
+
+    const podeApagarTudo = !usuario || usuario.papel === "admin";
+    const filhosApagar = [
+      criarEl("h3", {
+        className: "titulo-secao",
+        text: usuario ? "Apagar todos os dados da nuvem" : "Apagar todos os dados locais",
+      }),
+      criarEl("p", {
+        className: "texto-suave",
+        text: usuario
+          ? "Remove permanentemente a equipe cadastrada, ausências, trocas, postos e escalas diárias da nuvem e deste aparelho (mantendo apenas as contas de acesso)."
+          : "Remove permanentemente a equipe cadastrada, ausências, trocas, postos e escalas diárias salvas neste navegador.",
+      }),
+    ];
+
+    if (!podeApagarTudo) {
+      filhosApagar.push(
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Apenas contas com perfil Administrador podem apagar todos os dados na nuvem.",
+        }),
+      );
+    } else if (estadoConfig.confirmandoLimpeza) {
+      const btnConfirmarLimpeza = criarEl("button", {
+        className: "btn btn-perigo",
+        text: "Sim, apagar tudo",
+        attrs: { type: "button" },
+      });
+      btnConfirmarLimpeza.addEventListener("click", () => {
+        onApagarDados();
+      });
+
+      const btnCancelarLimpeza = criarEl("button", {
+        className: "btn btn-secundario",
+        text: "Cancelar",
+        attrs: { type: "button" },
+      });
+      btnCancelarLimpeza.addEventListener("click", () => {
+        onAtualizarEstadoConfig({ confirmandoLimpeza: false });
+      });
+
+      filhosApagar.push(
+        criarEl("div", { className: "caixa-confirmacao perigo", attrs: { role: "alert" } }, [
+          criarEl("p", {
+            className: "caixa-confirmacao-texto",
+            text: "Esta ação é definitiva e não pode ser desfeita. Faça um backup JSON antes se quiser guardar uma cópia.",
+          }),
+          criarEl("div", { className: "acoes-linha" }, [btnCancelarLimpeza, btnConfirmarLimpeza]),
+        ]),
+      );
+    } else {
+      const btnPedirLimpeza = criarEl("button", {
+        className: "btn btn-perigo",
+        text: usuario ? "Apagar todos os dados" : "Apagar dados locais",
+        attrs: { type: "button" },
+      });
+      btnPedirLimpeza.addEventListener("click", () => {
+        onAtualizarEstadoConfig({ confirmandoLimpeza: true, mensagem: null });
+      });
+      filhosApagar.push(criarEl("div", { className: "acoes-linha" }, [btnPedirLimpeza]));
+    }
+
+    container.append(
+      criarEl("section", { className: "card" }, filhosBackup),
+      criarEl("section", { className: "card" }, filhosApagar),
+    );
+    return;
+  }
+
+  /* =========================================================
+     ABA 5: LEGAL, PRIVACIDADE (LGPD), TERMOS E SOBRE
+     ========================================================= */
   const cardAvisoNaoOficial = criarEl(
     "section",
     {
@@ -670,511 +1153,85 @@ export function renderConfig(container, contexto) {
       }),
       criarEl("p", {
         className: "aviso-nao-oficial-texto",
-        text: "O Escala Builder não tem vínculo oficial com a empresa. Use como apoio para organização diária da equipe de Prevenção de Perdas e confirme sempre na escala oficial em caso de dúvida.",
+        text: "O Escala Builder é um projeto independente sem vínculo institucional, autorização oficial ou integração com sistemas da empresa. Utilize exclusivamente como apoio operacional e confirme sempre na escala oficial em caso de divergência.",
       }),
     ],
   );
 
-  // 2. Aparência (Claro padrão / Escuro / Automático)
-  const opcoesTema = [
-    { valor: "claro", rotulo: "Claro" },
-    { valor: "escuro", rotulo: "Escuro" },
-    { valor: "sistema", rotulo: "Automático" },
-  ];
-
-  const botoesTema = [];
-  const alternadorTema = criarEl(
-    "div",
-    {
-      className: "cal-alternador alternador-tres",
-      attrs: { role: "group", "aria-label": "Tema da interface" },
-    },
-    opcoesTema.map((op) => {
-      const btn = criarEl("button", {
-        className: "cal-alternador-btn",
-        text: op.rotulo,
-        attrs: {
-          type: "button",
-          "aria-pressed": temaAtual === op.valor ? "true" : "false",
-        },
-      });
-      btn.addEventListener("click", () => {
-        for (const b of botoesTema) {
-          b.el.setAttribute("aria-pressed", b.valor === op.valor ? "true" : "false");
-        }
-        if (typeof onAlterarTema === "function") {
-          onAlterarTema(op.valor);
-        }
-      });
-      botoesTema.push({ valor: op.valor, el: btn });
-      return btn;
-    }),
-  );
-
-  const cardAparencia = criarEl("section", { className: "card" }, [
-    criarEl("div", { className: "aparencia-topo" }, [
-      criarEl("h2", { className: "titulo-secao", text: "Aparência" }),
-      criarIconeTemaAnimado(),
-    ]),
-    criarEl("p", {
-      className: "texto-suave",
-      text: "Escolha o tema claro corporativo (padrão), escuro ou automático conforme o sistema.",
-    }),
-    criarEl("div", { className: "acoes-linha" }, [alternadorTema]),
-  ]);
-
-  // 3. Postos opcionais e alerta da semana
-  const postos = dadosLocais.configuracoes?.postos || [];
-  const minimoAtual = dadosLocais.configuracoes?.minimoEquipeDia ?? null;
-
-  const inputNovoPosto = criarEl("input", {
-    className: "campo-input",
-    attrs: {
-      id: "cfg-novo-posto",
-      type: "text",
-      maxlength: String(MAX_POSTO_LENGTH),
-      placeholder: "Ex.: Portaria, CFTV, Salão, Doca",
-      disabled: dadosBloqueados ? "" : undefined,
-    },
-  });
-
-  const formPosto = criarEl("form", { className: "linha-form-inline" }, [
-    inputNovoPosto,
-    criarEl("button", {
-      className: "btn btn-secundario",
-      text: "Adicionar",
-      attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
-    }),
-  ]);
-  formPosto.addEventListener("submit", (evento) => {
-    evento.preventDefault();
-    if (dadosBloqueados) return;
-    const valor = inputNovoPosto.value.trim();
-    if (!valor) return;
-    onAdicionarPosto(valor);
-  });
-
-  const listaPostosEl =
-    postos.length > 0
-      ? criarEl(
-          "div",
-          { className: "lista-postos-tags" },
-          postos.map((posto) => {
-            const btnRem = criarEl("button", {
-              className: "posto-tag-remover",
-              text: "×",
-              attrs: {
-                type: "button",
-                "aria-label": `Remover posto ${posto}`,
-                disabled: dadosBloqueados ? "" : undefined,
-              },
-            });
-            btnRem.addEventListener("click", () => {
-              onRemoverPosto(posto);
-            });
-            return criarEl("span", { className: "posto-tag" }, [
-              criarEl("span", { text: posto }),
-              btnRem,
-            ]);
-          }),
-        )
-      : criarEl("p", {
-          className: "campo-ajuda",
-          text: "Nenhum posto cadastrado. Você pode adicionar sugestões aqui ou digitar livremente na alocação do dia.",
-        });
-
-  const inputMinimo = criarEl("input", {
-    className: "campo-input",
-    attrs: {
-      id: "cfg-minimo-equipe",
-      type: "number",
-      min: "1",
-      max: "200",
-      step: "1",
-      value: minimoAtual !== null ? String(minimoAtual) : "",
-      placeholder: "Desativado (deixe em branco)",
-      disabled: dadosBloqueados ? "" : undefined,
-    },
-  });
-
-  const formMinimo = criarEl("form", { className: "linha-form-inline" }, [
-    inputMinimo,
-    criarEl("button", {
-      className: "btn btn-secundario",
-      text: "Salvar",
-      attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
-    }),
-  ]);
-  formMinimo.addEventListener("submit", (evento) => {
-    evento.preventDefault();
-    if (dadosBloqueados) return;
-    const bruto = inputMinimo.value.trim();
-    onDefinirMinimoEquipe(bruto === "" ? null : Number(bruto));
-  });
-
-  const cardOperacao = criarEl("section", { className: "card" }, [
-    criarEl("h2", { className: "titulo-secao", text: "Alerta da semana e postos" }),
-    criarEl("div", { className: "campo-grupo" }, [
-      criarEl("label", {
-        className: "campo-rotulo",
-        text: "Alerta de equipe reduzida na aba Semana (mínimo de disponíveis no dia)",
-        attrs: { for: "cfg-minimo-equipe" },
-      }),
-      formMinimo,
-      criarEl("p", {
-        className: "campo-ajuda",
-        text: "Quando preenchido, dias abertos com menos pessoas disponíveis que esse número ganham destaque na visão semanal.",
-      }),
-    ]),
-    criarEl("details", { className: "acordeao-legal" }, [
+  const secaoPrivacidade = criarEl(
+    "details",
+    { className: "acordeao-legal", attrs: { open: "" } },
+    [
       criarEl("summary", {
         className: "acordeao-titulo",
-        text: `Postos da Prevenção de Perdas (${postos.length})`,
+        text: "Política de Privacidade e Proteção de Dados (LGPD)",
       }),
-      criarEl("p", {
-        className: "campo-ajuda bloco-espacado",
-        text: "Os postos principais (incluindo Gestão) já vêm cadastrados. Adicione novos postos ou remova conforme a necessidade da loja.",
-      }),
-      criarEl("div", { className: "campo-grupo bloco-espacado" }, [
-        formPosto,
-        listaPostosEl,
-        dadosLocais.configuracoes?.postosPersonalizados && typeof onRestaurarPostosPadrao === "function"
-          ? criarEl("div", { className: "acoes-linha bloco-espacado" }, [
-              (() => {
-                const btnRest = criarEl("button", {
-                  className: "btn btn-secundario btn-compacto",
-                  text: "Restaurar postos padrão",
-                  attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-                });
-                btnRest.addEventListener("click", () => onRestaurarPostosPadrao());
-                return btnRest;
-              })(),
-            ])
-          : null,
-      ]),
-    ]),
-  ]);
-
-  // 4. Referência dos 7 grupos de Prevenção de Perdas
-  const grupos = Array.isArray(gruposConfig?.grupos) ? gruposConfig.grupos : [];
-  const listaGruposRef = criarEl(
-    "div",
-    { className: "lista-grupos-ref" },
-    grupos.map((g) => {
-      const ciclo = descreverCicloGrupo(g);
-      return criarEl("div", { className: "grupo-ref-item" }, [
-        criarEl("div", { className: "grupo-ref-topo" }, [
-          criarEl("div", { className: "alocacao-identidade" }, [
-            criarEl("strong", { text: `Grupo ${g.nome}` }),
-            criarEl("span", {
-              className: g.perfil === "gestao" ? "pill-cargo pill-cargo-lider" : "pill-cargo",
-              text: g.perfil === "gestao" ? "Gestão" : "Operação",
-            }),
-          ]),
-          criarEl("span", {
-            className: ciclo?.vigenteAte ? "pill-parcial" : "pill-completo",
-            text: ciclo?.vigenteAte
-              ? `Parcial até ${formatarDataBR(ciclo.vigenteAte)}`
-              : `Ciclo de ${ciclo?.totalSemanas || 4} semanas`,
-          }),
+      criarEl("div", { className: "legal-conteudo" }, [
+        criarEl("p", {
+          className: "campo-ajuda",
+          text: "Base legal e diretrizes de proteção de dados em conformidade com a Lei nº 13.709/2018 (LGPD). Última atualização: 27/12/2026.",
+        }),
+        criarBlocoArtigoLegal("1. Finalidade e escopo do tratamento", [
+          "Os dados registrados no Escala Builder são utilizados exclusivamente para organizar a disponibilidade diária, alocação de postos, QRF e ausências da equipe de Prevenção de Perdas entre os gestores autorizados.",
+          "Os dados nunca são comercializados, cedidos a terceiros, indexados por buscadores ou utilizados para fins publicitários.",
         ]),
-        ciclo
-          ? criarEl(
-              "ul",
-              { className: "lista-ciclo" },
-              ciclo.semanas.map((s) =>
-                criarEl("li", { className: "ciclo-item" }, [
-                  criarEl("span", { className: "ciclo-semana", text: `Semana ${s.numero}` }),
-                  criarEl("span", { className: "ciclo-folgas", text: s.folgas }),
-                ]),
-              ),
-            )
-          : null,
-      ]);
-    }),
+        criarBlocoArtigoLegal("2. Quais dados são armazenados em nuvem", [
+          "Para permitir o uso sincronizado entre o computador da gestão e celulares autorizados, os registros são armazenados em banco de dados em nuvem (Cloudflare D1), restrito por login individual obrigatório, além de cópia temporária local no navegador para continuidade em caso de queda de conexão.",
+          "Contas de acesso: nome de exibição, nome de usuário, perfil (Administrador ou Gestor) e senha armazenada em formato criptografado irreversível. Não coletamos e-mail pessoal nem telefone para login.",
+          "Equipe operacional: apenas os dados mínimos necessários cadastrados pelos gestores (preferencialmente primeiro e segundo nome, matrícula opcional, cargo, grupo de folga, turno/posto padrão ou mensal, habilitação em CFTV, registros de ausência/troca e alocações diárias).",
+        ]),
+        criarBlocoArtigoLegal("3. Proibição de dados pessoais sensíveis", [
+          "Em respeito ao princípio da minimização e ao art. 5º, II, da LGPD, é expressamente vedado nas diretrizes de uso registrar dados sensíveis ou documentos desnecessários em qualquer campo do sistema, especialmente em observações.",
+          "Nunca informe CPF, RG, endereço residencial, telefone pessoal, e-mail pessoal, número de CID, diagnósticos médicos, laudos, anexos de atestados ou ocorrências disciplinares. Em atestados ou afastamentos, registre apenas o período e o tipo de ausência.",
+        ]),
+        criarBlocoArtigoLegal("4. Segurança e controle de acesso", [
+          "Não existe área pública de consulta de colaboradores ou escalas. Todo acesso depende de conta individual criada e controlada pelo Administrador, com tráfego criptografado (HTTPS), sessões protegidas e bloqueio temporário contra tentativas excessivas de login.",
+          "O Administrador pode desativar ou excluir contas a qualquer momento, encerrando imediatamente as sessões ativas daquele usuário em todos os dispositivos.",
+        ]),
+        criarBlocoArtigoLegal("5. Retenção, exclusão e direitos dos titulares", [
+          "Os dados devem ser mantidos apenas enquanto houver necessidade operacional. Ao desligar um colaborador, recomenda-se excluir definitivamente o cadastro quando o histórico não for mais necessário.",
+          "O Administrador pode exportar toda a base (backup JSON) ou eliminar permanentemente todos os dados da nuvem e do navegador a qualquer momento pela aba Dados.",
+          "Qualquer titular ou gestor pode solicitar confirmação, correção ou eliminação definitiva de dados pelo canal de contato do desenvolvedor em eltonmarques.com ou diretamente ao Administrador do sistema.",
+        ]),
+      ]),
+    ],
   );
 
-  const cardGruposRef = criarEl("section", { className: "card" }, [
-    criarEl("h2", { className: "titulo-secao", text: "Grupos de Prevenção de Perdas" }),
-    criarEl("p", {
-      className: "texto-suave",
-      text: "Operação (7 grupos): D1, D4 e HP1 completos (4 semanas); D2, D3, HP2 e I1 parciais até 03/01/2027. Gestão (3 grupos): X, Y e Z (ciclo de 3 semanas).",
+  const secaoTermos = criarEl("details", { className: "acordeao-legal" }, [
+    criarEl("summary", {
+      className: "acordeao-titulo",
+      text: "Termos de Uso e Responsabilidade",
     }),
-    criarEl("details", { className: "acordeao-legal" }, [
-      criarEl("summary", { className: "acordeao-titulo", text: "Ver ciclos dos 10 grupos" }),
-      listaGruposRef,
-    ]),
-  ]);
-
-  // 5. Backup JSON (Exportar e Importar com prévia atômica)
-  const btnExportar = criarEl("button", {
-    className: "btn btn-secundario",
-    text: "Exportar backup (.json)",
-    attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-  });
-  btnExportar.addEventListener("click", () => {
-    try {
-      const conteudo = exportarBackupJSON(dadosLocais);
-      const blob = new Blob([conteudo], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `escala-builder-backup-${dataHojeISO}.json`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      onAtualizarEstadoConfig({
-        mensagem: "Backup JSON exportado com sucesso.",
-        tipoMensagem: "sucesso",
-      });
-    } catch (erro) {
-      onAtualizarEstadoConfig({
-        mensagem: erro instanceof Error ? erro.message : "Não foi possível exportar o backup.",
-        tipoMensagem: "erro",
-      });
-    }
-  });
-
-  const inputArquivo = criarEl("input", {
-    className: "sr-only",
-    attrs: { id: "cfg-importar-arquivo", type: "file", accept: "application/json,.json" },
-  });
-  inputArquivo.addEventListener("change", async () => {
-    const arquivo = inputArquivo.files && inputArquivo.files[0];
-    if (!arquivo) return;
-    try {
-      const texto = await arquivo.text();
-      inputArquivo.value = "";
-      const gruposIds = grupos.map((g) => g.id);
-      const analise = analisarBackupJSON(texto, gruposIds);
-      if (!analise.ok) {
-        onAtualizarEstadoConfig({
-          backupPendente: null,
-          mensagem: `Backup rejeitado: ${analise.erro}`,
-          tipoMensagem: "erro",
-        });
-        return;
-      }
-      onAtualizarEstadoConfig({
-        backupPendente: {
-          textoJSON: texto,
-          nomeArquivo: arquivo.name,
-          previa: analise.previa,
-        },
-        mensagem: null,
-      });
-    } catch {
-      inputArquivo.value = "";
-      onAtualizarEstadoConfig({
-        backupPendente: null,
-        mensagem: "Não foi possível ler o arquivo selecionado.",
-        tipoMensagem: "erro",
-      });
-    }
-  });
-
-  const labelImportar = criarEl(
-    "label",
-    { className: "btn btn-secundario", attrs: { for: "cfg-importar-arquivo", tabindex: "0" } },
-    [criarEl("span", { text: "Importar backup (.json)" })],
-  );
-  labelImportar.addEventListener("keydown", (evento) => {
-    if (evento.key === "Enter" || evento.key === " ") {
-      evento.preventDefault();
-      inputArquivo.click();
-    }
-  });
-
-  const filhosBackup = [
-    criarEl("h2", { className: "titulo-secao", text: "Backup JSON" }),
-    criarEl("p", {
-      className: "texto-suave",
-      text: "Exporte sua equipe, exceções, postos e escalas diárias em um arquivo local ou restaure um backup salvo anteriormente.",
-    }),
-    criarEl("div", { className: "acoes-linha" }, [btnExportar, labelImportar, inputArquivo]),
-  ];
-
-  if (estadoConfig.backupPendente) {
-    const { nomeArquivo, previa, textoJSON } = estadoConfig.backupPendente;
-    const btnConfirmarImport = criarEl("button", {
-      className: "btn btn-primario",
-      text: "Confirmar importação",
-      attrs: { type: "button" },
-    });
-    btnConfirmarImport.addEventListener("click", () => {
-      onImportarBackup(textoJSON);
-    });
-
-    const btnCancelarImport = criarEl("button", {
-      className: "btn btn-secundario",
-      text: "Cancelar",
-      attrs: { type: "button" },
-    });
-    btnCancelarImport.addEventListener("click", () => {
-      onAtualizarEstadoConfig({ backupPendente: null });
-    });
-
-    const resumoPrevia =
-      `Prévia de "${nomeArquivo}": ${previa.colaboradoresAtivos} colaborador(es) ativo(s)` +
-      (previa.colaboradoresInativos > 0 ? ` e ${previa.colaboradoresInativos} inativo(s)` : "") +
-      `, ${previa.totalExcecoes} exceção(ões), ${previa.totalDiasEscala} dia(s) com ajustes e ${previa.totalPostos} posto(s). Importar substituirá os dados locais atuais.`;
-
-    filhosBackup.push(
-      criarEl(
-        "div",
-        { className: "caixa-confirmacao", attrs: { role: "region", "aria-label": "Prévia do backup" } },
-        [
-          criarEl("p", { className: "caixa-confirmacao-texto", text: resumoPrevia }),
-          criarEl("div", { className: "acoes-linha" }, [btnCancelarImport, btnConfirmarImport]),
-        ],
-      ),
-    );
-  }
-
-  const cardBackup = criarEl("section", { className: "card" }, filhosBackup);
-
-  // 6. Instalar aplicativo
-  const filhosInstalar = [
-    criarEl("h2", { className: "titulo-secao", text: "Instalar aplicativo" }),
-  ];
-  if (emModoStandalone) {
-    filhosInstalar.push(
-      criarEl("p", {
-        className: "texto-suave",
-        text: "O Escala Builder já está instalado neste aparelho e pronto para uso offline.",
-      }),
-    );
-  } else if (podeInstalarPWA && typeof onInstalarPWA === "function") {
-    const btnInstalar = criarEl("button", {
-      className: "btn btn-primario",
-      text: "Instalar app",
-      attrs: { type: "button" },
-    });
-    btnInstalar.addEventListener("click", onInstalarPWA);
-    filhosInstalar.push(
-      criarEl("p", {
-        className: "texto-suave",
-        text: "Instale na tela inicial do aparelho para abrir rápido mesmo sem internet.",
-      }),
-      criarEl("div", { className: "acoes-linha" }, [btnInstalar]),
-    );
-  } else if (appInstalado) {
-    filhosInstalar.push(
-      criarEl("p", {
-        className: "texto-suave",
-        text: "O Escala Builder já está instalado neste aparelho. Abra direto pela tela inicial.",
-      }),
-    );
-  } else {
-    filhosInstalar.push(
-      criarEl("p", {
-        className: "texto-suave",
-        text: 'Android (Chrome): toque no menu do navegador e escolha "Instalar app" ou "Adicionar à tela inicial".',
-      }),
-      criarEl("p", {
-        className: "texto-suave",
-        text: 'iPhone (Safari): toque em Compartilhar e depois em "Adicionar à Tela de Início".',
-      }),
-    );
-  }
-  const cardInstalar = criarEl("section", { className: "card" }, filhosInstalar);
-
-  // 7. Apagar todos os dados (nuvem + cache local, apenas Admin quando autenticado)
-  const podeApagarTudo = !usuario || usuario.papel === "admin";
-  const filhosApagar = [
-    criarEl("h2", {
-      className: "titulo-secao",
-      text: usuario ? "Apagar todos os dados da nuvem" : "Apagar todos os dados locais",
-    }),
-    criarEl("p", {
-      className: "texto-suave",
-      text: usuario
-        ? "Remove permanentemente a equipe cadastrada, exceções, trocas, postos e escalas diárias da nuvem e deste aparelho (mantendo as contas de acesso)."
-        : "Remove permanentemente a equipe cadastrada, exceções, trocas, postos e escalas diárias salvas neste navegador.",
-    }),
-  ];
-
-  if (!podeApagarTudo) {
-    filhosApagar.push(
+    criarEl("div", { className: "legal-conteudo" }, [
       criarEl("p", {
         className: "campo-ajuda",
-        text: "Apenas contas com perfil Administrador podem apagar todos os dados na nuvem.",
+        text: "Ao acessar e utilizar o Escala Builder, o usuário declara ciência e concordância com as condições abaixo.",
       }),
-    );
-  } else if (estadoConfig.confirmandoLimpeza) {
-    const btnConfirmarLimpeza = criarEl("button", {
-      className: "btn btn-perigo",
-      text: "Sim, apagar tudo",
-      attrs: { type: "button" },
-    });
-    btnConfirmarLimpeza.addEventListener("click", () => {
-      onApagarDados();
-    });
-
-    const btnCancelarLimpeza = criarEl("button", {
-      className: "btn btn-secundario",
-      text: "Cancelar",
-      attrs: { type: "button" },
-    });
-    btnCancelarLimpeza.addEventListener("click", () => {
-      onAtualizarEstadoConfig({ confirmandoLimpeza: false });
-    });
-
-    filhosApagar.push(
-      criarEl("div", { className: "caixa-confirmacao", attrs: { role: "alert" } }, [
-        criarEl("p", {
-          className: "caixa-confirmacao-texto",
-          text: "Esta ação não pode ser desfeita. Faça um backup JSON antes se quiser preservar o cadastro da equipe e o histórico.",
-        }),
-        criarEl("div", { className: "acoes-linha" }, [btnCancelarLimpeza, btnConfirmarLimpeza]),
+      criarBlocoArtigoLegal("1. Caráter auxiliar e não oficial", [
+        "O Escala Builder é uma ferramenta de apoio operacional e não substitui escalas oficiais da empresa, sistemas de ponto eletrônico, controles de Recursos Humanos nem normativas corporativas. Em caso de divergência, prevalece sempre a escala oficial.",
       ]),
-    );
-  } else {
-    const btnPedirLimpeza = criarEl("button", {
-      className: "btn btn-perigo",
-      text: usuario ? "Apagar todos os dados" : "Apagar dados locais",
-      attrs: { type: "button" },
-    });
-    btnPedirLimpeza.addEventListener("click", () => {
-      onAtualizarEstadoConfig({ confirmandoLimpeza: true, mensagem: null });
-    });
-    filhosApagar.push(criarEl("div", { className: "acoes-linha" }, [btnPedirLimpeza]));
-  }
-
-  const cardApagar = criarEl("section", { className: "card" }, filhosApagar);
-
-  // 8. Sobre, privacidade (LGPD) e histórico de versões
-  const detalhesPrivacidade = criarEl("details", { className: "acordeao-legal" }, [
-    criarEl("summary", { className: "acordeao-titulo", text: "Privacidade e LGPD" }),
-    criarEl("ul", { className: "lista-legal" }, [
-      criarEl("li", {
-        text: "Os dados da equipe ficam armazenados em banco Cloudflare D1 protegido por login obrigatório individual, com senhas protegidas por PBKDF2-SHA256 e sessões em cookie HttpOnly SameSite=Strict.",
-      }),
-      criarEl("li", {
-        text: "Nenhum nome real de colaborador, chave de API ou credencial faz parte do código-fonte ou do repositório.",
-      }),
-      criarEl("li", {
-        text: "Boas práticas de LGPD: evite registrar CID, diagnósticos médicos, CPF ou documentos sensíveis nos campos de observação, e encerre a sessão ao sair de computadores compartilhados.",
-      }),
-      criarEl("li", {
-        text: "Você pode exportar seus dados em backup JSON ou excluir tudo permanentemente a qualquer momento nesta tela.",
-      }),
-      criarEl("li", {
-        text: "Responsável pelo aplicativo: Elton Marques. Canal de contato disponível em eltonmarques.com para dúvidas ou solicitações.",
-      }),
+      criarBlocoArtigoLegal("2. Responsabilidade sobre os dados cadastrados", [
+        "O gestor autenticado é integralmente responsável pela veracidade, licitude e adequação das informações que insere, importa ou compartilha (inclusive textos copiados para aplicativos de mensagens), bem como pelo respeito às políticas internas de confidencialidade do seu ambiente de trabalho.",
+      ]),
+      criarBlocoArtigoLegal("3. Uso de credenciais e equipamentos compartilhados", [
+        "O usuário e a senha são pessoais e intransferíveis. Em computadores compartilhados da loja ou da sala da gestão, o usuário compromete-se a encerrar a sessão (Sair da conta) após o uso e a não salvar senhas em navegadores de acesso comum.",
+      ]),
+      criarBlocoArtigoLegal("4. Integridade de escalas parciais e disponibilidade", [
+        "Para grupos cuja escala oficial ainda não foi confirmada após o período vigente, o sistema não inventa nem projeta folgas futuras, exibindo alerta para conferência manual.",
+        "O aplicativo é disponibilizado no estado em que se encontra, sem garantia de disponibilidade ininterrupta. Recomenda-se realizar backups periódicos na aba Dados. O desenvolvedor não se responsabiliza por decisões trabalhistas ou operacionais tomadas sem conferência na escala oficial, nem pelo cadastro indevido de dados sensíveis ou sigilosos por usuários.",
+      ]),
     ]),
   ]);
 
-  const detalhesNovidades = criarEl("details", { className: "acordeao-legal" }, [
-    criarEl("summary", { className: "acordeao-titulo", text: "Histórico de versões" }),
+  const secaoNovidades = criarEl("details", { className: "acordeao-legal" }, [
+    criarEl("summary", { className: "acordeao-titulo", text: "Novidades do aplicativo" }),
     criarEl(
       "div",
       { className: "lista-changelog" },
       HISTORICO_VERSOES.map((entrada) =>
         criarEl("div", { className: "changelog-item" }, [
           criarEl("div", { className: "changelog-cabecalho" }, [
-            criarEl("span", { className: "changelog-versao", text: `v${entrada.versao}` }),
+            criarEl("span", { className: "changelog-versao", text: `Versão ${entrada.versao}` }),
             criarEl("span", { className: "changelog-data", text: entrada.data }),
           ]),
           criarEl(
@@ -1187,14 +1244,11 @@ export function renderConfig(container, contexto) {
     ),
   ]);
 
-  const cardSobre = criarEl("section", { className: "card" }, [
-    criarEl("h2", { className: "titulo-secao", text: "Sobre e privacidade" }),
-    criarEl("p", {
-      className: "texto-suave",
-      text: "Consulte os cuidados de privacidade (LGPD) e o histórico de versões do Escala Builder.",
-    }),
-    detalhesPrivacidade,
-    detalhesNovidades,
+  const cardLegalSobre = criarEl("section", { className: "card" }, [
+    criarEl("h3", { className: "titulo-secao", text: "Documentos legais e sobre" }),
+    secaoPrivacidade,
+    secaoTermos,
+    secaoNovidades,
     criarEl("div", { className: "bloco-creditos" }, [
       criarEl("p", { className: "campo-ajuda" }, [
         document.createTextNode(`Escala Builder · Versão ${versaoApp} · Desenvolvido por `),
@@ -1211,18 +1265,5 @@ export function renderConfig(container, contexto) {
     ]),
   ]);
 
-  const cardsFinais = [
-    cardConta,
-    cardAdminUsuarios,
-    cardAvisoNaoOficial,
-    cardAparencia,
-    cardOperacao,
-    cardGruposRef,
-    cardBackup,
-    cardInstalar,
-    cardApagar,
-    cardSobre,
-  ].filter(Boolean);
-
-  container.append(...cardsFinais);
+  container.append(cardAvisoNaoOficial, cardLegalSobre);
 }
