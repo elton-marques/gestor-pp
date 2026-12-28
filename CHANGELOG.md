@@ -4,6 +4,10 @@ Todas as mudanças relevantes do **Escala Builder** serão documentadas neste ar
 
 ## [Em preparação]
 
+## [2.5.0] - 2026-12-27
+- Adicionado o quadro **QRF do dia** na coluna lateral da Escala do Dia, listando em ordem cronológica os horários de QRF de todos os colaboradores alocados (com destaque para QRF atípico e botão **Alterar** direto).
+- Confirmação obrigatória adicionada em todas as ações de remoção e exclusão do aplicativo para evitar cliques acidentais: limpar escala do dia, remover colaborador do posto (na linha e no modal), remover ausências/períodos/trocas (na aba Dia e na aba Equipe), remover definição mensal e remover/restaurar postos em Configurações.
+
 ## [2.4.0] - 2026-12-27
 - Tela de Configurações reorganizada em 5 abas temáticas (`Conta`, `Operação`, `Aparência`, `Dados` e `Legal e Sobre`) para navegação mais clara e rápida.
 - Política de Privacidade (LGPD · Lei nº 13.709/2018) e Termos de Uso totalmente reescritos para refletir o armazenamento em nuvem (Cloudflare D1), proibição de dados pessoais sensíveis (CID, CPF, documentos e diagnósticos), responsabilidade sobre credenciais em equipamentos compartilhados e eliminação definitiva da base.

@@ -507,7 +507,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
                 attrs: { type: "button", "aria-label": `Remover definição de ${mISO}` },
               });
               btnRem.addEventListener("click", () => {
-                onRemoverAlocacaoMensal({ colaboradorId: colabEditando.id, mesISO: mISO });
+                onAtualizarEstadoEquipe({ confirmandoRemocaoMensalMes: mISO });
               });
               return criarEl("span", { className: "posto-tag" }, [
                 criarEl("span", { text: partes.join(" · ") }),
@@ -516,6 +516,38 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
             }),
           )
         : null;
+
+    let confRemMensalEl = null;
+    if (
+      estadoEquipe.confirmandoRemocaoMensalMes &&
+      mesesLista.some(([m]) => m === estadoEquipe.confirmandoRemocaoMensalMes)
+    ) {
+      const mesAlvo = estadoEquipe.confirmandoRemocaoMensalMes;
+      const btnCancM = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Cancelar",
+        attrs: { type: "button" },
+      });
+      btnCancM.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({ confirmandoRemocaoMensalMes: null });
+      });
+      const btnConfM = criarEl("button", {
+        className: "btn btn-perigo btn-compacto",
+        text: "Remover",
+        attrs: { type: "button" },
+      });
+      btnConfM.addEventListener("click", () => {
+        onAtualizarEstadoEquipe({ confirmandoRemocaoMensalMes: null });
+        onRemoverAlocacaoMensal({ colaboradorId: colabEditando.id, mesISO: mesAlvo });
+      });
+      confRemMensalEl = criarEl("div", { className: "caixa-confirmacao perigo" }, [
+        criarEl("p", {
+          className: "caixa-confirmacao-texto",
+          text: `Remover a definição mensal de ${formatarMesCurto(mesAlvo)}?`,
+        }),
+        criarEl("div", { className: "acoes-linha" }, [btnCancM, btnConfM]),
+      ]);
+    }
 
     corpoFilhos.push(
       criarEl("details", { className: "acordeao-legal", attrs: { open: mesesLista.length > 0 ? "" : undefined } }, [
@@ -548,6 +580,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
           ]),
           criarEl("div", { className: "acoes-linha" }, [btnSalvarMes]),
           tagsMeses,
+          confRemMensalEl,
         ]),
       ]),
     );
@@ -1123,18 +1156,43 @@ export function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal
             : "Troca (folga)"
           : ROTULOS_EXCECAO[item.tipo] || item.tipo;
 
-        const btnRem = criarEl("button", {
-          className: "btn-link-micro perigo",
-          text: "Remover",
-          attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-        });
-        btnRem.addEventListener("click", () => {
-          if (ehPeriodo) {
-            onRemoverPeriodoExcecoes({ colaboradorId: colabAlvo.id, datas: item.datas });
-          } else {
-            onRemoverExcecao({ colaboradorId: colabAlvo.id, dataISO: item.dataInicio });
-          }
-        });
+        const chaveAus = `${colabAlvo.id}:${item.dataInicio}:${item.dataFim}`;
+        const confirmandoAus = estadoEquipe.confirmandoRemocaoAusenciaKey === chaveAus;
+        let acaoRemEl = null;
+        if (confirmandoAus) {
+          const btnNao = criarEl("button", {
+            className: "btn-link-micro",
+            text: "Não",
+            attrs: { type: "button" },
+          });
+          btnNao.addEventListener("click", () => {
+            onAtualizarEstadoEquipe({ confirmandoRemocaoAusenciaKey: null });
+          });
+          const btnSim = criarEl("button", {
+            className: "btn-link-micro perigo",
+            text: "Sim, remover",
+            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+          });
+          btnSim.addEventListener("click", () => {
+            onAtualizarEstadoEquipe({ confirmandoRemocaoAusenciaKey: null });
+            if (ehPeriodo) {
+              onRemoverPeriodoExcecoes({ colaboradorId: colabAlvo.id, datas: item.datas });
+            } else {
+              onRemoverExcecao({ colaboradorId: colabAlvo.id, dataISO: item.dataInicio });
+            }
+          });
+          acaoRemEl = criarEl("div", { className: "confirmacao-inline-mini" }, [btnNao, btnSim]);
+        } else {
+          const btnRem = criarEl("button", {
+            className: "btn-link-micro perigo",
+            text: "Remover",
+            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+          });
+          btnRem.addEventListener("click", () => {
+            onAtualizarEstadoEquipe({ confirmandoRemocaoAusenciaKey: chaveAus });
+          });
+          acaoRemEl = btnRem;
+        }
 
         return criarEl("li", { className: "excecao-item" }, [
           criarEl("div", { className: "excecao-info" }, [
@@ -1142,7 +1200,7 @@ export function renderModalAusencias(modalEl, contexto, gruposPorId, fecharModal
             criarEl("span", { className: "excecao-tipo", text: tipoTxt }),
             item.obs ? criarEl("span", { className: "ausente-obs", text: item.obs }) : null,
           ]),
-          btnRem,
+          acaoRemEl,
         ]);
       }),
     );
@@ -1633,18 +1691,53 @@ export function renderEquipe(container, contexto) {
             .filter(Boolean)
             .join(" · ");
 
-          const btnRem = criarEl("button", {
-            className: "btn-link-micro perigo",
-            text: "Remover",
-            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-          });
-          btnRem.addEventListener("click", () => {
-            if (ehPeriodo) {
-              contexto.onRemoverPeriodoExcecoes({ colaboradorId: item.colab.id, datas: item.datas });
-            } else {
-              contexto.onRemoverExcecao({ colaboradorId: item.colab.id, dataISO: item.dataInicio });
-            }
-          });
+          const chaveAusGeral = `${item.colab.id}:${item.dataInicio}:${item.dataFim}`;
+          const confirmandoAusGeral =
+            estadoEquipe.confirmandoRemocaoAusenciaKey === chaveAusGeral;
+          let acaoGeralEl = null;
+          if (confirmandoAusGeral) {
+            const btnNao = criarEl("button", {
+              className: "btn-link-micro",
+              text: "Não",
+              attrs: { type: "button" },
+            });
+            btnNao.addEventListener("click", () => {
+              onAtualizarEstadoEquipe({ confirmandoRemocaoAusenciaKey: null });
+            });
+            const btnSim = criarEl("button", {
+              className: "btn-link-micro perigo",
+              text: "Sim, remover",
+              attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+            });
+            btnSim.addEventListener("click", () => {
+              onAtualizarEstadoEquipe({ confirmandoRemocaoAusenciaKey: null });
+              if (ehPeriodo) {
+                contexto.onRemoverPeriodoExcecoes({
+                  colaboradorId: item.colab.id,
+                  datas: item.datas,
+                });
+              } else {
+                contexto.onRemoverExcecao({
+                  colaboradorId: item.colab.id,
+                  dataISO: item.dataInicio,
+                });
+              }
+            });
+            acaoGeralEl = criarEl("div", { className: "confirmacao-inline-mini" }, [
+              btnNao,
+              btnSim,
+            ]);
+          } else {
+            const btnRem = criarEl("button", {
+              className: "btn-link-micro perigo",
+              text: "Remover",
+              attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+            });
+            btnRem.addEventListener("click", () => {
+              onAtualizarEstadoEquipe({ confirmandoRemocaoAusenciaKey: chaveAusGeral });
+            });
+            acaoGeralEl = btnRem;
+          }
 
           return criarEl("li", { className: "equipe-linha-limpa" }, [
             criarEl("div", { className: "alocacao-resumo-pessoa" }, [
@@ -1655,7 +1748,7 @@ export function renderEquipe(container, contexto) {
               criarEl("p", { className: "colab-meta", text: metaTxt }),
               item.obs ? criarEl("span", { className: "ausente-obs", text: item.obs }) : null,
             ]),
-            btnRem,
+            acaoGeralEl,
           ]);
         }),
       );

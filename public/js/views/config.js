@@ -21,6 +21,14 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.5.0",
+    data: "27/12/2026",
+    itens: [
+      "Novo quadro QRF do dia na Escala do Dia mostrando todos os colaboradores alocados agrupados pelo horário de QRF, com ajuste rápido.",
+      "Confirmação de segurança obrigatória antes de limpar a escala do dia, remover colaborador do posto, excluir ausências, remover definições mensais ou remover postos.",
+    ],
+  },
+  {
     versao: "2.4.0",
     data: "27/12/2026",
     itens: [
@@ -702,7 +710,11 @@ export function renderConfig(container, contexto) {
                 },
               });
               btnRem.addEventListener("click", () => {
-                onRemoverPosto(posto);
+                onAtualizarEstadoConfig({
+                  confirmandoRemocaoPosto: posto,
+                  confirmandoRestaurarPostos: false,
+                  mensagem: null,
+                });
               });
               return criarEl("span", { className: "posto-tag" }, [
                 criarEl("span", { text: posto }),
@@ -714,6 +726,38 @@ export function renderConfig(container, contexto) {
             className: "campo-ajuda",
             text: "Nenhum posto cadastrado. Adicione os postos da loja acima.",
           });
+
+    let caixaConfirmacaoPosto = null;
+    if (estadoConfig.confirmandoRemocaoPosto) {
+      const postoAlvo = estadoConfig.confirmandoRemocaoPosto;
+      const btnCancP = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Cancelar",
+        attrs: { type: "button" },
+      });
+      btnCancP.addEventListener("click", () => {
+        onAtualizarEstadoConfig({ confirmandoRemocaoPosto: null });
+      });
+      const btnConfP = criarEl("button", {
+        className: "btn btn-perigo btn-compacto",
+        text: "Sim, remover posto",
+        attrs: { type: "button" },
+      });
+      btnConfP.addEventListener("click", () => {
+        onRemoverPosto(postoAlvo);
+      });
+      caixaConfirmacaoPosto = criarEl(
+        "div",
+        { className: "caixa-confirmacao perigo bloco-espacado", attrs: { role: "alert" } },
+        [
+          criarEl("p", {
+            className: "caixa-confirmacao-texto",
+            text: `Remover o posto "${postoAlvo}" da lista da Prevenção de Perdas?`,
+          }),
+          criarEl("div", { className: "acoes-linha" }, [btnCancP, btnConfP]),
+        ],
+      );
+    }
 
     const inputMinimo = criarEl("input", {
       className: "campo-input",
@@ -744,17 +788,53 @@ export function renderConfig(container, contexto) {
       onDefinirMinimoEquipe(bruto === "" ? null : Number(bruto));
     });
 
-    const btnRestaurarPostos =
+    let blocoRestaurarPostos = null;
+    if (
       dadosLocais.configuracoes?.postosPersonalizados &&
       typeof onRestaurarPostosPadrao === "function"
-        ? criarEl("button", {
-            className: "btn btn-secundario btn-compacto",
-            text: "Restaurar postos padrão",
-            attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-          })
-        : null;
-    if (btnRestaurarPostos) {
-      btnRestaurarPostos.addEventListener("click", () => onRestaurarPostosPadrao());
+    ) {
+      if (estadoConfig.confirmandoRestaurarPostos) {
+        const btnCancR = criarEl("button", {
+          className: "btn btn-secundario btn-compacto",
+          text: "Cancelar",
+          attrs: { type: "button" },
+        });
+        btnCancR.addEventListener("click", () => {
+          onAtualizarEstadoConfig({ confirmandoRestaurarPostos: false });
+        });
+        const btnConfR = criarEl("button", {
+          className: "btn btn-primario btn-compacto",
+          text: "Confirmar restauração",
+          attrs: { type: "button" },
+        });
+        btnConfR.addEventListener("click", () => onRestaurarPostosPadrao());
+        blocoRestaurarPostos = criarEl(
+          "div",
+          { className: "caixa-confirmacao bloco-espacado", attrs: { role: "alert" } },
+          [
+            criarEl("p", {
+              className: "caixa-confirmacao-texto",
+              text: "Restaurar a lista padrão de postos da Prevenção de Perdas? Postos adicionados manualmente serão removidos da lista.",
+            }),
+            criarEl("div", { className: "acoes-linha" }, [btnCancR, btnConfR]),
+          ],
+        );
+      } else {
+        const btnRest = criarEl("button", {
+          className: "btn btn-secundario btn-compacto",
+          text: "Restaurar postos padrão",
+          attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+        });
+        btnRest.addEventListener("click", () => {
+          onAtualizarEstadoConfig({
+            confirmandoRestaurarPostos: true,
+            confirmandoRemocaoPosto: null,
+          });
+        });
+        blocoRestaurarPostos = criarEl("div", { className: "acoes-linha bloco-espacado" }, [
+          btnRest,
+        ]);
+      }
     }
 
     const listaGruposRef = criarEl(
@@ -803,9 +883,8 @@ export function renderConfig(container, contexto) {
         }),
         formPosto,
         listaPostosEl,
-        btnRestaurarPostos
-          ? criarEl("div", { className: "acoes-linha bloco-espacado" }, [btnRestaurarPostos])
-          : null,
+        caixaConfirmacaoPosto,
+        blocoRestaurarPostos,
       ]),
       criarEl("section", { className: "card" }, [
         criarEl("h3", { className: "titulo-secao", text: "Alerta de equipe reduzida" }),

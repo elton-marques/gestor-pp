@@ -168,6 +168,104 @@ export function obterTextoIntervaloTurno(turnoId, ehDiaEspecial = false) {
   return `${ref.semana.intervalo[0]} às ${ref.semana.intervalo[1]}`;
 }
 
+function extrairMinutosInicioQrf(texto) {
+  const m = String(texto || "").match(/(\d{1,2}):(\d{2})/);
+  if (!m) return 9999;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+/**
+ * Resolve o horário efetivo de QRF de um colaborador alocado no dia:
+ * 1) QRF atípico salvo no dia (item.intervaloDia)
+ * 2) QRF do horário especial de domingo/feriado (item.horarioDia)
+ * 3) QRF padrão do turno (Abertura, Intermédio ou Fechamento)
+ */
+export function resolverQrfColaboradorNoDia(item, ehDiaEspecial = false) {
+  if (!item || !item.alocadoNoDia) return null;
+  const intAtipico = typeof item.intervaloDia === "string" ? item.intervaloDia.trim() : "";
+  if (intAtipico) {
+    return {
+      horario: intAtipico,
+      ordemMinutos: extrairMinutosInicioQrf(intAtipico),
+      atipico: true,
+    };
+  }
+  if (ehDiaEspecial && item.horarioDia) {
+    const hEsp = obterHorarioEspecial(item.horarioDia);
+    if (hEsp && Array.isArray(hEsp.intervalo) && hEsp.intervalo.length >= 2) {
+      const txt = `${hEsp.intervalo[0]} às ${hEsp.intervalo[1]}`;
+      return {
+        horario: txt,
+        ordemMinutos: extrairMinutosInicioQrf(txt),
+        atipico: false,
+      };
+    }
+  }
+  if (ehDiaEspecial && item.turnoAlocadoDia === "fechamento") {
+    return {
+      horario: "A definir (13:10 ou 14:20)",
+      ordemMinutos: 9998,
+      atipico: false,
+    };
+  }
+  const padrao = obterTextoIntervaloTurno(item.turnoAlocadoDia, ehDiaEspecial);
+  if (!padrao) {
+    return {
+      horario: "A definir",
+      ordemMinutos: 9999,
+      atipico: false,
+    };
+  }
+  return {
+    horario: padrao,
+    ordemMinutos: extrairMinutosInicioQrf(padrao),
+    atipico: false,
+  };
+}
+
+/**
+ * Agrupa todos os colaboradores alocados no dia por faixa de horário de QRF,
+ * ordenados cronologicamente (do QRF mais cedo ao mais tarde).
+ */
+export function agruparQrfDoDia(disponiveis, ehDiaEspecial = false) {
+  const mapa = new Map();
+
+  for (const item of disponiveis || []) {
+    if (!item || !item.alocadoNoDia) continue;
+    const qrf = resolverQrfColaboradorNoDia(item, ehDiaEspecial);
+    if (!qrf) continue;
+    const chave = qrf.horario;
+    if (!mapa.has(chave)) {
+      mapa.set(chave, {
+        horario: qrf.horario,
+        ordemMinutos: qrf.ordemMinutos,
+        itens: [],
+      });
+    }
+    mapa.get(chave).itens.push({ item, qrf });
+  }
+
+  const grupos = Array.from(mapa.values()).sort((a, b) => {
+    if (a.ordemMinutos !== b.ordemMinutos) return a.ordemMinutos - b.ordemMinutos;
+    return a.horario.localeCompare(b.horario, "pt-BR", { sensitivity: "base" });
+  });
+
+  for (const g of grupos) {
+    g.itens.sort((a, b) => {
+      const rA = obterOrdemPosto(a.item.postoAlocadoDia);
+      const rB = obterOrdemPosto(b.item.postoAlocadoDia);
+      if (rA !== rB) return rA - rB;
+      return encurtarNomeColaborador(a.item.colaborador.nome).localeCompare(
+        encurtarNomeColaborador(b.item.colaborador.nome),
+        "pt-BR",
+        { sensitivity: "base" },
+      );
+    });
+  }
+
+  return grupos;
+}
+
 /**
  * Classifica um único colaborador em uma data específica, sem projetar semanas não confirmadas.
  */

@@ -57,7 +57,7 @@ import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
 import { criarEl, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.4.0";
+const VERSAO_APP = "2.5.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -101,9 +101,11 @@ const estado = {
     filtroCargo: "todos",
     modalPosto: null,
     modalQrf: null,
+    confirmacao: null,
     modalAusenciaAberto: false,
     ausenciaColabId: null,
     erroModalAusencia: null,
+    confirmandoRemocaoAusenciaKey: null,
     ausenciaForm: {
       aba: "atestado",
       dataInicio: hojeInicial,
@@ -136,6 +138,8 @@ const estado = {
     modalAusenciaColabId: null,
     modalAusenciaGlobal: false,
     confirmandoExclusaoId: null,
+    confirmandoRemocaoAusenciaKey: null,
+    confirmandoRemocaoMensalMes: null,
     erroModal: null,
     mesMensalSelecionado: hojeInicial.slice(0, 7),
     importacao: {
@@ -163,6 +167,8 @@ const estado = {
     secaoAtiva: "conta",
     backupPendente: null,
     confirmandoLimpeza: false,
+    confirmandoRemocaoPosto: null,
+    confirmandoRestaurarPostos: false,
     usuarios: null,
     redefinindoSenhaUsuarioId: null,
     confirmandoExclusaoUsuarioId: null,
@@ -661,13 +667,17 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
 
   estado.telaDia.modalPosto = null;
   estado.telaDia.modalQrf = null;
+  estado.telaDia.confirmacao = null;
   estado.telaDia.modalAusenciaAberto = false;
   estado.telaDia.erroModalAusencia = null;
+  estado.telaDia.confirmandoRemocaoAusenciaKey = null;
   estado.telaEquipe.modalAberto = null;
   estado.telaEquipe.modalColaboradorId = null;
   estado.telaEquipe.modalAusenciaColabId = null;
   estado.telaEquipe.modalAusenciaGlobal = false;
   estado.telaEquipe.confirmandoExclusaoId = null;
+  estado.telaEquipe.confirmandoRemocaoAusenciaKey = null;
+  estado.telaEquipe.confirmandoRemocaoMensalMes = null;
   estado.telaEquipe.erroModal = null;
 
   if (aba === "dia") {
@@ -679,8 +689,10 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
       filtroCargo: "todos",
       modalPosto: null,
       modalQrf: null,
+      confirmacao: null,
       modalAusenciaAberto: false,
       erroModalAusencia: null,
+      confirmandoRemocaoAusenciaKey: null,
       mensagem: null,
     };
   } else if (aba === "semana") {
@@ -711,6 +723,8 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
       secaoAtiva: "conta",
       backupPendente: null,
       confirmandoLimpeza: false,
+      confirmandoRemocaoPosto: null,
+      confirmandoRestaurarPostos: false,
       redefinindoSenhaUsuarioId: null,
       confirmandoExclusaoUsuarioId: null,
       mensagem: null,
@@ -1487,6 +1501,7 @@ function renderizarAbaAtiva() {
           agendarSyncNuvem();
           estado.telaConfig = {
             ...estado.telaConfig,
+            confirmandoRemocaoPosto: null,
             mensagem: `Posto "${nomePosto}" removido.`,
             tipoMensagem: "sucesso",
           };
@@ -1507,6 +1522,7 @@ function renderizarAbaAtiva() {
           agendarSyncNuvem();
           estado.telaConfig = {
             ...estado.telaConfig,
+            confirmandoRestaurarPostos: false,
             mensagem: "Os postos padrão da Prevenção de Perdas foram restaurados.",
             tipoMensagem: "sucesso",
           };
@@ -1959,16 +1975,20 @@ async function iniciar() {
         estado.telaEquipe.modalAberto = null;
         estado.telaDia.modalPosto = null;
         estado.telaDia.modalQrf = null;
+        estado.telaDia.confirmacao = null;
         estado.telaDia.modalAusenciaAberto = false;
         estado.telaDia.erroModalAusencia = null;
+        estado.telaDia.confirmandoRemocaoAusenciaKey = null;
       }
     });
     elModalApp.addEventListener("cancel", () => {
       estado.telaEquipe.modalAberto = null;
       estado.telaDia.modalPosto = null;
       estado.telaDia.modalQrf = null;
+      estado.telaDia.confirmacao = null;
       estado.telaDia.modalAusenciaAberto = false;
       estado.telaDia.erroModalAusencia = null;
+      estado.telaDia.confirmandoRemocaoAusenciaKey = null;
     });
   }
 

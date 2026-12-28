@@ -8,6 +8,7 @@ import {
   HORARIOS_ESPECIAIS_DOMFER,
   POSTOS_ESSENCIAIS_DOMFER_PP,
   POSTOS_ESSENCIAIS_PP,
+  agruparQrfDoDia,
   calcularDisponibilidadeDia,
   calcularResumoSemana,
   ehPostoEssencial,
@@ -17,6 +18,7 @@ import {
   obterOrdemPosto,
   obterTextoHorarioTurno,
   obterTextoIntervaloTurno,
+  resolverQrfColaboradorNoDia,
 } from "../public/js/disponibilidade.js";
 import {
   agruparAusentesDoDia,
@@ -645,4 +647,18 @@ test("v2.1: dia começa sem alocação automática (usa sugestões) e agrupa aus
   assert.equal(normalizarHoraHHMM("25:00"), null);
   assert.equal(somarMinutosHHMM("12:00", 90), "13:30");
   assert.equal(somarMinutosHHMM("12:00", 70), "13:10");
+
+  // Agrupamento cronológico do painel QRF do dia (padrão + atípico)
+  const gruposQrf = agruparQrfDoDia(diaReforco.disponiveis, false);
+  assert.deepEqual(
+    gruposQrf.map((g) => g.horario),
+    ["11:30 às 13:00", "12:00 às 13:30"],
+  );
+  assert.equal(gruposQrf[0].itens[0].qrf.atipico, false);
+  assert.equal(gruposQrf[1].itens[0].qrf.atipico, true);
+
+  // QRF de domingo respeita horário escolhido (dom_1000 -> 13:10 às 14:20)
+  const qrfDom = resolverQrfColaboradorNoDia(diaDom.disponiveis[0], true);
+  assert.equal(qrfDom.horario, "13:10 às 14:20");
+  assert.equal(qrfDom.atipico, false);
 });

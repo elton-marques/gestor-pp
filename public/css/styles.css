@@ -3905,3 +3905,52 @@ textarea {
   line-height: 1.5;
   color: var(--texto-secundario);
 }
+
+/* Painel QRF do dia e confirmações inline (v2.5.0) */
+.qrf-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+}
+
+.qrf-grupo-titulo {
+  margin: 0;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--acento-texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.qrf-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.qrf-item:first-child {
+  border-top: none;
+}
+
+.qrf-item-acoes {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.confirmacao-inline-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+  border-radius: var(--raio-sm);
+  background: var(--erro-fundo);
+  border: 1px solid var(--erro-borda);
+  flex-shrink: 0;
+}

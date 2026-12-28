@@ -10,6 +10,7 @@
 import { somarDias } from "../motor.js";
 import {
   TURNOS_VALIDOS,
+  agruparQrfDoDia,
   calcularDisponibilidadeDia,
   ehPostoEssencial,
   filtrarDisponibilidadeDia,
@@ -365,18 +366,49 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
           { className: "modal-lista-selecao" },
           ocupantesAtuais.map((item) => {
             const colab = item.colaborador;
-            const btnRemover = criarEl("button", {
-              className: "btn-link-micro perigo",
-              text: "Remover",
-              attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
-            });
-            btnRemover.addEventListener("click", () => {
-              onLimparAlocacao({
-                dataISO,
-                colaboradorId: colab.id,
-                manterModal: true,
+            const confirmandoRem = mp.confirmandoRemocaoId === colab.id;
+            let acaoRemoverEl = null;
+            if (confirmandoRem) {
+              const btnNao = criarEl("button", {
+                className: "btn-link-micro",
+                text: "Não",
+                attrs: { type: "button" },
               });
-            });
+              btnNao.addEventListener("click", () => {
+                onAtualizarEstadoDia({
+                  modalPosto: { ...mp, confirmandoRemocaoId: null },
+                });
+              });
+              const btnSim = criarEl("button", {
+                className: "btn-link-micro perigo",
+                text: "Sim, remover",
+                attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+              });
+              btnSim.addEventListener("click", () => {
+                mp.confirmandoRemocaoId = null;
+                onLimparAlocacao({
+                  dataISO,
+                  colaboradorId: colab.id,
+                  manterModal: true,
+                });
+              });
+              acaoRemoverEl = criarEl("div", { className: "confirmacao-inline-mini" }, [
+                btnNao,
+                btnSim,
+              ]);
+            } else {
+              const btnRemover = criarEl("button", {
+                className: "btn-link-micro perigo",
+                text: "Remover",
+                attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+              });
+              btnRemover.addEventListener("click", () => {
+                onAtualizarEstadoDia({
+                  modalPosto: { ...mp, confirmandoRemocaoId: colab.id },
+                });
+              });
+              acaoRemoverEl = btnRemover;
+            }
             const hAtualObj = ehDiaEspecial ? obterHorarioEspecial(item.horarioDia) : null;
             const seletorHorarioOcupante =
               ehDiaEspecial && opcoesHorarioDomFer.length > 1
@@ -438,7 +470,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                   ? criarEl("span", { className: "ausente-obs", text: item.obsDia })
                   : null,
               ]),
-              btnRemover,
+              acaoRemoverEl,
             ]);
           }),
         ),
@@ -1068,6 +1100,67 @@ function renderModalQrfColaborador(modalEl, contexto, resultado, fecharModal) {
   }
 }
 
+function renderModalConfirmacaoDia(modalEl, contexto, fecharModal) {
+  const { estadoDia, onLimparAlocacao, onLimparAjustesDia } = contexto;
+  const conf = estadoDia.confirmacao;
+  if (!conf) {
+    if (modalEl.open) modalEl.close();
+    return;
+  }
+
+  const btnFechar = criarEl("button", {
+    className: "modal-btn-fechar",
+    text: "×",
+    attrs: { type: "button", "aria-label": "Fechar janela" },
+  });
+  btnFechar.addEventListener("click", fecharModal);
+
+  const btnCancelar = criarEl("button", {
+    className: "btn btn-secundario",
+    text: "Cancelar",
+    attrs: { type: "button" },
+  });
+  btnCancelar.addEventListener("click", fecharModal);
+
+  const btnConfirmar = criarEl("button", {
+    className: "btn btn-perigo",
+    text: conf.textoBotao || "Confirmar",
+    attrs: { type: "button" },
+  });
+  btnConfirmar.addEventListener("click", () => {
+    if (conf.tipo === "remover_posto") {
+      fecharModal();
+      onLimparAlocacao({
+        dataISO: conf.dataISO,
+        colaboradorId: conf.colaboradorId,
+        manterModal: false,
+      });
+    } else if (conf.tipo === "limpar_dia") {
+      fecharModal();
+      onLimparAjustesDia({ dataISO: conf.dataISO });
+    }
+  });
+
+  modalEl.replaceChildren(
+    criarEl("div", { className: "modal-cabecalho" }, [
+      criarEl("h2", {
+        className: "modal-titulo",
+        text: conf.titulo || "Confirmar ação",
+        attrs: { id: "modal-app-titulo" },
+      }),
+      btnFechar,
+    ]),
+    criarEl("div", { className: "modal-corpo" }, [
+      criarEl("p", { className: "texto-suave", text: conf.mensagem || "" }),
+    ]),
+    criarEl("div", { className: "modal-rodape" }, [btnCancelar, btnConfirmar]),
+  );
+
+  if (!modalEl.open && typeof modalEl.showModal === "function") {
+    modalEl.showModal();
+  }
+}
+
 export function renderDia(container, contexto) {
   const {
     gruposConfig,
@@ -1125,9 +1218,18 @@ export function renderDia(container, contexto) {
     onAtualizarEstadoDia({ modalQrf: null });
   };
 
+  const fecharModalConfirmacao = () => {
+    if (modalEl && modalEl.open) modalEl.close();
+    onAtualizarEstadoDia({ confirmacao: null });
+  };
+
   const fecharModalAusencia = () => {
     if (modalEl && modalEl.open) modalEl.close();
-    onAtualizarEstadoDia({ modalAusenciaAberto: false, erroModalAusencia: null });
+    onAtualizarEstadoDia({
+      modalAusenciaAberto: false,
+      erroModalAusencia: null,
+      confirmandoRemocaoAusenciaKey: null,
+    });
   };
 
   if (estadoDia.mensagem) {
@@ -1563,10 +1665,18 @@ export function renderDia(container, contexto) {
                 },
               });
               btnRem.addEventListener("click", () => {
-                onLimparAlocacao({
-                  dataISO,
-                  colaboradorId: colab.id,
-                  manterModal: false,
+                onAtualizarEstadoDia({
+                  modalPosto: null,
+                  modalQrf: null,
+                  modalAusenciaAberto: false,
+                  confirmacao: {
+                    tipo: "remover_posto",
+                    dataISO,
+                    colaboradorId: colab.id,
+                    titulo: "Remover do posto",
+                    mensagem: `Deseja remover ${encurtarNomeColaborador(colab.nome)} do posto ${posto} (${ROTULOS_TURNO[turnoId]})?`,
+                    textoBotao: "Sim, remover",
+                  },
                 });
               });
 
@@ -1963,6 +2073,97 @@ export function renderDia(container, contexto) {
 
   colunaLateral.append(criarEl("section", { className: "painel" }, filhosAusentes));
 
+  // Painel QRF do dia (horários de refeitório de todos os alocados, em ordem cronológica)
+  const gruposQrf = agruparQrfDoDia(
+    filtradoPorCargo.disponiveisFiltrados,
+    resultado.ehDiaEspecial,
+  );
+  const totalAlocadosQrf = gruposQrf.reduce((acc, g) => acc + g.itens.length, 0);
+
+  const filhosQrf = [
+    criarEl("div", { className: "ausentes-cabecalho" }, [
+      criarEl("h2", {
+        className: "titulo-secao",
+        text: `QRF do dia (${totalAlocadosQrf})`,
+      }),
+      criarEl("span", {
+        className: "dsr-grupos-texto",
+        text: resultado.ehDiaEspecial
+          ? "Duração padrão: 1h10 (domingo/feriado)"
+          : "Duração padrão: 1h30 (segunda a sábado)",
+      }),
+    ]),
+  ];
+
+  if (gruposQrf.length === 0) {
+    filhosQrf.push(
+      criarEl("p", {
+        className: "texto-suave",
+        text: "Aloque colaboradores na escala para acompanhar aqui os horários de QRF do dia.",
+      }),
+    );
+  } else {
+    for (const grupoQrf of gruposQrf) {
+      filhosQrf.push(
+        criarEl("div", { className: "qrf-grupo" }, [
+          criarEl("h3", {
+            className: "qrf-grupo-titulo",
+            text: `${grupoQrf.horario} (${grupoQrf.itens.length})`,
+          }),
+          criarEl(
+            "ul",
+            { className: "lista-ausentes" },
+            grupoQrf.itens.map(({ item, qrf }) => {
+              const colab = item.colaborador;
+              const turnoNome = ROTULOS_TURNO[item.turnoAlocadoDia] || "";
+              const btnAlterarQrf = criarEl("button", {
+                className: "btn-qrf-micro",
+                text: "Alterar",
+                attrs: {
+                  type: "button",
+                  disabled: dadosBloqueados ? "" : undefined,
+                },
+              });
+              btnAlterarQrf.addEventListener("click", () => {
+                onAtualizarEstadoDia({
+                  modalPosto: null,
+                  modalAusenciaAberto: false,
+                  confirmacao: null,
+                  modalQrf: {
+                    colaboradorId: colab.id,
+                    saida: separarIntervaloTexto(item.intervaloDia || qrf.horario).inicio,
+                    erro: null,
+                  },
+                });
+              });
+
+              return criarEl("li", { className: "qrf-item" }, [
+                criarEl("div", { className: "ausente-esquerda" }, [
+                  criarEl("strong", {
+                    className: "alocacao-nome",
+                    text: encurtarNomeColaborador(colab.nome),
+                  }),
+                  criarEl("span", {
+                    className: "pessoa-meta-texto",
+                    text: [item.postoAlocadoDia, turnoNome].filter(Boolean).join(" · "),
+                  }),
+                ]),
+                criarEl("div", { className: "qrf-item-acoes" }, [
+                  qrf.atipico
+                    ? criarEl("span", { className: "tag-intervalo-atipico", text: "Atípico" })
+                    : null,
+                  btnAlterarQrf,
+                ]),
+              ]);
+            }),
+          ),
+        ]),
+      );
+    }
+  }
+
+  colunaLateral.append(criarEl("section", { className: "painel" }, filhosQrf));
+
   if (filtradoPorCargo.semConfirmacaoFiltrados.length > 0) {
     const listaSemConf = criarEl(
       "ul",
@@ -2072,7 +2273,18 @@ export function renderDia(container, contexto) {
       attrs: { type: "button" },
     });
     btnLimparDia.addEventListener("click", () => {
-      onLimparAjustesDia({ dataISO });
+      onAtualizarEstadoDia({
+        modalPosto: null,
+        modalQrf: null,
+        modalAusenciaAberto: false,
+        confirmacao: {
+          tipo: "limpar_dia",
+          dataISO,
+          titulo: "Limpar escala do dia",
+          mensagem: `Tem certeza que deseja limpar toda a escala de ${formatarDataBR(dataISO)}? Todas as alocações de postos, horários de QRF e observações deste dia serão apagados.`,
+          textoBotao: "Sim, limpar escala",
+        },
+      });
     });
     acoesExportacao.push(btnLimparDia);
   }
@@ -2104,7 +2316,9 @@ export function renderDia(container, contexto) {
   );
 
   if (modalEl) {
-    if (estadoDia.modalPosto) {
+    if (estadoDia.confirmacao) {
+      renderModalConfirmacaoDia(modalEl, contexto, fecharModalConfirmacao);
+    } else if (estadoDia.modalPosto) {
       renderModalAlocacaoPosto(
         modalEl,
         { ...contexto, dataISO },
@@ -2131,6 +2345,7 @@ export function renderDia(container, contexto) {
             modalAusenciaGlobal: true,
             erroModal: estadoDia.erroModalAusencia,
             excecaoForm: estadoDia.ausenciaForm,
+            confirmandoRemocaoAusenciaKey: estadoDia.confirmandoRemocaoAusenciaKey || null,
           },
           onAtualizarEstadoEquipe: (parcial) => {
             const novo = {};
@@ -2142,6 +2357,9 @@ export function renderDia(container, contexto) {
             }
             if (Object.prototype.hasOwnProperty.call(parcial, "excecaoForm")) {
               novo.ausenciaForm = parcial.excecaoForm;
+            }
+            if (Object.prototype.hasOwnProperty.call(parcial, "confirmandoRemocaoAusenciaKey")) {
+              novo.confirmandoRemocaoAusenciaKey = parcial.confirmandoRemocaoAusenciaKey;
             }
             onAtualizarEstadoDia(novo);
           },
