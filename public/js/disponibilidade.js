@@ -300,6 +300,17 @@ export function obterProficienciaColaborador(colaborador, posto) {
 }
 
 /**
+ * Retorna true se o posto estiver marcado como preferencial para o colaborador.
+ */
+export function ehPostoPreferencialColaborador(colaborador, posto) {
+  const chaveAlvo = normalizarNomePosto(posto);
+  if (!chaveAlvo || !colaborador || !Array.isArray(colaborador.postosPreferenciais)) {
+    return false;
+  }
+  return colaborador.postosPreferenciais.some((p) => normalizarNomePosto(p) === chaveAlvo);
+}
+
+/**
  * Indica se um colaborador é elegível para receber sugestão automática em um posto.
  * Nunca sugere quem está marcado como "nao_apto" ou "treinamento".
  */
@@ -321,14 +332,14 @@ function podeSerSugeridoNoPosto(item, posto) {
 
 /**
  * Gera sugestões inteligentes e sem conflito para os postos vagos de um turno:
- * - Passo 1 (Prioridade máxima): definição mensal/padrão do colaborador para aquele posto e turno
- *   (desde que não esteja marcado como "nao_apto" ou "treinamento").
- * - Passo 2 (Cobertura inteligente): colaboradores livres do mesmo turno que DOMINAM aquele posto
- *   (começando pelos postos essenciais, ex.: Gestão, CFTV, P1..P8, Self Checkout).
- * - Passo 3 (Cobertura cruzada): se ainda faltar cobertura em posto essencial, sugere quem DOMINA
- *   aquele posto vindo de outro horário padrão / sem turno.
+ * - Passo 1: Definição mensal/padrão do colaborador para aquele posto e turno.
+ * - Passo 2: Postos PREFERENCIAIS do colaborador no mesmo turno (ex.: quem prefere retaguarda P6/P7/P8
+ *   é direcionado para lá ANTES de ser puxado para P1/P4 por apenas dominar).
+ * - Passo 3: Proficiência "Domina" no mesmo turno (evitando puxar quem ainda tem posto preferencial vago).
+ * - Passo 4: Para postos essenciais ainda vagos, sugere quem tem o posto como PREFERENCIAL em outro turno/sem turno.
+ * - Passo 5: Para postos essenciais ainda vagos, sugere quem DOMINA em outro turno/sem turno.
  *
- * Retorna Map<chavePostoNormalizada, Array<{ item, motivo, tier, proficiencia }>>.
+ * Retorna Map<chavePostoNormalizada, Array<{ item, motivo, tier, proficiencia, preferencial }>>.
  */
 export function gerarSugestoesInteligentesTurno({
   postosVagos = [],
@@ -359,6 +370,25 @@ export function gerarSugestoesInteligentesTurno({
     resultado.get(chave).push(entrada);
   };
 
+  const temOutroPostoPreferencialVago = (colab, chaveAtual) => {
+    for (const p of postosOrdenados) {
+      const ch = normalizarNomePosto(p);
+      if (ch === chaveAtual || resultado.has(ch)) continue;
+      if (ehPostoPreferencialColaborador(colab, p)) return true;
+    }
+    return false;
+  };
+
+  const contarPreferenciasVagas = (colab) => {
+    let qtd = 0;
+    for (const p of postosOrdenados) {
+      const ch = normalizarNomePosto(p);
+      if (resultado.has(ch)) continue;
+      if (ehPostoPreferencialColaborador(colab, p)) qtd += 1;
+    }
+    return qtd;
+  };
+
   // Passo 1: Match exato (posto mensal/padrão + mesmo turno)
   for (const posto of postosOrdenados) {
     const chave = normalizarNomePosto(posto);
@@ -370,6 +400,9 @@ export function gerarSugestoesInteligentesTurno({
         return podeSerSugeridoNoPosto(item, posto);
       })
       .sort((a, b) => {
+        const prefA = ehPostoPreferencialColaborador(a.colaborador, posto) ? 0 : 1;
+        const prefB = ehPostoPreferencialColaborador(b.colaborador, posto) ? 0 : 1;
+        if (prefA !== prefB) return prefA - prefB;
         const pA = obterProficienciaColaborador(a.colaborador, posto) === "domina" ? 0 : 1;
         const pB = obterProficienciaColaborador(b.colaborador, posto) === "domina" ? 0 : 1;
         if (pA !== pB) return pA - pB;
@@ -380,16 +413,57 @@ export function gerarSugestoesInteligentesTurno({
       const escolhido = candidatos[0];
       usados.add(escolhido.colaborador.id);
       const prof = obterProficienciaColaborador(escolhido.colaborador, posto);
+      const pref = ehPostoPreferencialColaborador(escolhido.colaborador, posto);
       adicionarSugestao(chave, {
         item: escolhido,
         tier: 1,
         proficiencia: prof,
-        motivo: prof === "domina" ? "Posto mensal · Domina" : "Posto mensal",
+        preferencial: pref,
+        motivo: pref
+          ? "Posto mensal · Preferencial"
+          : prof === "domina"
+            ? "Posto mensal · Domina"
+            : "Posto mensal",
       });
     }
   }
 
-  // Passo 2: Proficiência "domina" no mesmo turno padrão (preferindo quem não é gestor em posto operacional)
+  // Passo 2: Posto PREFERENCIAL no mesmo turno (roda antes do Domina genérico!)
+  for (const posto of postosOrdenados) {
+    const chave = normalizarNomePosto(posto);
+    if (resultado.has(chave)) continue;
+    if (chave === "gestao") continue;
+
+    const candidatos = disponiveisSemPosto
+      .filter((item) => {
+        if (usados.has(item.colaborador.id)) return false;
+        if (item.turnoSugerido !== turnoId) return false;
+        if (item.ehGestao) return false;
+        if (!ehPostoPreferencialColaborador(item.colaborador, posto)) return false;
+        return podeSerSugeridoNoPosto(item, posto);
+      })
+      .sort((a, b) => {
+        // Quem tem menos postos preferenciais vagos (mais especialista) ganha prioridade
+        const espA = contarPreferenciasVagas(a.colaborador);
+        const espB = contarPreferenciasVagas(b.colaborador);
+        if (espA !== espB) return espA - espB;
+        return ordenaPorNome(a, b);
+      });
+
+    if (candidatos.length > 0) {
+      const escolhido = candidatos[0];
+      usados.add(escolhido.colaborador.id);
+      adicionarSugestao(chave, {
+        item: escolhido,
+        tier: 2,
+        proficiencia: "domina",
+        preferencial: true,
+        motivo: "Preferencial",
+      });
+    }
+  }
+
+  // Passo 3: Proficiência "Domina" no mesmo turno (preferindo quem não tem outro preferencial vago)
   for (const posto of postosOrdenados) {
     const chave = normalizarNomePosto(posto);
     if (resultado.has(chave)) continue;
@@ -403,21 +477,67 @@ export function gerarSugestoesInteligentesTurno({
         if (item.ehGestao) return false;
         return obterProficienciaColaborador(item.colaborador, posto) === "domina";
       })
-      .sort(ordenaPorNome);
+      .sort((a, b) => {
+        const resA = temOutroPostoPreferencialVago(a.colaborador, chave) ? 1 : 0;
+        const resB = temOutroPostoPreferencialVago(b.colaborador, chave) ? 1 : 0;
+        if (resA !== resB) return resA - resB;
+        return ordenaPorNome(a, b);
+      });
 
     if (candidatos.length > 0) {
       const escolhido = candidatos[0];
       usados.add(escolhido.colaborador.id);
       adicionarSugestao(chave, {
         item: escolhido,
-        tier: 2,
+        tier: 3,
         proficiencia: ehGest ? "" : "domina",
+        preferencial: false,
         motivo: ehGest ? "Gestão disponível" : "Domina o posto",
       });
     }
   }
 
-  // Passo 3: Para postos essenciais ainda vagos, sugere quem domina (ou gestor) de sem turno / outro turno
+  // Passo 4: Para postos essenciais ainda vagos, sugere PREFERENCIAL de sem turno / outro turno
+  for (const posto of postosOrdenados) {
+    const chave = normalizarNomePosto(posto);
+    if (resultado.has(chave)) continue;
+    if (chave === "gestao") continue;
+    if (!ehPostoEssencial(posto, turnoId, ehDiaEspecial)) continue;
+
+    const candidatos = disponiveisSemPosto
+      .filter((item) => {
+        if (usados.has(item.colaborador.id)) return false;
+        if (item.ehGestao) return false;
+        if (!ehPostoPreferencialColaborador(item.colaborador, posto)) return false;
+        return podeSerSugeridoNoPosto(item, posto);
+      })
+      .sort((a, b) => {
+        const sA = !a.turnoSugerido ? 0 : 1;
+        const sB = !b.turnoSugerido ? 0 : 1;
+        if (sA !== sB) return sA - sB;
+        const espA = contarPreferenciasVagas(a.colaborador);
+        const espB = contarPreferenciasVagas(b.colaborador);
+        if (espA !== espB) return espA - espB;
+        return ordenaPorNome(a, b);
+      });
+
+    if (candidatos.length > 0) {
+      const escolhido = candidatos[0];
+      usados.add(escolhido.colaborador.id);
+      const turnoOrig = escolhido.turnoSugerido
+        ? ROTULOS_TURNO[escolhido.turnoSugerido] || escolhido.turnoSugerido
+        : "";
+      adicionarSugestao(chave, {
+        item: escolhido,
+        tier: 4,
+        proficiencia: "domina",
+        preferencial: true,
+        motivo: turnoOrig ? `Preferencial · Padrão ${turnoOrig}` : "Preferencial",
+      });
+    }
+  }
+
+  // Passo 5: Para postos essenciais ainda vagos, sugere quem DOMINA (ou gestor) de sem turno / outro turno
   for (const posto of postosOrdenados) {
     const chave = normalizarNomePosto(posto);
     if (resultado.has(chave)) continue;
@@ -432,6 +552,9 @@ export function gerarSugestoesInteligentesTurno({
         return obterProficienciaColaborador(item.colaborador, posto) === "domina";
       })
       .sort((a, b) => {
+        const resA = temOutroPostoPreferencialVago(a.colaborador, chave) ? 1 : 0;
+        const resB = temOutroPostoPreferencialVago(b.colaborador, chave) ? 1 : 0;
+        if (resA !== resB) return resA - resB;
         const sA = !a.turnoSugerido ? 0 : 1;
         const sB = !b.turnoSugerido ? 0 : 1;
         if (sA !== sB) return sA - sB;
@@ -446,8 +569,9 @@ export function gerarSugestoesInteligentesTurno({
         : "";
       adicionarSugestao(chave, {
         item: escolhido,
-        tier: 3,
+        tier: 5,
         proficiencia: ehGest ? "" : "domina",
+        preferencial: false,
         motivo: ehGest
           ? turnoOrig
             ? `Gestão · Padrão ${turnoOrig}`

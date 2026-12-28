@@ -12,6 +12,7 @@ import {
   adicionarColaborador,
   adicionarPosto,
   alternarAtivoColaborador,
+  alternarPostoPreferencial,
   apagarDadosLocais,
   atualizarColaborador,
   carregarDadosLocais,
@@ -58,7 +59,7 @@ import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
 import { criarEl, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.6.0";
+const VERSAO_APP = "2.7.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -1368,6 +1369,27 @@ function renderizarAbaAtiva() {
           estado.telaEquipe = {
             ...estado.telaEquipe,
             mensagem: erro instanceof Error ? erro.message : "Erro ao salvar proficiência.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onAlternarPostoPreferencial: (params) => {
+        try {
+          estado.dadosLocais = alternarPostoPreferencial(
+            obterStorageSeguro(),
+            estado.dadosLocais,
+            {
+              ...params,
+              gruposValidosIds,
+              bloqueado: estado.dadosBloqueados,
+            },
+          );
+          agendarSyncNuvem();
+        } catch (erro) {
+          estado.telaEquipe = {
+            ...estado.telaEquipe,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao salvar posto preferencial.",
             tipoMensagem: "erro",
           };
         }

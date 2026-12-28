@@ -3,8 +3,12 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
+
+## [2.7.0] - 2026-12-27
+- Adicionado suporte a **postos preferenciais** (`postosPreferenciais`, botão `★ Pref.`) na aba Equipe -> Proficiência e no cadastro individual do colaborador, com filtro dedicado `★ Preferencial` e destaque no modal da Escala do Dia.
+- Motor de sugestões inteligentes aprimorado: prioriza direcionar cada colaborador aos seus **postos preferenciais** (ex.: retaguarda P6, P7 e P8) antes de sugeri-lo para outros postos que apenas domina, evitando desperdiçar especialistas em postos genéricos.
 - Colaboradores operacionais já cadastrados passam a vir automaticamente como `Domina` em todos os postos operacionais exceto `CFTV` e `Self Checkout` (facilitando configurar apenas as exceções), enquanto novos colaboradores adicionados daqui em diante iniciam sem proficiência marcada.
-- Cores dos níveis de proficiência padronizadas em verde (`Domina`), amarelo (`Em treinamento` / `Treino`) e vermelho (`Não sabe`) nos temas claro e escuro.
+- Cores dos níveis de proficiência padronizadas em azul (`★ Preferencial`), verde (`Domina`), amarelo (`Em treinamento` / `Treino`) e vermelho (`Não sabe`) nos temas claro e escuro.
 
 ## [2.6.0] - 2026-12-27
 - Implementado sistema de **proficiência por posto** (`Domina`, `Em treinamento` e `Não sabe`) salvo por colaborador na nuvem e sincronizado automaticamente com `habilitadoCftv` para o posto CFTV.

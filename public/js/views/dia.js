@@ -14,6 +14,7 @@ import {
   agruparQrfDoDia,
   calcularDisponibilidadeDia,
   ehPostoEssencial,
+  ehPostoPreferencialColaborador,
   filtrarDisponibilidadeDia,
   gerarSugestoesInteligentesTurno,
   gerarTextoWhatsApp,
@@ -267,6 +268,12 @@ function detalheCandidatoModal(item, turnoId) {
 
 function criarBadgeProficiencia(colab, posto) {
   if (!posto || ehPostoGestao(posto)) return null;
+  if (ehPostoPreferencialColaborador(colab, posto)) {
+    return criarEl("span", {
+      className: "pill-prof pill-prof-pref",
+      text: "★ Preferencial",
+    });
+  }
   const nivel = obterProficienciaColaborador(colab, posto);
   if (!nivel) return null;
   const classe =
@@ -865,7 +872,11 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
         (i) => obterProficienciaColaborador(i.colaborador, postoAlvo) === "domina",
       ),
       turnoId,
-    );
+    ).sort((a, b) => {
+      const pA = ehPostoPreferencialColaborador(a.colaborador, postoAlvo) ? 0 : 1;
+      const pB = ehPostoPreferencialColaborador(b.colaborador, postoAlvo) ? 0 : 1;
+      return pA - pB;
+    });
     const treinoOuNeutrosLivres = ordenarCandidatosParaTurno(
       restantesLivres.filter((i) => {
         const p = obterProficienciaColaborador(i.colaborador, postoAlvo);

@@ -4241,6 +4241,12 @@ textarea {
   white-space: nowrap;
 }
 
+.pill-prof-pref {
+  background: var(--acento-fundo);
+  border: 1px solid var(--acento-borda);
+  color: var(--acento-texto);
+}
+
 .pill-prof-domina {
   background: #dcfce7;
   border: 1px solid #86efac;
@@ -4257,6 +4263,12 @@ textarea {
   background: #fee2e2;
   border: 1px solid #fca5a5;
   color: #b91c1c;
+}
+
+:root[data-tema="escuro"] .pill-prof-pref {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(96, 165, 250, 0.5);
+  color: #93c5fd;
 }
 
 :root[data-tema="escuro"] .pill-prof-domina {
@@ -4282,6 +4294,7 @@ textarea {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .prof-pill-btn {
@@ -4301,6 +4314,13 @@ textarea {
 .prof-pill-btn:hover:not(:disabled):not(.ativo) {
   background: var(--surface-2);
   color: var(--texto);
+}
+
+.prof-pill-btn.pref.ativo {
+  background: var(--acento-fundo);
+  border-color: var(--acento-borda);
+  color: var(--acento-texto);
+  font-weight: 700;
 }
 
 .prof-pill-btn.domina.ativo {

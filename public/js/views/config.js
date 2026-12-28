@@ -21,6 +21,15 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.7.0",
+    data: "27/12/2026",
+    itens: [
+      "Postos preferenciais (★ Pref.): marque os postos onde cada colaborador se sai melhor (como retaguarda P6, P7 e P8) para que as sugestões da Escala do Dia direcionem essa pessoa primeiro para lá.",
+      "Equipe já cadastrada preenchida automaticamente como Domina em todos os postos operacionais exceto CFTV e Self Checkout, deixando novos colaboradores sem marcação inicial.",
+      "Cores dos níveis de proficiência padronizadas em azul (★ Preferencial), verde (Domina), amarelo (Em treinamento) e vermelho (Não sabe).",
+    ],
+  },
+  {
     versao: "2.6.0",
     data: "27/12/2026",
     itens: [

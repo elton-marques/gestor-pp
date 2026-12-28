@@ -11,6 +11,7 @@ import {
   adicionarColaborador,
   adicionarPosto,
   alternarAtivoColaborador,
+  alternarPostoPreferencial,
   analisarBackupJSON,
   apagarDadosLocais,
   atualizarColaborador,
@@ -487,4 +488,21 @@ test("exclusão permanente limpa colaborador, exceções e ajustes; turno/posto 
   assert.equal(colabMig.proficienciaPostos.CFTV, undefined);
   assert.equal(colabMig.proficienciaPostos["Self Checkout"], undefined);
   assert.equal(colabMig.proficienciaPostos["Gestão"], undefined);
+
+  // Marcar posto como preferencial garante "domina" e rebaixar remove de preferenciais
+  let dadosPref = alternarPostoPreferencial(storage, migrado.dados, {
+    colaboradorId: novoContratado.colaborador.id,
+    posto: "Self Checkout",
+  });
+  let cPref = dadosPref.colaboradores.find((c) => c.id === novoContratado.colaborador.id);
+  assert.deepEqual(cPref.postosPreferenciais, ["Self Checkout"]);
+  assert.equal(cPref.proficienciaPostos["Self Checkout"], "domina");
+
+  dadosPref = salvarProficienciaPosto(storage, dadosPref, {
+    colaboradorId: novoContratado.colaborador.id,
+    posto: "Self Checkout",
+    nivel: "treinamento",
+  });
+  cPref = dadosPref.colaboradores.find((c) => c.id === novoContratado.colaborador.id);
+  assert.deepEqual(cPref.postosPreferenciais, []);
 });

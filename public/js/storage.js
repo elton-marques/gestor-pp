@@ -107,6 +107,30 @@ function normalizarMapaProficiencia(bruto, habilitadoCftvLegado = false) {
   return limpo;
 }
 
+function normalizarPostosPreferenciais(bruto, mapaProf = {}) {
+  if (!Array.isArray(bruto)) return [];
+  const vistos = new Set();
+  const lista = [];
+  for (const item of bruto) {
+    const limpo = limparPostoSeNomeSetor(item).slice(0, MAX_POSTO_LENGTH);
+    if (!limpo) continue;
+    const chave = normalizarChavePostoSimples(limpo);
+    if (chave === "gestao" || vistos.has(chave)) continue;
+    // Se está explicitamente marcado como treino ou nao_apto, não pode permanecer preferencial
+    let bloqueado = false;
+    for (const [k, nv] of Object.entries(mapaProf || {})) {
+      if (normalizarChavePostoSimples(k) === chave && (nv === "treinamento" || nv === "nao_apto")) {
+        bloqueado = true;
+        break;
+      }
+    }
+    if (bloqueado) continue;
+    vistos.add(chave);
+    lista.push(limpo);
+  }
+  return lista;
+}
+
 function derivarHabilitadoCftv(proficienciaPostos, fallbackBool = false) {
   if (ehObjetoSimples(proficienciaPostos)) {
     for (const [k, v] of Object.entries(proficienciaPostos)) {
@@ -273,6 +297,16 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
     }
     if (colab.proficienciaInicializada !== undefined && typeof colab.proficienciaInicializada !== "boolean") {
       throw new Error(`Campo "proficienciaInicializada" inválido para "${colab.nome}".`);
+    }
+    if (colab.postosPreferenciais !== undefined && colab.postosPreferenciais !== null) {
+      if (!Array.isArray(colab.postosPreferenciais)) {
+        throw new Error(`Postos preferenciais inválidos para "${colab.nome}".`);
+      }
+      for (const p of colab.postosPreferenciais) {
+        if (typeof p !== "string" || p.trim().length === 0 || p.length > MAX_POSTO_LENGTH) {
+          throw new Error(`Posto preferencial inválido para "${colab.nome}".`);
+        }
+      }
     }
     if (typeof colab.ativo !== "boolean") {
       throw new Error(`Campo "ativo" deve ser booleano para "${colab.nome}".`);
@@ -481,6 +515,13 @@ function normalizarDados(dados) {
     if (c.proficienciaInicializada !== true && !ehGestao) {
       profLimpa = preencherDominaPadraoExistente(profLimpa, postosFinais);
     }
+    const prefsLimpas = normalizarPostosPreferenciais(c.postosPreferenciais, profLimpa);
+    for (const pPref of prefsLimpas) {
+      const chPref = normalizarChavePostoSimples(pPref);
+      if (!Object.keys(profLimpa).some((k) => normalizarChavePostoSimples(k) === chPref)) {
+        profLimpa[pPref] = "domina";
+      }
+    }
     const habCftv = derivarHabilitadoCftv(profLimpa, Boolean(c.habilitadoCftv));
     return {
       id: c.id,
@@ -495,6 +536,7 @@ function normalizarDados(dados) {
       postoPadrao: limparPostoSeNomeSetor(c.postoPadrao),
       habilitadoCftv: habCftv,
       proficienciaPostos: profLimpa,
+      postosPreferenciais: prefsLimpas,
       proficienciaInicializada: true,
       alocacaoMensal: mensalLimpo,
       ativo: Boolean(c.ativo),
@@ -666,6 +708,7 @@ export function adicionarColaborador(
     postoPadrao = "",
     habilitadoCftv = false,
     proficienciaPostos = null,
+    postosPreferenciais = null,
     gruposValidosIds = null,
     bloqueado = false,
   },
@@ -698,6 +741,13 @@ export function adicionarColaborador(
   }
 
   const profNorm = normalizarMapaProficiencia(proficienciaPostos, Boolean(habilitadoCftv));
+  const prefsNorm = normalizarPostosPreferenciais(postosPreferenciais, profNorm);
+  for (const pPref of prefsNorm) {
+    const chPref = normalizarChavePostoSimples(pPref);
+    if (!Object.keys(profNorm).some((k) => normalizarChavePostoSimples(k) === chPref)) {
+      profNorm[pPref] = "domina";
+    }
+  }
   const habCftvFinal = derivarHabilitadoCftv(profNorm, Boolean(habilitadoCftv));
 
   const proximo = clonar(dadosAtuais);
@@ -711,6 +761,7 @@ export function adicionarColaborador(
     postoPadrao: postoLimpo,
     habilitadoCftv: habCftvFinal,
     proficienciaPostos: profNorm,
+    postosPreferenciais: prefsNorm,
     proficienciaInicializada: true,
     alocacaoMensal: {},
     ativo: true,
@@ -735,6 +786,7 @@ export function atualizarColaborador(
     postoPadrao,
     habilitadoCftv,
     proficienciaPostos,
+    postosPreferenciais,
     ativo,
     gruposValidosIds = null,
     bloqueado = false,
@@ -808,6 +860,29 @@ export function atualizarColaborador(
       delete alvo.proficienciaPostos[chaveCftv];
     }
   }
+  if (postosPreferenciais !== undefined) {
+    alvo.postosPreferenciais = normalizarPostosPreferenciais(
+      postosPreferenciais,
+      alvo.proficienciaPostos,
+    );
+    for (const pPref of alvo.postosPreferenciais) {
+      const chPref = normalizarChavePostoSimples(pPref);
+      if (
+        !Object.keys(alvo.proficienciaPostos || {}).some(
+          (k) => normalizarChavePostoSimples(k) === chPref,
+        )
+      ) {
+        if (!ehObjetoSimples(alvo.proficienciaPostos)) alvo.proficienciaPostos = {};
+        alvo.proficienciaPostos[pPref] = "domina";
+        if (chPref === "cftv") alvo.habilitadoCftv = true;
+      }
+    }
+  } else {
+    alvo.postosPreferenciais = normalizarPostosPreferenciais(
+      alvo.postosPreferenciais,
+      alvo.proficienciaPostos,
+    );
+  }
   if (ativo !== undefined) {
     alvo.ativo = Boolean(ativo);
   }
@@ -854,8 +929,60 @@ export function salvarProficienciaPosto(
   }
 
   alvo.proficienciaPostos = mapa;
+  if (nivelLimpo !== "domina") {
+    // Se saiu de "domina", remove também da lista de preferenciais
+    alvo.postosPreferenciais = (Array.isArray(alvo.postosPreferenciais) ? alvo.postosPreferenciais : [])
+      .filter((p) => normalizarChavePostoSimples(p) !== normalizarChavePostoSimples(postoLimpo));
+  }
   if (chaveNorm === "cftv") {
     alvo.habilitadoCftv = nivelLimpo === "domina";
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds });
+}
+
+/**
+ * Alterna (marca/desmarca) um posto como preferencial para o colaborador.
+ * Ao marcar como preferencial, garante automaticamente o nível "domina" nesse posto.
+ */
+export function alternarPostoPreferencial(
+  storage,
+  dadosAtuais,
+  { colaboradorId, posto, gruposValidosIds = null, bloqueado = false },
+) {
+  const postoLimpo = limparPostoSeNomeSetor(posto);
+  if (!postoLimpo) {
+    throw new Error("Informe um posto válido.");
+  }
+  const chaveAlvo = normalizarChavePostoSimples(postoLimpo);
+  if (chaveAlvo === "gestao") {
+    throw new Error("O posto Gestão não utiliza marcação operacional de preferência.");
+  }
+
+  const proximo = clonar(dadosAtuais);
+  const alvo = proximo.colaboradores.find((c) => c.id === colaboradorId);
+  if (!alvo) {
+    throw new Error("Colaborador não encontrado.");
+  }
+
+  const atuais = Array.isArray(alvo.postosPreferenciais) ? [...alvo.postosPreferenciais] : [];
+  const jaPref = atuais.some((p) => normalizarChavePostoSimples(p) === chaveAlvo);
+
+  if (jaPref) {
+    alvo.postosPreferenciais = atuais.filter((p) => normalizarChavePostoSimples(p) !== chaveAlvo);
+  } else {
+    alvo.postosPreferenciais = [...atuais, postoLimpo];
+    const mapa = ehObjetoSimples(alvo.proficienciaPostos) ? { ...alvo.proficienciaPostos } : {};
+    for (const k of Object.keys(mapa)) {
+      if (normalizarChavePostoSimples(k) === chaveAlvo) {
+        delete mapa[k];
+      }
+    }
+    mapa[postoLimpo] = "domina";
+    alvo.proficienciaPostos = mapa;
+    if (chaveAlvo === "cftv") {
+      alvo.habilitadoCftv = true;
+    }
   }
 
   return salvarDadosLocais(storage, proximo, { bloqueado, gruposValidosIds });
@@ -1029,6 +1156,7 @@ export function importarListaColaboradores(
         postoPadrao: postoLimpo,
         habilitadoCftv: false,
         proficienciaPostos: {},
+        postosPreferenciais: [],
         proficienciaInicializada: true,
         alocacaoMensal: {},
         ativo: true,

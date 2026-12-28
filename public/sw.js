@@ -3,7 +3,7 @@
  * Precache atômico versionado, funcionamento offline e atualização controlada pelo usuário.
  */
 
-const CACHE_NAME = "escala-builder-v2.6.0-r2";
+const CACHE_NAME = "escala-builder-v2.7.0-r1";
 
 const PRECACHE_ASSETS = [
   "./",

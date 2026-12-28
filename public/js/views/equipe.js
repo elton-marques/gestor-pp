@@ -7,6 +7,7 @@
 import { somarDias } from "../motor.js";
 import {
   TURNOS_VALIDOS,
+  ehPostoPreferencialColaborador,
   obterOrdemPosto,
   obterProficienciaColaborador,
 } from "../disponibilidade.js";
@@ -188,33 +189,54 @@ function listarPostosOperacionaisOrdenados(postosCadastrados) {
     });
 }
 
-function criarControleProficienciaPills(nivelAtual, { disabled = false, onAlterar }) {
+function criarControleProficienciaPills(
+  nivelAtual,
+  { preferencial = false, disabled = false, onAlterar, onAlternarPreferencial = null },
+) {
   const opcoes = [
     { id: "domina", rotulo: "Domina", classe: "domina" },
     { id: "treinamento", rotulo: "Treino", classe: "treino" },
     { id: "nao_apto", rotulo: "Não sabe", classe: "nao-apto" },
   ];
 
+  const botoes = [];
+  if (typeof onAlternarPreferencial === "function") {
+    const btnPref = criarEl("button", {
+      className: preferencial ? "prof-pill-btn pref ativo" : "prof-pill-btn pref",
+      text: preferencial ? "★ Pref." : "☆ Pref.",
+      attrs: {
+        type: "button",
+        title: "Marcar ou desmarcar como posto preferencial",
+        "aria-pressed": preferencial ? "true" : "false",
+        disabled: disabled ? "" : undefined,
+      },
+    });
+    btnPref.addEventListener("click", () => onAlternarPreferencial());
+    botoes.push(btnPref);
+  }
+
+  for (const op of opcoes) {
+    const ativo = nivelAtual === op.id;
+    const btn = criarEl("button", {
+      className: ativo ? `prof-pill-btn ${op.classe} ativo` : `prof-pill-btn ${op.classe}`,
+      text: op.rotulo,
+      attrs: {
+        type: "button",
+        "aria-pressed": ativo ? "true" : "false",
+        disabled: disabled ? "" : undefined,
+      },
+    });
+    btn.addEventListener("click", () => {
+      // Clicar no nível já ativo limpa de volta para não avaliado
+      onAlterar(ativo ? "" : op.id);
+    });
+    botoes.push(btn);
+  }
+
   return criarEl(
     "div",
     { className: "prof-pills-grupo", attrs: { role: "group", "aria-label": "Nível de proficiência" } },
-    opcoes.map((op) => {
-      const ativo = nivelAtual === op.id;
-      const btn = criarEl("button", {
-        className: ativo ? `prof-pill-btn ${op.classe} ativo` : `prof-pill-btn ${op.classe}`,
-        text: op.rotulo,
-        attrs: {
-          type: "button",
-          "aria-pressed": ativo ? "true" : "false",
-          disabled: disabled ? "" : undefined,
-        },
-      });
-      btn.addEventListener("click", () => {
-        // Clicar no nível já ativo limpa de volta para não avaliado
-        onAlterar(ativo ? "" : op.id);
-      });
-      return btn;
-    }),
+    botoes,
   );
 }
 
@@ -399,9 +421,13 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
 
   const postosOperacionais = listarPostosOperacionaisOrdenados(postosCadastrados);
   const profRascunho = {};
+  const prefRascunho = new Set();
   for (const p of postosOperacionais) {
     const nivel = colabEditando ? obterProficienciaColaborador(colabEditando, p) : "";
     if (nivel) profRascunho[p] = nivel;
+    if (colabEditando && ehPostoPreferencialColaborador(colabEditando, p)) {
+      prefRascunho.add(p);
+    }
   }
 
   const checkCftv = criarEl("input", {
@@ -420,21 +446,38 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
 
   const renderizarLinhasProfModal = () => {
     const qtdAvaliados = Object.values(profRascunho).filter(Boolean).length;
+    const qtdPrefs = prefRascunho.size;
+    const partesTitulo = [];
+    if (qtdPrefs > 0) partesTitulo.push(`${qtdPrefs} pref.`);
+    if (qtdAvaliados > 0) partesTitulo.push(`${qtdAvaliados}/${postosOperacionais.length}`);
     resumoProfTitulo.textContent =
-      qtdAvaliados > 0
-        ? `Proficiência em postos (${qtdAvaliados}/${postosOperacionais.length})`
-        : "Proficiência em postos (opcional)";
+      partesTitulo.length > 0
+        ? `Proficiência e preferências (${partesTitulo.join(" · ")})`
+        : "Proficiência e preferências (opcional)";
 
     listaProfModal.replaceChildren(
       ...postosOperacionais.map((posto) => {
         const nivelAtual = profRascunho[posto] || "";
+        const ehPref = prefRascunho.has(posto);
         return criarEl("div", { className: "prof-modal-linha" }, [
           criarEl("span", { className: "prof-modal-posto", text: posto }),
           criarControleProficienciaPills(nivelAtual, {
+            preferencial: ehPref,
             disabled: dadosBloqueados,
+            onAlternarPreferencial: () => {
+              if (prefRascunho.has(posto)) {
+                prefRascunho.delete(posto);
+              } else {
+                prefRascunho.add(posto);
+                profRascunho[posto] = "domina";
+                if (posto.trim().toLowerCase() === "cftv") checkCftv.checked = true;
+              }
+              renderizarLinhasProfModal();
+            },
             onAlterar: (novoNivel) => {
               if (novoNivel) profRascunho[posto] = novoNivel;
               else delete profRascunho[posto];
+              if (novoNivel !== "domina") prefRascunho.delete(posto);
               if (posto.trim().toLowerCase() === "cftv") {
                 checkCftv.checked = novoNivel === "domina";
               }
@@ -451,6 +494,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
       profRascunho.CFTV = "domina";
     } else if (profRascunho.CFTV === "domina") {
       delete profRascunho.CFTV;
+      prefRascunho.delete("CFTV");
     }
     renderizarLinhasProfModal();
   });
@@ -554,6 +598,7 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
       postoPadrao: dropPosto.value,
       habilitadoCftv: checkCftv.checked,
       proficienciaPostos: { ...profRascunho },
+      postosPreferenciais: Array.from(prefRascunho),
     };
     if (editando) {
       onAtualizarColaborador({ colaboradorId: colabEditando.id, ...payload });
@@ -1791,11 +1836,13 @@ export function renderEquipe(container, contexto) {
         ),
       );
 
+    let qtdPref = 0;
     let qtdDomina = 0;
     let qtdTreino = 0;
     let qtdNaoSabe = 0;
     let qtdSemAval = 0;
     for (const c of ativosOp) {
+      if (ehPostoPreferencialColaborador(c, postoSel)) qtdPref += 1;
       const nv = obterProficienciaColaborador(c, postoSel);
       if (nv === "domina") qtdDomina += 1;
       else if (nv === "treinamento") qtdTreino += 1;
@@ -1822,6 +1869,7 @@ export function renderEquipe(container, contexto) {
 
     const opcoesNivel = [
       { id: "todos", rotulo: `Todos (${ativosOp.length})` },
+      { id: "preferencial", rotulo: `★ Preferencial (${qtdPref})` },
       { id: "domina", rotulo: `Domina (${qtdDomina})` },
       { id: "treinamento", rotulo: `Em treinamento (${qtdTreino})` },
       { id: "nao_apto", rotulo: `Não sabe (${qtdNaoSabe})` },
@@ -1848,6 +1896,7 @@ export function renderEquipe(container, contexto) {
     const filtradosProf = ativosOp.filter((c) => {
       const nv = obterProficienciaColaborador(c, postoSel);
       if (filtroNivel === "todos") return true;
+      if (filtroNivel === "preferencial") return ehPostoPreferencialColaborador(c, postoSel);
       if (filtroNivel === "sem_avaliacao") return !nv;
       return nv === filtroNivel;
     });
@@ -1860,6 +1909,7 @@ export function renderEquipe(container, contexto) {
             filtradosProf.map((colab) => {
               const g = gruposPorId.get(colab.grupoId);
               const nivelAtual = obterProficienciaColaborador(colab, postoSel);
+              const ehPref = ehPostoPreferencialColaborador(colab, postoSel);
               const metaPartes = [];
               if (colab.cargo) metaPartes.push(obterRotuloCargo(colab.cargo, { curto: true }));
               if (g) metaPartes.push(`Grupo ${g.nome}`);
@@ -1875,7 +1925,16 @@ export function renderEquipe(container, contexto) {
                   criarEl("p", { className: "colab-meta", text: metaPartes.join(" · ") }),
                 ]),
                 criarControleProficienciaPills(nivelAtual, {
+                  preferencial: ehPref,
                   disabled: dadosBloqueados,
+                  onAlternarPreferencial: () => {
+                    if (typeof contexto.onAlternarPostoPreferencial === "function") {
+                      contexto.onAlternarPostoPreferencial({
+                        colaboradorId: colab.id,
+                        posto: postoSel,
+                      });
+                    }
+                  },
                   onAlterar: (novoNivel) => {
                     if (typeof contexto.onSalvarProficienciaPosto === "function") {
                       contexto.onSalvarProficienciaPosto({
@@ -1901,7 +1960,7 @@ export function renderEquipe(container, contexto) {
       criarEl("section", { className: "painel equipe-busca-barra" }, [
         criarEl("p", {
           className: "campo-ajuda",
-          text: "Escolha um posto e marque em 1 clique quem domina, está em treinamento ou ainda não sabe. As sugestões da Escala do Dia usam esses níveis automaticamente.",
+          text: "Use ★ Pref. para indicar os postos preferenciais de cada pessoa (ex.: retaguarda P6, P7 e P8). A Escala do Dia prioriza sugerir cada pessoa para seus postos preferenciais antes dos demais.",
         }),
         chipsPostos,
         chipsNivel,
@@ -1914,7 +1973,7 @@ export function renderEquipe(container, contexto) {
           }),
           criarEl("span", {
             className: "campo-ajuda",
-            text: `${qtdDomina} dominam · ${qtdTreino} treino · ${qtdNaoSabe} não sabem`,
+            text: `${qtdPref} pref. · ${qtdDomina} dominam · ${qtdTreino} treino · ${qtdNaoSabe} não sabem`,
           }),
         ]),
         listaProfEl,
@@ -2242,6 +2301,9 @@ export function renderEquipe(container, contexto) {
       if (grupo) metaPartes.push(`Grupo ${grupo.nome}`);
       metaPartes.push(colab.turnoPadrao ? ROTULOS_TURNO[colab.turnoPadrao] : "Turno não selecionado");
       if (colab.postoPadrao) metaPartes.push(colab.postoPadrao);
+      if (Array.isArray(colab.postosPreferenciais) && colab.postosPreferenciais.length > 0) {
+        metaPartes.push(`★ ${colab.postosPreferenciais.join(", ")}`);
+      }
       if (totalExcFuturas > 0) {
         metaPartes.push(`${totalExcFuturas} ausência(s)`);
       }

@@ -12,6 +12,7 @@ import {
   calcularDisponibilidadeDia,
   calcularResumoSemana,
   ehPostoEssencial,
+  ehPostoPreferencialColaborador,
   filtrarDisponibilidadeDia,
   gerarSugestoesInteligentesTurno,
   gerarTextoWhatsApp,
@@ -734,15 +735,63 @@ test("v2.6: proficiência em postos e sugestões inteligentes cobrem faltas sem 
   assert.equal(mapaSug.get("p1")?.[0]?.item.colaborador.id, "p1_mensal");
   assert.equal(mapaSug.get("p1")?.[0]?.tier, 1);
 
-  // P4 não tem titular mensal, mas pega quem DOMINA no mesmo turno (Tier 2) sem roubar p1_mensal
+  // P4 não tem titular mensal, mas pega quem DOMINA no mesmo turno (Tier 3) sem roubar p1_mensal
   assert.equal(mapaSug.get("p4")?.[0]?.item.colaborador.id, "p4_domina");
-  assert.equal(mapaSug.get("p4")?.[0]?.tier, 2);
+  assert.equal(mapaSug.get("p4")?.[0]?.tier, 3);
 
-  // CFTV é essencial e não tem quem domine na abertura -> sugere especialista do fechamento (Tier 3),
+  // CFTV é essencial e não tem quem domine na abertura -> sugere especialista do fechamento (Tier 5),
   // nunca quem está em treinamento!
   assert.equal(mapaSug.get("cftv")?.[0]?.item.colaborador.id, "cftv_outro");
-  assert.equal(mapaSug.get("cftv")?.[0]?.tier, 3);
+  assert.equal(mapaSug.get("cftv")?.[0]?.tier, 5);
 
   // P5: iniciante está marcado como nao_apto -> NUNCA é sugerido mesmo com postoPadrao P5!
   assert.equal(mapaSug.get("p5"), undefined);
+
+  // Cenário de postos preferenciais (retaguarda P6/P7/P8):
+  // Ambas dominam P1, P4, P6, P7 e P8, mas retaguardaPref tem preferência em P6/P7/P8.
+  // Mesmo P1 vindo antes de P6 na ordem dos postos, a sugestão direciona retaguardaPref para P6
+  // e coloca generica em P1!
+  const colabsPref = [
+    {
+      id: "retaguarda",
+      nome: "Pessoa Retaguarda",
+      cargo: "auxiliar_2",
+      grupoId: "d1",
+      turnoPadrao: "abertura",
+      postoPadrao: "",
+      proficienciaPostos: { P1: "domina", P4: "domina", P6: "domina", P7: "domina", P8: "domina" },
+      postosPreferenciais: ["P6", "P7", "P8"],
+      ativo: true,
+    },
+    {
+      id: "generica",
+      nome: "Pessoa Geral",
+      cargo: "auxiliar_1",
+      grupoId: "d1",
+      turnoPadrao: "abertura",
+      postoPadrao: "",
+      proficienciaPostos: { P1: "domina", P4: "domina", P6: "domina", P7: "domina", P8: "domina" },
+      postosPreferenciais: [],
+      ativo: true,
+    },
+  ];
+  assert.equal(ehPostoPreferencialColaborador(colabsPref[0], "P7"), true);
+  assert.equal(ehPostoPreferencialColaborador(colabsPref[0], "P1"), false);
+
+  const diaPref = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores: colabsPref,
+    gruposConfig,
+    feriados,
+  });
+  const sugPref = gerarSugestoesInteligentesTurno({
+    postosVagos: ["P1", "P4", "P6", "P7", "P8"],
+    turnoId: "abertura",
+    disponiveisSemPosto: diaPref.disponiveis,
+    ehDiaEspecial: false,
+  });
+
+  // Ana Retaguarda vai para P6 (Preferencial, Tier 2), NÃO para P1!
+  assert.equal(sugPref.get("p6")?.[0]?.item.colaborador.id, "retaguarda");
+  assert.equal(sugPref.get("p6")?.[0]?.preferencial, true);
+  assert.equal(sugPref.get("p1")?.[0]?.item.colaborador.id, "generica");
 });
