@@ -9,6 +9,7 @@ import {
   POSTOS_PADRAO_PP,
   VERSAO_SCHEMA,
   adicionarColaborador,
+  adicionarMissaoCatalogo,
   adicionarPosto,
   alternarAtivoColaborador,
   alternarPostoPreferencial,
@@ -28,12 +29,15 @@ import {
   limparAlocacaoDia,
   removerAlocacaoMensal,
   removerExcecao,
+  removerMissaoCatalogo,
+  removerMissaoDia,
   removerPeriodoExcecoes,
   removerPosto,
   restaurarPostosPadrao,
   salvarAlocacaoDia,
   salvarAlocacaoMensal,
   salvarExcecaoPeriodo,
+  salvarMissaoDia,
   salvarObservacaoDia,
   salvarProficienciaPosto,
 } from "../public/js/storage.js";
@@ -539,4 +543,42 @@ test("exclusão permanente limpa colaborador, exceções e ajustes; turno/posto 
     horario: "abertura_0700",
   });
   assert.equal(dados0700.escalaDiaria["2026-12-28"].alocacoes[idGest].horario, "abertura_0700");
+
+  // v2.11: Catálogo e missões do dia com cobertura de posto e limpeza ao remover
+  let dadosMis = adicionarMissaoCatalogo(storage, dados0700, { nomeMissao: "Auditoria de Estoque" });
+  assert.deepEqual(dadosMis.configuracoes.missoes, ["Auditoria de Estoque"]);
+  assert.throws(
+    () => adicionarMissaoCatalogo(storage, dadosMis, { nomeMissao: "auditoria de estoque" }),
+    /já está cadastrada/,
+  );
+
+  dadosMis = salvarMissaoDia(storage, dadosMis, {
+    dataISO: "2026-12-28",
+    nome: "Conferência de Caixa",
+    colaboradorIds: [novoContratado.colaborador.id],
+    coberturas: { [novoContratado.colaborador.id]: idGest },
+    obs: "Prioridade setor frente",
+  });
+  // Salva automaticamente no catálogo quando é nova missão
+  assert.equal(dadosMis.configuracoes.missoes.includes("Conferência de Caixa"), true);
+  assert.equal(dadosMis.escalaDiaria["2026-12-28"].missoes.length, 1);
+  const misSalva = dadosMis.escalaDiaria["2026-12-28"].missoes[0];
+  assert.equal(misSalva.horario, "13:00 às 15:00");
+  assert.equal(misSalva.coberturas[novoContratado.colaborador.id], idGest);
+
+  // Backup JSON preserva missões do catálogo e do dia
+  const backupStr = exportarBackupJSON(dadosMis);
+  const analiseBkp = analisarBackupJSON(backupStr);
+  assert.equal(analiseBkp.ok, true);
+  assert.equal(analiseBkp.dados.configuracoes.missoes.length, 2);
+  assert.equal(analiseBkp.dados.escalaDiaria["2026-12-28"].missoes.length, 1);
+
+  dadosMis = removerMissaoDia(storage, dadosMis, {
+    dataISO: "2026-12-28",
+    missaoId: misSalva.id,
+  });
+  assert.equal(dadosMis.escalaDiaria["2026-12-28"].missoes, undefined);
+
+  dadosMis = removerMissaoCatalogo(storage, dadosMis, { nomeMissao: "Auditoria de Estoque" });
+  assert.deepEqual(dadosMis.configuracoes.missoes, ["Conferência de Caixa"]);
 });

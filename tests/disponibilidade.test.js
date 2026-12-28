@@ -945,3 +945,49 @@ test("v2.10: resumirProficienciaColaborador calcula lacunas de treinamento, pref
   assert.equal(resumoComp.lacunas, 0);
   assert.equal(resumoComp.preferenciais, 2);
 });
+
+test("v2.11: Auditorias e Missões resolvem cobertura de posto essencial e aparecem no WhatsApp sem repetição", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+  const colaboradores = [
+    { id: "c1", nome: "Pessoa Abertura", cargo: "auxiliar_2", grupoId: "d1", turnoPadrao: "abertura", ativo: true },
+    { id: "c2", nome: "Pessoa Cobertura", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "fechamento", ativo: true },
+    { id: "c3", nome: "Pessoa Movel", cargo: "auxiliar_1", grupoId: "d1", turnoPadrao: "abertura", ativo: true },
+  ];
+
+  const dia = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+    escalaDiaria: {
+      "2026-12-28": {
+        alocacoes: {
+          c1: { turno: "abertura", posto: "P4", obs: "" },
+          c2: { turno: "fechamento", posto: "Móvel Geral", obs: "" },
+          c3: { turno: "abertura", posto: "P5", obs: "" },
+        },
+        missoes: [
+          {
+            id: "mis-1",
+            nome: "Auditoria de Estoque",
+            horario: "13:00 às 15:00",
+            colaboradorIds: ["c1", "c3"],
+            coberturas: { c1: "c2" },
+            obs: "",
+          },
+        ],
+        observacaoGeral: "",
+      },
+    },
+  });
+
+  assert.equal(dia.missoesDia.length, 1);
+  assert.equal(dia.missoesDia[0].coberturasPendentes, 1); // c3 em P5 (essencial) sem cobertura
+  assert.equal(dia.missoesDia[0].participantes[0].coberturaId, "c2");
+
+  const texto = gerarTextoWhatsApp(dia);
+  assert.match(texto, /\*Auditorias e Missões \(13:00 às 15:00\):\*/);
+  assert.match(
+    texto,
+    /• \*Auditoria de Estoque:\* Pessoa Abertura, Pessoa Movel \(cobre P4: Pessoa Cobertura\)/,
+  );
+});

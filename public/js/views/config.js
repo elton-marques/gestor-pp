@@ -8,6 +8,7 @@
  */
 
 import {
+  MAX_MISSAO_NOME_LENGTH,
   MAX_POSTO_LENGTH,
   analisarBackupJSON,
   exportarBackupJSON,
@@ -20,6 +21,15 @@ import {
 } from "../ui.js";
 
 export const HISTORICO_VERSOES = Object.freeze([
+  {
+    versao: "2.11.0",
+    data: "28/12/2026",
+    itens: [
+      "Novo bloco Auditorias e Missões na Escala do Dia (janela padrão 13:00 às 15:00): crie e reutilize nomes de missões/auditorias, escolha quem vai realizar e defina quem cobre cada posto durante a atividade (com alerta quando um posto essencial fica sem cobertura).",
+      "Catálogo de Auditorias e Missões editável também em Configurações -> Operação e resumo automático incluído no texto para WhatsApp.",
+      "Mensagem do WhatsApp otimizada: mostra o posto antes do nome, remove repetições em domingos/feriados, destaca a entrada das 07:00 sem repetir o QRF padrão e agrupa ausências de forma compacta.",
+    ],
+  },
   {
     versao: "2.10.0",
     data: "28/12/2026",
@@ -213,6 +223,8 @@ export function renderConfig(container, contexto) {
     onAdicionarPosto,
     onRemoverPosto,
     onRestaurarPostosPadrao,
+    onAdicionarMissaoCatalogo,
+    onRemoverMissaoCatalogo,
     onDefinirMinimoEquipe,
     onImportarBackup,
     onApagarDados,
@@ -918,6 +930,102 @@ export function renderConfig(container, contexto) {
       }),
     );
 
+    const missoesCatalogo = dadosLocais.configuracoes?.missoes || [];
+    const inputNovaMissao = criarEl("input", {
+      className: "campo-input",
+      attrs: {
+        id: "cfg-novo-missao",
+        type: "text",
+        maxlength: String(MAX_MISSAO_NOME_LENGTH),
+        placeholder: "Ex.: Auditoria de Estoque, Conferência de Caixa...",
+        disabled: dadosBloqueados ? "" : undefined,
+      },
+    });
+    const formMissao = criarEl("form", { className: "linha-form-inline" }, [
+      inputNovaMissao,
+      criarEl("button", {
+        className: "btn btn-secundario",
+        text: "Adicionar",
+        attrs: { type: "submit", disabled: dadosBloqueados ? "" : undefined },
+      }),
+    ]);
+    formMissao.addEventListener("submit", (evento) => {
+      evento.preventDefault();
+      if (dadosBloqueados || typeof onAdicionarMissaoCatalogo !== "function") return;
+      const nome = inputNovaMissao.value.trim();
+      if (!nome) return;
+      onAdicionarMissaoCatalogo(nome);
+      inputNovaMissao.value = "";
+    });
+
+    const listaMissoesCatalogoEl =
+      missoesCatalogo.length > 0
+        ? criarEl(
+            "div",
+            { className: "lista-postos-tags" },
+            missoesCatalogo.map((missaoNome) => {
+              const btnRemM = criarEl("button", {
+                className: "posto-tag-remover",
+                text: "×",
+                attrs: {
+                  type: "button",
+                  "aria-label": `Remover missão ${missaoNome}`,
+                  disabled: dadosBloqueados ? "" : undefined,
+                },
+              });
+              btnRemM.addEventListener("click", () => {
+                onAtualizarEstadoConfig({
+                  confirmandoRemocaoMissao: missaoNome,
+                  confirmandoRemocaoPosto: null,
+                  confirmandoRestaurarPostos: false,
+                  mensagem: null,
+                });
+              });
+              return criarEl("span", { className: "posto-tag" }, [
+                criarEl("span", { text: missaoNome }),
+                btnRemM,
+              ]);
+            }),
+          )
+        : criarEl("p", {
+            className: "campo-ajuda",
+            text: "Nenhuma missão cadastrada ainda. Cadastre aqui ou crie diretamente na Escala do Dia.",
+          });
+
+    let caixaConfirmacaoMissao = null;
+    if (estadoConfig.confirmandoRemocaoMissao) {
+      const missaoAlvo = estadoConfig.confirmandoRemocaoMissao;
+      const btnCancM = criarEl("button", {
+        className: "btn btn-secundario btn-compacto",
+        text: "Cancelar",
+        attrs: { type: "button" },
+      });
+      btnCancM.addEventListener("click", () => {
+        onAtualizarEstadoConfig({ confirmandoRemocaoMissao: null });
+      });
+      const btnConfM = criarEl("button", {
+        className: "btn btn-perigo btn-compacto",
+        text: "Sim, remover missão",
+        attrs: { type: "button" },
+      });
+      btnConfM.addEventListener("click", () => {
+        if (typeof onRemoverMissaoCatalogo === "function") {
+          onRemoverMissaoCatalogo(missaoAlvo);
+        }
+      });
+      caixaConfirmacaoMissao = criarEl(
+        "div",
+        { className: "caixa-confirmacao perigo bloco-espacado", attrs: { role: "alert" } },
+        [
+          criarEl("p", {
+            className: "caixa-confirmacao-texto",
+            text: `Remover "${missaoAlvo}" do catálogo de auditorias e missões?`,
+          }),
+          criarEl("div", { className: "acoes-linha" }, [btnCancM, btnConfM]),
+        ],
+      );
+    }
+
     container.append(
       criarEl("section", { className: "card" }, [
         criarEl("h3", { className: "titulo-secao", text: `Postos da Prevenção de Perdas (${postos.length})` }),
@@ -929,6 +1037,19 @@ export function renderConfig(container, contexto) {
         listaPostosEl,
         caixaConfirmacaoPosto,
         blocoRestaurarPostos,
+      ]),
+      criarEl("section", { className: "card" }, [
+        criarEl("h3", {
+          className: "titulo-secao",
+          text: `Auditorias e Missões (${missoesCatalogo.length})`,
+        }),
+        criarEl("p", {
+          className: "texto-suave",
+          text: "Cadastre os nomes das auditorias e missões realizadas fora dos postos (janela padrão 13:00 às 15:00) para selecionar rapidamente na Escala do Dia.",
+        }),
+        formMissao,
+        listaMissoesCatalogoEl,
+        caixaConfirmacaoMissao,
       ]),
       criarEl("section", { className: "card" }, [
         criarEl("h3", { className: "titulo-secao", text: "Alerta de equipe reduzida" }),

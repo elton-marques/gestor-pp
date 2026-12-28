@@ -4774,6 +4774,175 @@ textarea {
   }
 }
 
+/* =========================================================
+   AUDITORIAS E MISSÕES (ESCALA DO DIA, 13:00 ÀS 15:00)
+   ========================================================= */
+.bloco-missoes-dia {
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.lista-missoes-dia {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.missao-dia-card {
+  padding: 10px 12px;
+  border-radius: var(--raio-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.missao-dia-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.missao-dia-titulo-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.missao-dia-nome {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--texto);
+}
+
+.missao-dia-participantes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.missao-dia-part-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
+}
+
+.missao-dia-part-linha:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.missao-dia-part-pessoa {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+}
+
+.tag-cobertura-ok {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(22, 163, 74, 0.12);
+  border: 1px solid rgba(22, 163, 74, 0.28);
+  color: #15803d;
+  white-space: nowrap;
+}
+
+:root[data-tema="escuro"] .tag-cobertura-ok {
+  background: rgba(34, 197, 94, 0.16);
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #86efac;
+}
+
+.missao-participantes-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.missao-pessoa-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 10px;
+  border-radius: var(--raio-sm);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface);
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.missao-pessoa-chip strong {
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.missao-pessoa-chip span {
+  font-size: 0.72rem;
+  color: var(--texto-secundario);
+}
+
+.missao-pessoa-chip:hover:not(:disabled) {
+  border-color: var(--acento-borda);
+  background: var(--surface-2);
+}
+
+.missao-pessoa-chip.ativo {
+  border-color: var(--acento);
+  background: var(--acento-fundo);
+}
+
+.missao-pessoa-chip.ativo strong {
+  color: var(--acento-texto);
+}
+
+.missao-coberturas-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.missao-cobertura-linha {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.missao-cobertura-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--texto);
+}
+
 .btn-qrf-icone:hover:not(:disabled) {
   color: var(--acento-texto);
   background: var(--acento-fundo);

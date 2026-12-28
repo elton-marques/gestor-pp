@@ -10,6 +10,7 @@ import {
 } from "./motor.js";
 import {
   adicionarColaborador,
+  adicionarMissaoCatalogo,
   adicionarPosto,
   alternarAtivoColaborador,
   alternarPostoPreferencial,
@@ -27,6 +28,8 @@ import {
   limparAlocacaoDia,
   removerAlocacaoMensal,
   removerExcecao,
+  removerMissaoCatalogo,
+  removerMissaoDia,
   removerPeriodoExcecoes,
   removerPosto,
   restaurarPostosPadrao,
@@ -34,6 +37,7 @@ import {
   salvarAlocacaoMensal,
   salvarDadosLocais,
   salvarExcecaoPeriodo,
+  salvarMissaoDia,
   salvarObservacaoDia,
   salvarProficienciaPosto,
   solicitarPersistenciaArmazenamento,
@@ -60,7 +64,7 @@ import { renderTelaAuth } from "./views/auth.js";
 import { HORARIO_ABERTURA_0700_ID } from "./disponibilidade.js";
 import { criarEl, encurtarNomeColaborador, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.10.0";
+const VERSAO_APP = "2.11.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -104,6 +108,7 @@ const estado = {
     filtroCargo: "todos",
     modalPosto: null,
     modalQrf: null,
+    modalMissao: null,
     confirmacao: null,
     modalAusenciaAberto: false,
     ausenciaColabId: null,
@@ -177,6 +182,7 @@ const estado = {
     backupPendente: null,
     confirmandoLimpeza: false,
     confirmandoRemocaoPosto: null,
+    confirmandoRemocaoMissao: null,
     confirmandoRestaurarPostos: false,
     usuarios: null,
     redefinindoSenhaUsuarioId: null,
@@ -683,6 +689,7 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
 
   estado.telaDia.modalPosto = null;
   estado.telaDia.modalQrf = null;
+  estado.telaDia.modalMissao = null;
   estado.telaDia.confirmacao = null;
   estado.telaDia.modalAusenciaAberto = false;
   estado.telaDia.erroModalAusencia = null;
@@ -705,6 +712,7 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
       filtroCargo: "todos",
       modalPosto: null,
       modalQrf: null,
+      modalMissao: null,
       confirmacao: null,
       modalAusenciaAberto: false,
       erroModalAusencia: null,
@@ -745,6 +753,7 @@ function resetarEstadoVisualAba(aba, { preservarDataDia = false } = {}) {
       backupPendente: null,
       confirmandoLimpeza: false,
       confirmandoRemocaoPosto: null,
+      confirmandoRemocaoMissao: null,
       confirmandoRestaurarPostos: false,
       redefinindoSenhaUsuarioId: null,
       confirmandoExclusaoUsuarioId: null,
@@ -978,6 +987,7 @@ function renderizarAbaAtiva() {
           estado.telaDia = {
             ...estado.telaDia,
             modalPosto: null,
+            modalMissao: null,
             mensagem: "Escala do dia limpa. Os colaboradores voltaram para disponíveis sem posto.",
             tipoMensagem: "sucesso",
           };
@@ -986,6 +996,55 @@ function renderizarAbaAtiva() {
           estado.telaDia = {
             ...estado.telaDia,
             mensagem: erro instanceof Error ? erro.message : "Erro ao limpar escala do dia.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onSalvarMissaoDia: (params) => {
+        try {
+          estado.dadosLocais = salvarMissaoDia(obterStorageSeguro(), estado.dadosLocais, {
+            ...params,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaDia = {
+            ...estado.telaDia,
+            modalMissao: null,
+            mensagem: `Missão "${params.nome}" salva na escala do dia.`,
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            modalMissao: estado.telaDia.modalMissao
+              ? {
+                  ...estado.telaDia.modalMissao,
+                  erro: erro instanceof Error ? erro.message : "Erro ao salvar missão.",
+                }
+              : null,
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onRemoverMissaoDia: ({ dataISO, missaoId }) => {
+        try {
+          estado.dadosLocais = removerMissaoDia(obterStorageSeguro(), estado.dadosLocais, {
+            dataISO,
+            missaoId,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaDia = {
+            ...estado.telaDia,
+            confirmacao: null,
+            mensagem: "Missão removida da escala do dia.",
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao remover missão.",
             tipoMensagem: "erro",
           };
         }
@@ -1646,6 +1705,49 @@ function renderizarAbaAtiva() {
           estado.telaConfig = {
             ...estado.telaConfig,
             mensagem: erro instanceof Error ? erro.message : "Erro ao restaurar postos.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onAdicionarMissaoCatalogo: (nomeMissao) => {
+        try {
+          estado.dadosLocais = adicionarMissaoCatalogo(obterStorageSeguro(), estado.dadosLocais, {
+            nomeMissao,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: `Missão "${nomeMissao}" adicionada ao catálogo.`,
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao adicionar missão.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onRemoverMissaoCatalogo: (nomeMissao) => {
+        try {
+          estado.dadosLocais = removerMissaoCatalogo(obterStorageSeguro(), estado.dadosLocais, {
+            nomeMissao,
+            bloqueado: estado.dadosBloqueados,
+          });
+          agendarSyncNuvem();
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            confirmandoRemocaoMissao: null,
+            mensagem: `Missão "${nomeMissao}" removida do catálogo.`,
+            tipoMensagem: "sucesso",
+          };
+        } catch (erro) {
+          estado.telaConfig = {
+            ...estado.telaConfig,
+            mensagem: erro instanceof Error ? erro.message : "Erro ao remover missão.",
             tipoMensagem: "erro",
           };
         }

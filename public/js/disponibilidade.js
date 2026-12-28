@@ -1060,8 +1060,53 @@ export function calcularDisponibilidadeDia(
   }
 
   const temAjusteManual = Boolean(
-    disponiveis.some((d) => d.alocadoManual) || observacaoGeral.trim().length > 0,
+    disponiveis.some((d) => d.alocadoManual) ||
+      observacaoGeral.trim().length > 0 ||
+      (Array.isArray(registroDia?.missoes) && registroDia.missoes.length > 0),
   );
+
+  const dispPorId = new Map(disponiveis.map((d) => [d.colaborador.id, d]));
+  const todosColabPorId = new Map(colaboradores.map((c) => [c.id, c]));
+  const missoesDia = [];
+  if (Array.isArray(registroDia?.missoes)) {
+    for (const mis of registroDia.missoes) {
+      if (!mis || !mis.nome) continue;
+      const participantes = [];
+      for (const cid of mis.colaboradorIds || []) {
+        const itemDisp = dispPorId.get(cid) || null;
+        const colabObj = itemDisp ? itemDisp.colaborador : todosColabPorId.get(cid) || null;
+        if (!colabObj) continue;
+        const postoOrigem = itemDisp && itemDisp.alocadoNoDia ? itemDisp.postoAlocadoDia || "" : "";
+        const turnoOrigem = itemDisp && itemDisp.alocadoNoDia ? itemDisp.turnoAlocadoDia || "" : "";
+        const cobId = mis.coberturas && mis.coberturas[cid] ? mis.coberturas[cid] : "";
+        const cobItem = cobId ? dispPorId.get(cobId) || null : null;
+        const cobColab = cobItem ? cobItem.colaborador : cobId ? todosColabPorId.get(cobId) || null : null;
+        const precisaCobertura = Boolean(
+          postoOrigem && ehPostoEssencial(postoOrigem, turnoOrigem || "abertura", ehDiaEspecial),
+        );
+        participantes.push({
+          colaboradorId: cid,
+          colaborador: colabObj,
+          itemDia: itemDisp,
+          postoOrigem,
+          turnoOrigem,
+          precisaCobertura,
+          coberturaId: cobColab ? cobColab.id : "",
+          coberturaColaborador: cobColab,
+          coberturaItemDia: cobItem,
+        });
+      }
+      if (participantes.length === 0) continue;
+      missoesDia.push({
+        id: mis.id,
+        nome: mis.nome,
+        horario: mis.horario || "13:00 às 15:00",
+        obs: mis.obs || "",
+        participantes,
+        coberturasPendentes: participantes.filter((p) => p.precisaCobertura && !p.coberturaColaborador).length,
+      });
+    }
+  }
 
   const gruposEmDsr = [];
   for (const grupo of gruposLista) {
@@ -1084,6 +1129,7 @@ export function calcularDisponibilidadeDia(
     ehLojaFechadaConfirmada,
     ehLojaFechadaPrevista,
     observacaoGeral,
+    missoesDia,
     temAjusteManual,
     gruposEmDsr,
     disponiveis,
@@ -1341,6 +1387,29 @@ export function gerarTextoWhatsApp(resultadoDia) {
       );
       linhas.push("");
     }
+  }
+
+  if (Array.isArray(resultadoDia.missoesDia) && resultadoDia.missoesDia.length > 0) {
+    const horarioPadraoMis = "13:00 às 15:00";
+    const todasPadrao = resultadoDia.missoesDia.every((m) => (m.horario || horarioPadraoMis) === horarioPadraoMis);
+    linhas.push(
+      todasPadrao ? `*Auditorias e Missões (${horarioPadraoMis}):*` : "*Auditorias e Missões:*",
+    );
+    for (const mis of resultadoDia.missoesDia) {
+      const nomes = mis.participantes.map((p) => encurtarNomeColaborador(p.colaborador.nome)).join(", ");
+      const horarioDif =
+        !todasPadrao || (mis.horario && mis.horario !== horarioPadraoMis) ? mis.horario : "";
+      const coberturasTxt = mis.participantes
+        .filter((p) => p.coberturaColaborador && p.postoOrigem)
+        .map((p) => `cobre ${p.postoOrigem}: ${encurtarNomeColaborador(p.coberturaColaborador.nome)}`);
+      const extrasMis = [];
+      if (horarioDif) extrasMis.push(horarioDif);
+      if (coberturasTxt.length > 0) extrasMis.push(...coberturasTxt);
+      if (mis.obs && mis.obs.trim()) extrasMis.push(mis.obs.trim());
+      const sufixoMis = extrasMis.length > 0 ? ` (${extrasMis.join(" | ")})` : "";
+      linhas.push(`• *${mis.nome}:* ${nomes}${sufixoMis}`);
+    }
+    linhas.push("");
   }
 
   if (resultadoDia.observacaoGeral && resultadoDia.observacaoGeral.trim()) {

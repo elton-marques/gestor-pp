@@ -23,6 +23,8 @@ export const VERSAO_SCHEMA = 1;
 export const MAX_NOME_LENGTH = 80;
 export const MAX_MATRICULA_LENGTH = 20;
 export const MAX_POSTO_LENGTH = 60;
+export const MAX_MISSAO_NOME_LENGTH = 80;
+export const HORARIO_MISSAO_PADRAO = "13:00 às 15:00";
 export const MAX_INTERVALO_LENGTH = 40;
 export const MAX_OBS_LENGTH = 140;
 export const MAX_OBS_GERAL_LENGTH = 280;
@@ -175,6 +177,7 @@ export function criarDadosVazios() {
     configuracoes: {
       postos: [...POSTOS_PADRAO_PP],
       postosPersonalizados: false,
+      missoes: [],
       minimoEquipeDia: null,
     },
   };
@@ -434,6 +437,54 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
           throw new Error(`Observação geral inválida em ${dataISO}.`);
         }
       }
+      if (registroDia.missoes !== undefined) {
+        if (!Array.isArray(registroDia.missoes)) {
+          throw new Error(`Campo "missoes" inválido em ${dataISO}.`);
+        }
+        for (const mis of registroDia.missoes) {
+          if (!ehObjetoSimples(mis)) {
+            throw new Error(`Missão inválida em ${dataISO}.`);
+          }
+          if (typeof mis.id !== "string" || !REGEX_ID.test(mis.id)) {
+            throw new Error(`ID de missão inválido em ${dataISO}.`);
+          }
+          if (
+            typeof mis.nome !== "string" ||
+            mis.nome.trim().length === 0 ||
+            mis.nome.trim().length > MAX_MISSAO_NOME_LENGTH
+          ) {
+            throw new Error(`Nome de missão inválido em ${dataISO}.`);
+          }
+          if (mis.horario !== undefined && mis.horario !== null) {
+            if (typeof mis.horario !== "string" || mis.horario.length > MAX_INTERVALO_LENGTH) {
+              throw new Error(`Horário de missão inválido em ${dataISO}.`);
+            }
+          }
+          if (!Array.isArray(mis.colaboradorIds)) {
+            throw new Error(`Colaboradores de missão inválidos em ${dataISO}.`);
+          }
+          for (const cid of mis.colaboradorIds) {
+            if (typeof cid !== "string" || !REGEX_ID.test(cid)) {
+              throw new Error(`Colaborador inválido em missão de ${dataISO}.`);
+            }
+          }
+          if (mis.coberturas !== undefined && mis.coberturas !== null) {
+            if (!ehObjetoSimples(mis.coberturas)) {
+              throw new Error(`Coberturas de missão inválidas em ${dataISO}.`);
+            }
+            for (const [kCid, vCid] of Object.entries(mis.coberturas)) {
+              if (!REGEX_ID.test(kCid) || (vCid !== "" && (typeof vCid !== "string" || !REGEX_ID.test(vCid)))) {
+                throw new Error(`Cobertura inválida em missão de ${dataISO}.`);
+              }
+            }
+          }
+          if (mis.obs !== undefined && mis.obs !== null) {
+            if (typeof mis.obs !== "string" || mis.obs.length > MAX_OBS_LENGTH) {
+              throw new Error(`Observação de missão inválida em ${dataISO}.`);
+            }
+          }
+        }
+      }
     }
   }
 
@@ -452,6 +503,20 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
           posto.trim().length > MAX_POSTO_LENGTH
         ) {
           throw new Error(`Posto inválido nas configurações: "${String(posto)}".`);
+        }
+      }
+    }
+    if (dados.configuracoes.missoes !== undefined) {
+      if (!Array.isArray(dados.configuracoes.missoes)) {
+        throw new Error('Campo "configuracoes.missoes" deve ser uma lista.');
+      }
+      for (const missaoNome of dados.configuracoes.missoes) {
+        if (
+          typeof missaoNome !== "string" ||
+          missaoNome.trim().length === 0 ||
+          missaoNome.trim().length > MAX_MISSAO_NOME_LENGTH
+        ) {
+          throw new Error(`Missão inválida nas configurações: "${String(missaoNome)}".`);
         }
       }
     }
@@ -572,19 +637,68 @@ function normalizarDados(dados) {
       }
     }
     const obsGeral = typeof dia.observacaoGeral === "string" ? dia.observacaoGeral.trim() : "";
-    if (Object.keys(alocacoesLimpas).length === 0 && obsGeral.length === 0) {
+    const missoesLimpas = [];
+    if (Array.isArray(dia.missoes)) {
+      for (const mis of dia.missoes) {
+        if (!ehObjetoSimples(mis)) continue;
+        const nomeMis = typeof mis.nome === "string" ? mis.nome.trim().slice(0, MAX_MISSAO_NOME_LENGTH) : "";
+        if (!nomeMis) continue;
+        const idsUnicos = Array.from(
+          new Set((Array.isArray(mis.colaboradorIds) ? mis.colaboradorIds : []).filter((id) => typeof id === "string" && REGEX_ID.test(id))),
+        );
+        if (idsUnicos.length === 0) continue;
+        const idsSet = new Set(idsUnicos);
+        const coberturasLimpas = {};
+        if (ehObjetoSimples(mis.coberturas)) {
+          for (const [kCid, vCid] of Object.entries(mis.coberturas)) {
+            if (idsSet.has(kCid) && typeof vCid === "string" && REGEX_ID.test(vCid) && vCid !== kCid) {
+              coberturasLimpas[kCid] = vCid;
+            }
+          }
+        }
+        missoesLimpas.push({
+          id: typeof mis.id === "string" && REGEX_ID.test(mis.id) ? mis.id : gerarMissaoId(),
+          nome: nomeMis,
+          horario:
+            typeof mis.horario === "string" && mis.horario.trim().length > 0
+              ? mis.horario.trim().slice(0, MAX_INTERVALO_LENGTH)
+              : HORARIO_MISSAO_PADRAO,
+          colaboradorIds: idsUnicos,
+          coberturas: coberturasLimpas,
+          obs: typeof mis.obs === "string" ? mis.obs.trim().slice(0, MAX_OBS_LENGTH) : "",
+        });
+      }
+    }
+    if (Object.keys(alocacoesLimpas).length === 0 && obsGeral.length === 0 && missoesLimpas.length === 0) {
       delete copia.escalaDiaria[dataISO];
     } else {
-      copia.escalaDiaria[dataISO] = {
+      const regFinal = {
         alocacoes: alocacoesLimpas,
         observacaoGeral: obsGeral,
       };
+      if (missoesLimpas.length > 0) {
+        regFinal.missoes = missoesLimpas;
+      }
+      copia.escalaDiaria[dataISO] = regFinal;
     }
+  }
+
+  const missoesCatalogoLimpas = [];
+  const missoesVistas = new Set();
+  for (const m of Array.isArray(copia.configuracoes?.missoes) ? copia.configuracoes.missoes : []) {
+    if (typeof m !== "string") continue;
+    const limpo = m.trim().slice(0, MAX_MISSAO_NOME_LENGTH);
+    if (!limpo) continue;
+    const chave = limpo.toLowerCase();
+    if (missoesVistas.has(chave)) continue;
+    missoesVistas.add(chave);
+    missoesCatalogoLimpas.push(limpo);
   }
 
   copia.configuracoes = {
     postos: postosFinais,
     postosPersonalizados,
+    missoes: missoesCatalogoLimpas,
     minimoEquipeDia:
       typeof copia.configuracoes?.minimoEquipeDia === "number"
         ? copia.configuracoes.minimoEquipeDia
@@ -1023,12 +1137,28 @@ export function excluirColaborador(
   for (const [dataISO, regDia] of Object.entries(proximo.escalaDiaria || {})) {
     if (regDia.alocacoes && Object.prototype.hasOwnProperty.call(regDia.alocacoes, colaboradorId)) {
       delete regDia.alocacoes[colaboradorId];
-      if (
-        Object.keys(regDia.alocacoes).length === 0 &&
-        !(regDia.observacaoGeral && regDia.observacaoGeral.trim())
-      ) {
-        delete proximo.escalaDiaria[dataISO];
-      }
+    }
+    if (Array.isArray(regDia.missoes)) {
+      regDia.missoes = regDia.missoes
+        .map((mis) => {
+          const novosIds = (mis.colaboradorIds || []).filter((id) => id !== colaboradorId);
+          const novasCob = {};
+          for (const [kCid, vCid] of Object.entries(mis.coberturas || {})) {
+            if (kCid !== colaboradorId && vCid !== colaboradorId && novosIds.includes(kCid)) {
+              novasCob[kCid] = vCid;
+            }
+          }
+          return { ...mis, colaboradorIds: novosIds, coberturas: novasCob };
+        })
+        .filter((mis) => mis.colaboradorIds.length > 0);
+      if (regDia.missoes.length === 0) delete regDia.missoes;
+    }
+    if (
+      Object.keys(regDia.alocacoes || {}).length === 0 &&
+      !(regDia.observacaoGeral && regDia.observacaoGeral.trim()) &&
+      (!Array.isArray(regDia.missoes) || regDia.missoes.length === 0)
+    ) {
+      delete proximo.escalaDiaria[dataISO];
     }
   }
 
@@ -1595,6 +1725,155 @@ export function limparAjustesDia(storage, dadosAtuais, { dataISO, bloqueado = fa
   paraTimestampUTC(dataISO);
   const proximo = clonar(dadosAtuais);
   delete proximo.escalaDiaria[dataISO];
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+function gerarMissaoId() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `mis-${crypto.randomUUID().slice(0, 12)}`;
+  }
+  return `mis-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/* =========================================================
+   AUDITORIAS E MISSÕES (CATÁLOGO E ESCALA DO DIA)
+   ========================================================= */
+
+export function adicionarMissaoCatalogo(storage, dadosAtuais, { nomeMissao, bloqueado = false }) {
+  const limpo = String(nomeMissao || "").trim();
+  if (!limpo) {
+    throw new Error("Informe o nome da missão ou auditoria.");
+  }
+  if (limpo.length > MAX_MISSAO_NOME_LENGTH) {
+    throw new Error(`O nome da missão deve ter no máximo ${MAX_MISSAO_NOME_LENGTH} caracteres.`);
+  }
+
+  const proximo = clonar(dadosAtuais);
+  if (!Array.isArray(proximo.configuracoes.missoes)) {
+    proximo.configuracoes.missoes = [];
+  }
+  const jaExiste = proximo.configuracoes.missoes.some(
+    (m) => m.toLowerCase() === limpo.toLowerCase(),
+  );
+  if (jaExiste) {
+    throw new Error(`A missão "${limpo}" já está cadastrada.`);
+  }
+
+  proximo.configuracoes.missoes.push(limpo);
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function removerMissaoCatalogo(storage, dadosAtuais, { nomeMissao, bloqueado = false }) {
+  const alvo = String(nomeMissao || "").trim().toLowerCase();
+  const proximo = clonar(dadosAtuais);
+  proximo.configuracoes.missoes = (proximo.configuracoes.missoes || []).filter(
+    (m) => m.toLowerCase() !== alvo,
+  );
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function salvarMissaoDia(
+  storage,
+  dadosAtuais,
+  {
+    dataISO,
+    id = null,
+    nome,
+    horario = HORARIO_MISSAO_PADRAO,
+    colaboradorIds = [],
+    coberturas = {},
+    obs = "",
+    salvarNoCatalogo = true,
+    bloqueado = false,
+  },
+) {
+  paraTimestampUTC(dataISO);
+  const nomeLimpo = String(nome || "").trim();
+  if (!nomeLimpo) {
+    throw new Error("Informe ou selecione o nome da missão ou auditoria.");
+  }
+  if (nomeLimpo.length > MAX_MISSAO_NOME_LENGTH) {
+    throw new Error(`O nome da missão deve ter no máximo ${MAX_MISSAO_NOME_LENGTH} caracteres.`);
+  }
+
+  const horarioLimpo = String(horario || "").trim() || HORARIO_MISSAO_PADRAO;
+  if (horarioLimpo.length > MAX_INTERVALO_LENGTH) {
+    throw new Error(`O horário da missão deve ter no máximo ${MAX_INTERVALO_LENGTH} caracteres.`);
+  }
+
+  const obsLimpa = String(obs || "").trim();
+  if (obsLimpa.length > MAX_OBS_LENGTH) {
+    throw new Error(`A observação deve ter no máximo ${MAX_OBS_LENGTH} caracteres.`);
+  }
+
+  const colabsValidos = new Set((dadosAtuais.colaboradores || []).map((c) => c.id));
+  const idsUnicos = Array.from(
+    new Set((Array.isArray(colaboradorIds) ? colaboradorIds : []).filter((cid) => colabsValidos.has(cid))),
+  );
+  if (idsUnicos.length === 0) {
+    throw new Error("Selecione ao menos um colaborador para realizar a missão.");
+  }
+
+  const idsSet = new Set(idsUnicos);
+  const coberturasLimpas = {};
+  if (ehObjetoSimples(coberturas)) {
+    for (const [kCid, vCid] of Object.entries(coberturas)) {
+      if (idsSet.has(kCid) && typeof vCid === "string" && colabsValidos.has(vCid) && vCid !== kCid) {
+        coberturasLimpas[kCid] = vCid;
+      }
+    }
+  }
+
+  const proximo = clonar(dadosAtuais);
+  if (!proximo.escalaDiaria[dataISO]) {
+    proximo.escalaDiaria[dataISO] = { alocacoes: {}, observacaoGeral: "", missoes: [] };
+  }
+  if (!Array.isArray(proximo.escalaDiaria[dataISO].missoes)) {
+    proximo.escalaDiaria[dataISO].missoes = [];
+  }
+
+  const missaoId = id && REGEX_ID.test(String(id)) ? String(id) : gerarMissaoId();
+  const registroMissao = {
+    id: missaoId,
+    nome: nomeLimpo,
+    horario: horarioLimpo,
+    colaboradorIds: idsUnicos,
+    coberturas: coberturasLimpas,
+    obs: obsLimpa,
+  };
+
+  const idxExistente = proximo.escalaDiaria[dataISO].missoes.findIndex((m) => m.id === missaoId);
+  if (idxExistente >= 0) {
+    proximo.escalaDiaria[dataISO].missoes[idxExistente] = registroMissao;
+  } else {
+    proximo.escalaDiaria[dataISO].missoes.push(registroMissao);
+  }
+
+  if (salvarNoCatalogo) {
+    if (!Array.isArray(proximo.configuracoes.missoes)) {
+      proximo.configuracoes.missoes = [];
+    }
+    const jaExiste = proximo.configuracoes.missoes.some(
+      (m) => m.toLowerCase() === nomeLimpo.toLowerCase(),
+    );
+    if (!jaExiste) {
+      proximo.configuracoes.missoes.push(nomeLimpo);
+    }
+  }
+
+  return salvarDadosLocais(storage, proximo, { bloqueado });
+}
+
+export function removerMissaoDia(storage, dadosAtuais, { dataISO, missaoId, bloqueado = false }) {
+  paraTimestampUTC(dataISO);
+  const proximo = clonar(dadosAtuais);
+  const regDia = proximo.escalaDiaria[dataISO];
+  if (regDia && Array.isArray(regDia.missoes)) {
+    regDia.missoes = regDia.missoes.filter((m) => m.id !== missaoId);
+    if (regDia.missoes.length === 0) {
+      delete regDia.missoes;
+    }
+  }
   return salvarDadosLocais(storage, proximo, { bloqueado });
 }
 

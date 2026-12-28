@@ -3,7 +3,11 @@
 Todas as mudanças relevantes do **Gestor PP** serão documentadas neste arquivo.
 
 ## [Em preparação]
-- Otimizada a mensagem gerada para o WhatsApp: exibe o posto antes do nome (`• *P1:* Nome`), informa a entrada das `07:00 às 16:54` sem repetir o QRF padrão (exibindo QRF apenas quando atípico), remove repetições de horário/QRF padrão em domingos e feriados e agrupa ausências de forma compacta (`DSR`, `Férias`, `Atestado`, `Outras`) sem expor observações internas de atestados.
+
+## [2.11.0] - 2026-12-28
+- Adicionado o bloco **Auditorias e Missões** na Escala do Dia (janela padrão `13:00 às 15:00`, flexível) com modal dedicado para criar/selecionar nomes de missões, escolher os colaboradores que vão executá-las e definir quem cobre cada posto durante a atividade (com destaque para postos essenciais pendentes de cobertura).
+- Adicionado o catálogo personalizável de **Auditorias e Missões** em **Configurações -> Operação** (com salvamento automático ao criar novas missões na Escala do Dia e confirmação obrigatória ao remover).
+- Otimizada a mensagem gerada para o WhatsApp: exibe o posto antes do nome (`• *P1:* Nome`), informa a entrada das `07:00 às 16:54` sem repetir o QRF padrão (exibindo QRF apenas quando atípico), inclui o bloco de **Auditorias e Missões** com coberturas, remove repetições de horário/QRF padrão em domingos e feriados e agrupa ausências de forma compacta (`DSR`, `Férias`, `Atestado`, `Outras`) sem expor observações internas de atestados.
 
 ## [2.10.0] - 2026-12-28
 - Adicionada a visão **Por colaborador** em **Equipe -> Proficiência** (com alternador `Por posto` / `Por colaborador`):

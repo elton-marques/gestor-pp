@@ -27,7 +27,13 @@ import {
   obterTextoHorarioTurno,
   obterTextoIntervaloTurno,
 } from "../disponibilidade.js";
-import { MAX_OBS_GERAL_LENGTH, MAX_OBS_LENGTH } from "../storage.js";
+import {
+  HORARIO_MISSAO_PADRAO,
+  MAX_INTERVALO_LENGTH,
+  MAX_MISSAO_NOME_LENGTH,
+  MAX_OBS_GERAL_LENGTH,
+  MAX_OBS_LENGTH,
+} from "../storage.js";
 import {
   CARGOS_PP,
   ROTULOS_TURNO,
@@ -1265,8 +1271,387 @@ function renderModalQrfColaborador(modalEl, contexto, resultado, fecharModal) {
   }
 }
 
+function renderModalMissaoDia(modalEl, contexto, resultado, fecharModal) {
+  const {
+    dataISO,
+    dadosLocais,
+    estadoDia,
+    dadosBloqueados,
+    onAtualizarEstadoDia,
+    onSalvarMissaoDia,
+  } = contexto;
+
+  const mm = estadoDia.modalMissao;
+  if (!mm) {
+    if (modalEl.open) modalEl.close();
+    return;
+  }
+
+  const catalogo = Array.isArray(dadosLocais.configuracoes?.missoes)
+    ? dadosLocais.configuracoes.missoes
+    : [];
+  const temCatalogo = catalogo.length > 0;
+  const usandoNova = !temCatalogo || mm.modoNome === "nova";
+  const editando = Boolean(mm.id);
+  const selecionadosSet = new Set(Array.isArray(mm.colaboradorIds) ? mm.colaboradorIds : []);
+  const coberturasAtuais = mm.coberturas && typeof mm.coberturas === "object" ? { ...mm.coberturas } : {};
+
+  const btnFechar = criarEl("button", {
+    className: "modal-btn-fechar",
+    text: "×",
+    attrs: { type: "button", "aria-label": "Fechar janela" },
+  });
+  btnFechar.addEventListener("click", fecharModal);
+
+  const cabecalho = criarEl("div", { className: "modal-cabecalho" }, [
+    criarEl("div", { className: "modal-titulo-bloco" }, [
+      criarEl("h2", {
+        className: "modal-titulo",
+        text: editando ? "Editar missão ou auditoria" : "Nova missão ou auditoria",
+        attrs: { id: "modal-app-titulo" },
+      }),
+      criarEl("span", {
+        className: "campo-ajuda",
+        text: "Atividades fora dos postos (janela padrão 13:00 às 15:00) com cobertura opcional.",
+      }),
+    ]),
+    btnFechar,
+  ]);
+
+  const inputNomeNova = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "modal-missao-nome-nova",
+      type: "text",
+      maxlength: String(MAX_MISSAO_NOME_LENGTH),
+      value: mm.nomeDigitado || "",
+      placeholder: "Ex.: Auditoria de Estoque, Conferência de Caixa, Inventário...",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+  inputNomeNova.addEventListener("input", () => {
+    mm.nomeDigitado = inputNomeNova.value;
+  });
+
+  let seletorMissaoEl = null;
+  if (temCatalogo) {
+    const valorDrop = usandoNova ? "__nova__" : mm.nomeCatalogo || catalogo[0] || "__nova__";
+    const dropCatalogo = criarDropdownCorporativo({
+      id: "modal-missao-catalogo",
+      value: valorDrop,
+      larguraTotal: true,
+      ariaLabel: "Escolher missão cadastrada",
+      disabled: dadosBloqueados,
+      opcoes: [
+        ...catalogo.map((nomeM) => ({ valor: nomeM, rotulo: nomeM })),
+        { valor: "__nova__", rotulo: "+ Criar nova missão..." },
+      ],
+      onChange: (val) => {
+        if (val === "__nova__") {
+          onAtualizarEstadoDia({
+            modalMissao: { ...mm, modoNome: "nova", erro: null },
+          });
+        } else {
+          onAtualizarEstadoDia({
+            modalMissao: { ...mm, modoNome: "catalogo", nomeCatalogo: val, erro: null },
+          });
+        }
+      },
+    });
+    seletorMissaoEl = dropCatalogo.wrap;
+  }
+
+  const inputHorario = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "modal-missao-horario",
+      type: "text",
+      maxlength: String(MAX_INTERVALO_LENGTH),
+      value: mm.horario || HORARIO_MISSAO_PADRAO,
+      placeholder: HORARIO_MISSAO_PADRAO,
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+  inputHorario.addEventListener("input", () => {
+    mm.horario = inputHorario.value;
+  });
+
+  const inputObs = criarEl("input", {
+    className: "campo-input",
+    attrs: {
+      id: "modal-missao-obs",
+      type: "text",
+      maxlength: String(MAX_OBS_LENGTH),
+      value: mm.obs || "",
+      placeholder: "Observação opcional (ex.: setor, prioridade)",
+      disabled: dadosBloqueados ? "" : undefined,
+    },
+  });
+  inputObs.addEventListener("input", () => {
+    mm.obs = inputObs.value;
+  });
+
+  const disponiveisOrdenados = [...resultado.disponiveis].sort((a, b) => {
+    const alA = a.alocadoNoDia ? 0 : 1;
+    const alB = b.alocadoNoDia ? 0 : 1;
+    if (alA !== alB) return alA - alB;
+    return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+      encurtarNomeColaborador(b.colaborador.nome),
+      "pt-BR",
+      { sensitivity: "base" },
+    );
+  });
+
+  const chipsParticipantes = criarEl(
+    "div",
+    { className: "missao-participantes-grid", attrs: { role: "group", "aria-label": "Quem realiza a missão" } },
+    disponiveisOrdenados.map((item) => {
+      const cid = item.colaborador.id;
+      const marcado = selecionadosSet.has(cid);
+      const detalhe = item.alocadoNoDia
+        ? `${item.postoAlocadoDia || "Sem posto"} · ${ROTULOS_TURNO[item.turnoAlocadoDia] || ""}`
+        : "Livre (sem posto)";
+      const btn = criarEl(
+        "button",
+        {
+          className: marcado ? "missao-pessoa-chip ativo" : "missao-pessoa-chip",
+          attrs: {
+            type: "button",
+            "aria-pressed": marcado ? "true" : "false",
+            disabled: dadosBloqueados ? "" : undefined,
+          },
+        },
+        [
+          criarEl("strong", { text: encurtarNomeColaborador(item.colaborador.nome) }),
+          criarEl("span", { text: detalhe }),
+        ],
+      );
+      btn.addEventListener("click", () => {
+        const proximoIds = new Set(selecionadosSet);
+        const proximasCob = { ...coberturasAtuais };
+        if (proximoIds.has(cid)) {
+          proximoIds.delete(cid);
+          delete proximasCob[cid];
+        } else {
+          proximoIds.add(cid);
+          for (const [k, v] of Object.entries(proximasCob)) {
+            if (v === cid) delete proximasCob[k];
+          }
+        }
+        onAtualizarEstadoDia({
+          modalMissao: {
+            ...mm,
+            nomeDigitado: inputNomeNova.value,
+            horario: inputHorario.value,
+            obs: inputObs.value,
+            colaboradorIds: Array.from(proximoIds),
+            coberturas: proximasCob,
+            erro: null,
+          },
+        });
+      });
+      return btn;
+    }),
+  );
+
+  // Bloco de cobertura para participantes que estão ocupando posto no dia
+  const participantesComPosto = disponiveisOrdenados.filter(
+    (item) => selecionadosSet.has(item.colaborador.id) && item.alocadoNoDia && item.postoAlocadoDia,
+  );
+
+  let blocoCoberturas = null;
+  if (participantesComPosto.length > 0) {
+    const candidatosCoberturaBase = disponiveisOrdenados.filter(
+      (item) => !selecionadosSet.has(item.colaborador.id),
+    );
+
+    blocoCoberturas = criarEl("div", { className: "modal-secao-divisoria" }, [
+      criarEl("h3", {
+        className: "titulo-subsecao",
+        text: "Cobertura dos postos durante a missão",
+      }),
+      criarEl("p", {
+        className: "campo-ajuda",
+        text: "Defina quem vai cobrir o posto de cada pessoa enquanto ela executa a missão.",
+      }),
+      criarEl(
+        "div",
+        { className: "missao-coberturas-lista" },
+        participantesComPosto.map((item) => {
+          const cid = item.colaborador.id;
+          const posto = item.postoAlocadoDia;
+          const essencial = ehPostoEssencial(posto, item.turnoAlocadoDia || "abertura", resultado.ehDiaEspecial);
+          const cobAtual = coberturasAtuais[cid] || "";
+
+          const candidatosOrdenados = [...candidatosCoberturaBase].sort((a, b) => {
+            const profA = obterProficienciaColaborador(a.colaborador, posto) === "domina" ? 0 : 1;
+            const profB = obterProficienciaColaborador(b.colaborador, posto) === "domina" ? 0 : 1;
+            if (profA !== profB) return profA - profB;
+            const livreA = !a.alocadoNoDia ? 0 : 1;
+            const livreB = !b.alocadoNoDia ? 0 : 1;
+            if (livreA !== livreB) return livreA - livreB;
+            return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+              encurtarNomeColaborador(b.colaborador.nome),
+              "pt-BR",
+              { sensitivity: "base" },
+            );
+          });
+
+          const opcoesCob = [
+            {
+              valor: "",
+              rotulo: essencial ? "Sem cobertura definida (pendente)" : "Sem cobertura necessária",
+            },
+            ...candidatosOrdenados.map((cand) => {
+              const info = cand.alocadoNoDia
+                ? `${cand.postoAlocadoDia || "Sem posto"} · ${ROTULOS_TURNO[cand.turnoAlocadoDia] || ""}`
+                : "Livre";
+              const dominaTag =
+                obterProficienciaColaborador(cand.colaborador, posto) === "domina" ? " · Domina" : "";
+              return {
+                valor: cand.colaborador.id,
+                rotulo: `${encurtarNomeColaborador(cand.colaborador.nome)} (${info}${dominaTag})`,
+              };
+            }),
+          ];
+
+          const dropCob = criarDropdownCorporativo({
+            id: `modal-missao-cob-${cid}`,
+            value: cobAtual,
+            compacto: true,
+            larguraTotal: true,
+            ariaLabel: `Quem cobre o posto ${posto} de ${encurtarNomeColaborador(item.colaborador.nome)}`,
+            disabled: dadosBloqueados,
+            opcoes: opcoesCob,
+            onChange: (novoCobId) => {
+              const proxCob = { ...coberturasAtuais };
+              if (novoCobId) proxCob[cid] = novoCobId;
+              else delete proxCob[cid];
+              onAtualizarEstadoDia({
+                modalMissao: {
+                  ...mm,
+                  nomeDigitado: inputNomeNova.value,
+                  horario: inputHorario.value,
+                  obs: inputObs.value,
+                  coberturas: proxCob,
+                },
+              });
+            },
+          });
+
+          return criarEl("div", { className: "missao-cobertura-linha" }, [
+            criarEl("div", { className: "missao-cobertura-label" }, [
+              criarEl("strong", { text: `${posto} (${encurtarNomeColaborador(item.colaborador.nome)})` }),
+              essencial && !cobAtual
+                ? criarEl("span", { className: "tag-essencial-falta", text: "Essencial" })
+                : null,
+            ]),
+            dropCob.wrap,
+          ]);
+        }),
+      ),
+    ]);
+  }
+
+  const formId = "form-modal-missao";
+  const form = criarEl("form", { className: "formulario", attrs: { id: formId } }, [
+    mm.erro
+      ? criarEl("div", { className: "feedback-inline erro", attrs: { role: "alert" } }, [
+          criarEl("span", { text: mm.erro }),
+        ])
+      : null,
+    criarEl("div", { className: "campo-grupo" }, [
+      criarEl("label", {
+        className: "campo-rotulo",
+        text: "Missão ou auditoria",
+        attrs: { for: usandoNova ? "modal-missao-nome-nova" : "modal-missao-catalogo" },
+      }),
+      seletorMissaoEl,
+      usandoNova ? inputNomeNova : null,
+      usandoNova
+        ? criarEl("p", {
+            className: "campo-ajuda",
+            text: "O nome será salvo automaticamente no catálogo para reutilizar nos próximos dias.",
+          })
+        : null,
+    ]),
+    criarEl("div", { className: "grade-duas-colunas" }, [
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Horário da missão",
+          attrs: { for: "modal-missao-horario" },
+        }),
+        inputHorario,
+      ]),
+      criarEl("div", { className: "campo-grupo" }, [
+        criarEl("label", {
+          className: "campo-rotulo",
+          text: "Observação (opcional)",
+          attrs: { for: "modal-missao-obs" },
+        }),
+        inputObs,
+      ]),
+    ]),
+    criarEl("div", { className: "campo-grupo" }, [
+      criarEl("span", {
+        className: "campo-rotulo",
+        text: `Quem vai realizar (${selecionadosSet.size} selecionado(s))`,
+      }),
+      disponiveisOrdenados.length > 0
+        ? chipsParticipantes
+        : criarEl("p", {
+            className: "campo-ajuda",
+            text: "Nenhum colaborador disponível nesta data.",
+          }),
+    ]),
+    blocoCoberturas,
+  ]);
+
+  form.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    if (dadosBloqueados) return;
+    const nomeFinal = usandoNova
+      ? inputNomeNova.value.trim()
+      : (mm.nomeCatalogo || catalogo[0] || "").trim();
+    onSalvarMissaoDia({
+      dataISO,
+      id: mm.id || null,
+      nome: nomeFinal,
+      horario: inputHorario.value.trim() || HORARIO_MISSAO_PADRAO,
+      colaboradorIds: Array.from(selecionadosSet),
+      coberturas: coberturasAtuais,
+      obs: inputObs.value.trim(),
+      salvarNoCatalogo: true,
+    });
+  });
+
+  const btnCancelar = criarEl("button", {
+    className: "btn btn-secundario",
+    text: "Cancelar",
+    attrs: { type: "button" },
+  });
+  btnCancelar.addEventListener("click", fecharModal);
+
+  const btnSalvar = criarEl("button", {
+    className: "btn btn-primario",
+    text: editando ? "Salvar alterações" : "Adicionar missão",
+    attrs: { type: "submit", form: formId, disabled: dadosBloqueados ? "" : undefined },
+  });
+
+  modalEl.replaceChildren(
+    cabecalho,
+    criarEl("div", { className: "modal-corpo" }, [form]),
+    criarEl("div", { className: "modal-rodape" }, [btnCancelar, btnSalvar]),
+  );
+
+  if (!modalEl.open && typeof modalEl.showModal === "function") {
+    modalEl.showModal();
+  }
+}
+
 function renderModalConfirmacaoDia(modalEl, contexto, fecharModal) {
-  const { estadoDia, onLimparAlocacao, onLimparAjustesDia } = contexto;
+  const { estadoDia, onLimparAlocacao, onLimparAjustesDia, onRemoverMissaoDia } = contexto;
   const conf = estadoDia.confirmacao;
   if (!conf) {
     if (modalEl.open) modalEl.close();
@@ -1303,6 +1688,11 @@ function renderModalConfirmacaoDia(modalEl, contexto, fecharModal) {
     } else if (conf.tipo === "limpar_dia") {
       fecharModal();
       onLimparAjustesDia({ dataISO: conf.dataISO });
+    } else if (conf.tipo === "remover_missao") {
+      fecharModal();
+      if (typeof onRemoverMissaoDia === "function") {
+        onRemoverMissaoDia({ dataISO: conf.dataISO, missaoId: conf.missaoId });
+      }
     }
   });
 
@@ -1382,6 +1772,11 @@ export function renderDia(container, contexto) {
   const fecharModalQrf = () => {
     if (modalEl && modalEl.open) modalEl.close();
     onAtualizarEstadoDia({ modalQrf: null });
+  };
+
+  const fecharModalMissao = () => {
+    if (modalEl && modalEl.open) modalEl.close();
+    onAtualizarEstadoDia({ modalMissao: null });
   };
 
   const fecharModalConfirmacao = () => {
@@ -2220,6 +2615,182 @@ export function renderDia(container, contexto) {
       );
     }
 
+    // Bloco de Auditorias e Missões do dia (janela padrão 13:00 às 15:00)
+    if (!resultado.ehLojaFechadaConfirmada) {
+      const missoesLista = Array.isArray(resultado.missoesDia) ? resultado.missoesDia : [];
+      const catalogoMissoes = Array.isArray(dadosLocais.configuracoes?.missoes)
+        ? dadosLocais.configuracoes.missoes
+        : [];
+      const btnNovaMissao = criarEl(
+        "button",
+        {
+          className: "btn btn-secundario btn-compacto",
+          attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+        },
+        [criarIconeLucide("plus", { tamanho: 13 }), criarEl("span", { text: "Nova missão" })],
+      );
+      btnNovaMissao.addEventListener("click", () => {
+        onAtualizarEstadoDia({
+          modalPosto: null,
+          modalQrf: null,
+          modalAusenciaAberto: false,
+          confirmacao: null,
+          modalMissao: {
+            id: null,
+            modoNome: catalogoMissoes.length > 0 ? "catalogo" : "nova",
+            nomeCatalogo: catalogoMissoes[0] || "",
+            nomeDigitado: "",
+            horario: HORARIO_MISSAO_PADRAO,
+            colaboradorIds: [],
+            coberturas: {},
+            obs: "",
+            erro: null,
+          },
+        });
+      });
+
+      const corpoMissoes =
+        missoesLista.length > 0
+          ? criarEl(
+              "ul",
+              { className: "lista-missoes-dia" },
+              missoesLista.map((mis) => {
+                const btnEditarMis = criarEl("button", {
+                  className: "btn-link-micro",
+                  text: "Editar",
+                  attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
+                });
+                btnEditarMis.addEventListener("click", () => {
+                  const estaNoCatalogo = catalogoMissoes.some(
+                    (c) => c.toLowerCase() === mis.nome.toLowerCase(),
+                  );
+                  const nomeCatMatch = estaNoCatalogo
+                    ? catalogoMissoes.find((c) => c.toLowerCase() === mis.nome.toLowerCase())
+                    : "";
+                  const cobMapa = {};
+                  for (const p of mis.participantes) {
+                    if (p.coberturaId) cobMapa[p.colaboradorId] = p.coberturaId;
+                  }
+                  onAtualizarEstadoDia({
+                    modalPosto: null,
+                    modalQrf: null,
+                    modalAusenciaAberto: false,
+                    confirmacao: null,
+                    modalMissao: {
+                      id: mis.id,
+                      modoNome: estaNoCatalogo ? "catalogo" : "nova",
+                      nomeCatalogo: nomeCatMatch || catalogoMissoes[0] || "",
+                      nomeDigitado: estaNoCatalogo ? "" : mis.nome,
+                      horario: mis.horario || HORARIO_MISSAO_PADRAO,
+                      colaboradorIds: mis.participantes.map((p) => p.colaboradorId),
+                      coberturas: cobMapa,
+                      obs: mis.obs || "",
+                      erro: null,
+                    },
+                  });
+                });
+
+                const btnRemMis = criarEl(
+                  "button",
+                  {
+                    className: "posto-ocupante-remover",
+                    attrs: {
+                      type: "button",
+                      title: `Remover missão ${mis.nome}`,
+                      "aria-label": `Remover missão ${mis.nome}`,
+                      disabled: dadosBloqueados ? "" : undefined,
+                    },
+                  },
+                  [criarIconeLucide("x", { tamanho: 14 })],
+                );
+                btnRemMis.addEventListener("click", () => {
+                  onAtualizarEstadoDia({
+                    modalPosto: null,
+                    modalQrf: null,
+                    modalMissao: null,
+                    modalAusenciaAberto: false,
+                    confirmacao: {
+                      tipo: "remover_missao",
+                      dataISO,
+                      missaoId: mis.id,
+                      titulo: "Remover missão do dia",
+                      mensagem: `Deseja remover a missão "${mis.nome}" desta data?`,
+                      textoBotao: "Sim, remover",
+                    },
+                  });
+                });
+
+                return criarEl("li", { className: "missao-dia-card" }, [
+                  criarEl("div", { className: "missao-dia-topo" }, [
+                    criarEl("div", { className: "missao-dia-titulo-wrap" }, [
+                      criarEl("strong", { className: "missao-dia-nome", text: mis.nome }),
+                      criarEl("span", {
+                        className: "tag-horario-dia",
+                        text: mis.horario || HORARIO_MISSAO_PADRAO,
+                      }),
+                    ]),
+                    criarEl("div", { className: "posto-ocupante-controles" }, [
+                      btnEditarMis,
+                      btnRemMis,
+                    ]),
+                  ]),
+                  criarEl(
+                    "ul",
+                    { className: "missao-dia-participantes" },
+                    mis.participantes.map((part) => {
+                      const infoOrigem = part.postoOrigem
+                        ? `${part.postoOrigem}${part.turnoOrigem ? ` · ${ROTULOS_TURNO[part.turnoOrigem]}` : ""}`
+                        : "Sem posto";
+                      let badgeCob = null;
+                      if (part.coberturaColaborador && part.postoOrigem) {
+                        badgeCob = criarEl("span", {
+                          className: "tag-cobertura-ok",
+                          text: `Cobre ${part.postoOrigem}: ${encurtarNomeColaborador(part.coberturaColaborador.nome)}`,
+                        });
+                      } else if (part.precisaCobertura) {
+                        badgeCob = criarEl("span", {
+                          className: "tag-essencial-falta",
+                          text: `Cobertura pendente (${part.postoOrigem})`,
+                        });
+                      }
+                      return criarEl("li", { className: "missao-dia-part-linha" }, [
+                        criarEl("div", { className: "missao-dia-part-pessoa" }, [
+                          criarEl("strong", { text: encurtarNomeColaborador(part.colaborador.nome) }),
+                          criarEl("span", { className: "pessoa-meta-texto", text: infoOrigem }),
+                        ]),
+                        badgeCob,
+                      ]);
+                    }),
+                  ),
+                  mis.obs ? criarEl("p", { className: "ausente-obs", text: mis.obs }) : null,
+                ]);
+              }),
+            )
+          : criarEl("p", {
+              className: "campo-ajuda",
+              text: "Nenhuma missão ou auditoria agendada para este dia.",
+            });
+
+      filhosDisponiveis.push(
+        criarEl("div", { className: "bloco-turno bloco-missoes-dia" }, [
+          criarEl("div", { className: "bloco-turno-cabecalho" }, [
+            criarEl("h3", {
+              className: "bloco-turno-titulo",
+              text:
+                missoesLista.length > 0
+                  ? `Auditorias e Missões · ${missoesLista.length}`
+                  : "Auditorias e Missões",
+            }),
+            criarEl("div", { className: "bloco-turno-acoes" }, [
+              criarEl("span", { className: "bloco-turno-horario", text: "Padrão 13:00 às 15:00" }),
+              btnNovaMissao,
+            ]),
+          ]),
+          corpoMissoes,
+        ]),
+      );
+    }
+
     // Lista única de TODOS os disponíveis ainda sem posto hoje (de qualquer horário padrão)
     if (disponiveisSemPostoVisiveis.length > 0) {
       filhosDisponiveis.push(
@@ -2614,6 +3185,13 @@ export function renderDia(container, contexto) {
         { ...contexto, dataISO },
         resultado,
         fecharModalQrf,
+      );
+    } else if (estadoDia.modalMissao) {
+      renderModalMissaoDia(
+        modalEl,
+        { ...contexto, dataISO },
+        resultado,
+        fecharModalMissao,
       );
     } else if (estadoDia.modalAusenciaAberto) {
       const gruposPorId = new Map((gruposConfig?.grupos || []).map((g) => [g.id, g]));
