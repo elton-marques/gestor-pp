@@ -3,6 +3,8 @@
 Todas as mudanças relevantes do **Escala Builder** serão documentadas neste arquivo.
 
 ## [Em preparação]
+- Colaboradores operacionais já cadastrados passam a vir automaticamente como `Domina` em todos os postos operacionais exceto `CFTV` e `Self Checkout` (facilitando configurar apenas as exceções), enquanto novos colaboradores adicionados daqui em diante iniciam sem proficiência marcada.
+- Cores dos níveis de proficiência padronizadas em verde (`Domina`), amarelo (`Em treinamento` / `Treino`) e vermelho (`Não sabe`) nos temas claro e escuro.
 
 ## [2.6.0] - 2026-12-27
 - Implementado sistema de **proficiência por posto** (`Domina`, `Em treinamento` e `Não sabe`) salvo por colaborador na nuvem e sincronizado automaticamente com `habilitadoCftv` para o posto CFTV.

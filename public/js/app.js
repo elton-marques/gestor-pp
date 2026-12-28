@@ -508,6 +508,9 @@ async function carregarDadosDaNuvem({ silencioso = false } = {}) {
     estado.nuvem.migracaoLocalPendente = false;
 
     const gruposIds = obterGruposValidosIds();
+    const precisaPersistirMigracaoProf =
+      Array.isArray(dadosRemotos.colaboradores) &&
+      dadosRemotos.colaboradores.some((c) => c && c.proficienciaInicializada !== true);
     try {
       estado.dadosLocais = salvarDadosLocais(obterStorageSeguro(), dadosRemotos, {
         gruposValidosIds: gruposIds,
@@ -516,6 +519,10 @@ async function carregarDadosDaNuvem({ silencioso = false } = {}) {
       estado.dadosBloqueados = false;
     } catch {
       estado.dadosLocais = dadosRemotos;
+    }
+
+    if (precisaPersistirMigracaoProf) {
+      agendarSyncNuvem();
     }
 
     if (mudou && !silencioso) {

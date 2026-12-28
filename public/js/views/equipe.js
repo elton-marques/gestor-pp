@@ -459,12 +459,17 @@ function renderModalColaborador(modalEl, contexto, grupos, postosCadastrados, fe
 
   const btnMarcarTodosDomina = criarEl("button", {
     className: "btn-link-micro",
-    text: "Marcar todos operacionais (exceto CFTV) como Domina",
+    text: "Marcar todos operacionais (exceto CFTV e Self Checkout) como Domina",
     attrs: { type: "button", disabled: dadosBloqueados ? "" : undefined },
   });
   btnMarcarTodosDomina.addEventListener("click", () => {
     for (const p of postosOperacionais) {
-      if (p.trim().toLowerCase() === "cftv") continue;
+      const norm = p
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim()
+        .toLowerCase();
+      if (norm === "cftv" || norm === "self checkout" || norm === "selfcheckout") continue;
       profRascunho[p] = "domina";
     }
     renderizarLinhasProfModal();

@@ -457,4 +457,34 @@ test("exclusão permanente limpa colaborador, exceções e ajustes; turno/posto 
   });
   const colabLimpo = dados.colaboradores.find((c) => c.id === idGest);
   assert.equal(colabLimpo.proficienciaPostos.CFTV, undefined);
+
+  // Novos colaboradores adicionados iniciam sem proficiência (novatos),
+  // enquanto registros existentes anteriores sem flag proficienciaInicializada
+  // recebem Domina em todos os postos operacionais exceto CFTV e Self Checkout
+  const novoContratado = adicionarColaborador(storage, dados, {
+    nome: "Novo Auxiliar",
+    cargo: "auxiliar_1",
+    grupoId: "d1",
+    turnoPadrao: "",
+  });
+  assert.equal(novoContratado.colaborador.proficienciaInicializada, true);
+  assert.deepEqual(novoContratado.colaborador.proficienciaPostos, {});
+
+  const salvoBruto = JSON.parse(storage.getItem(CHAVE_STORAGE));
+  const idxAux = salvoBruto.colaboradores.findIndex((c) => c.id === novoContratado.colaborador.id);
+  delete salvoBruto.colaboradores[idxAux].proficienciaInicializada;
+  salvoBruto.colaboradores[idxAux].proficienciaPostos = { P4: "treinamento" };
+  storage.setItem(CHAVE_STORAGE, JSON.stringify(salvoBruto));
+
+  const migrado = carregarDadosLocais(storage);
+  assert.equal(migrado.ok, true);
+  const colabMig = migrado.dados.colaboradores.find((c) => c.id === novoContratado.colaborador.id);
+  assert.equal(colabMig.proficienciaInicializada, true);
+  assert.equal(colabMig.proficienciaPostos.P1, "domina");
+  assert.equal(colabMig.proficienciaPostos.P4, "treinamento"); // preservação de exceção já marcada
+  assert.equal(colabMig.proficienciaPostos.P8, "domina");
+  assert.equal(colabMig.proficienciaPostos["Móvel Geral"], "domina");
+  assert.equal(colabMig.proficienciaPostos.CFTV, undefined);
+  assert.equal(colabMig.proficienciaPostos["Self Checkout"], undefined);
+  assert.equal(colabMig.proficienciaPostos["Gestão"], undefined);
 });

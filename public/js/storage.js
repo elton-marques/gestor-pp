@@ -14,7 +14,7 @@ import {
   NIVEIS_PROFICIENCIA_VALIDOS,
   TURNOS_VALIDOS,
 } from "./disponibilidade.js";
-import { CARGOS_VALIDOS } from "./ui.js";
+import { CARGOS_VALIDOS, ehCargoGestao } from "./ui.js";
 
 export const CHAVE_STORAGE = "escala-gestor-pp:dados";
 export const VERSAO_SCHEMA = 1;
@@ -56,6 +56,37 @@ function limparPostoSeNomeSetor(posto) {
     return "";
   }
   return limpo;
+}
+
+function normalizarChavePostoSimples(posto) {
+  return String(posto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+const POSTOS_EXCLUIDOS_DOMINA_PADRAO = new Set([
+  "gestao",
+  "cftv",
+  "self checkout",
+  "selfcheckout",
+]);
+
+function preencherDominaPadraoExistente(mapaProf, listaPostos) {
+  const resultado = { ...mapaProf };
+  const chavesExistentes = new Set(Object.keys(resultado).map(normalizarChavePostoSimples));
+  for (const p of listaPostos || POSTOS_PADRAO_PP) {
+    const limpo = limparPostoSeNomeSetor(p);
+    if (!limpo) continue;
+    const chave = normalizarChavePostoSimples(limpo);
+    if (POSTOS_EXCLUIDOS_DOMINA_PADRAO.has(chave)) continue;
+    if (!chavesExistentes.has(chave)) {
+      resultado[limpo] = "domina";
+      chavesExistentes.add(chave);
+    }
+  }
+  return resultado;
 }
 
 function normalizarMapaProficiencia(bruto, habilitadoCftvLegado = false) {
@@ -240,6 +271,9 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
         }
       }
     }
+    if (colab.proficienciaInicializada !== undefined && typeof colab.proficienciaInicializada !== "boolean") {
+      throw new Error(`Campo "proficienciaInicializada" inválido para "${colab.nome}".`);
+    }
     if (typeof colab.ativo !== "boolean") {
       throw new Error(`Campo "ativo" deve ser booleano para "${colab.nome}".`);
     }
@@ -401,6 +435,30 @@ export function validarDadosArmazenados(dados, gruposValidosIds = null) {
 
 function normalizarDados(dados) {
   const copia = clonar(dados);
+
+  const postosUnicos = [];
+  const vistos = new Set();
+  const postosBrutos = Array.isArray(copia.configuracoes?.postos) ? copia.configuracoes.postos : [];
+  for (const p of postosBrutos) {
+    const limpo = p.trim();
+    const chave = limpo.toLowerCase();
+    if (limpo && !vistos.has(chave)) {
+      vistos.add(chave);
+      postosUnicos.push(limpo);
+    }
+  }
+
+  const postosPersonalizados = Boolean(copia.configuracoes?.postosPersonalizados);
+  let postosFinais = postosUnicos;
+  if (!postosPersonalizados) {
+    postosFinais = [...POSTOS_PADRAO_PP];
+    for (const p of postosUnicos) {
+      if (!postosFinais.some((padrao) => padrao.toLowerCase() === p.toLowerCase())) {
+        postosFinais.push(p);
+      }
+    }
+  }
+
   copia.colaboradores = copia.colaboradores.map((c) => {
     const mensalLimpo = {};
     if (ehObjetoSimples(c.alocacaoMensal)) {
@@ -416,13 +474,19 @@ function normalizarDados(dados) {
         }
       }
     }
-    const profLimpa = normalizarMapaProficiencia(c.proficienciaPostos, Boolean(c.habilitadoCftv));
+    const cargoNorm = typeof c.cargo === "string" && CARGOS_VALIDOS.includes(c.cargo) ? c.cargo : "";
+    const ehGestao =
+      ehCargoGestao(cargoNorm) || ["x", "y", "z"].includes(String(c.grupoId || "").toLowerCase());
+    let profLimpa = normalizarMapaProficiencia(c.proficienciaPostos, Boolean(c.habilitadoCftv));
+    if (c.proficienciaInicializada !== true && !ehGestao) {
+      profLimpa = preencherDominaPadraoExistente(profLimpa, postosFinais);
+    }
     const habCftv = derivarHabilitadoCftv(profLimpa, Boolean(c.habilitadoCftv));
     return {
       id: c.id,
       nome: c.nome.trim(),
       matricula: typeof c.matricula === "string" ? c.matricula.trim() : "",
-      cargo: typeof c.cargo === "string" && CARGOS_VALIDOS.includes(c.cargo) ? c.cargo : "",
+      cargo: cargoNorm,
       grupoId: c.grupoId,
       turnoPadrao:
         typeof c.turnoPadrao === "string" && TURNOS_VALIDOS.includes(c.turnoPadrao)
@@ -431,6 +495,7 @@ function normalizarDados(dados) {
       postoPadrao: limparPostoSeNomeSetor(c.postoPadrao),
       habilitadoCftv: habCftv,
       proficienciaPostos: profLimpa,
+      proficienciaInicializada: true,
       alocacaoMensal: mensalLimpo,
       ativo: Boolean(c.ativo),
     };
@@ -470,29 +535,6 @@ function normalizarDados(dados) {
         alocacoes: alocacoesLimpas,
         observacaoGeral: obsGeral,
       };
-    }
-  }
-
-  const postosUnicos = [];
-  const vistos = new Set();
-  const postosBrutos = Array.isArray(copia.configuracoes?.postos) ? copia.configuracoes.postos : [];
-  for (const p of postosBrutos) {
-    const limpo = p.trim();
-    const chave = limpo.toLowerCase();
-    if (limpo && !vistos.has(chave)) {
-      vistos.add(chave);
-      postosUnicos.push(limpo);
-    }
-  }
-
-  const postosPersonalizados = Boolean(copia.configuracoes?.postosPersonalizados);
-  let postosFinais = postosUnicos;
-  if (!postosPersonalizados) {
-    postosFinais = [...POSTOS_PADRAO_PP];
-    for (const p of postosUnicos) {
-      if (!postosFinais.some((padrao) => padrao.toLowerCase() === p.toLowerCase())) {
-        postosFinais.push(p);
-      }
     }
   }
 
@@ -669,6 +711,7 @@ export function adicionarColaborador(
     postoPadrao: postoLimpo,
     habilitadoCftv: habCftvFinal,
     proficienciaPostos: profNorm,
+    proficienciaInicializada: true,
     alocacaoMensal: {},
     ativo: true,
   };
@@ -984,6 +1027,9 @@ export function importarListaColaboradores(
         grupoId,
         turnoPadrao,
         postoPadrao: postoLimpo,
+        habilitadoCftv: false,
+        proficienciaPostos: {},
+        proficienciaInicializada: true,
         alocacaoMensal: {},
         ativo: true,
       });
