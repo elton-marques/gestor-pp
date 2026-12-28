@@ -6,11 +6,13 @@ import { fileURLToPath } from "node:url";
 
 import {
   HORARIOS_ESPECIAIS_DOMFER,
+  HORARIO_ABERTURA_0700_ID,
   POSTOS_ESSENCIAIS_DOMFER_PP,
   POSTOS_ESSENCIAIS_PP,
   agruparQrfDoDia,
   calcularDisponibilidadeDia,
   calcularResumoSemana,
+  ehElegivelAbertura0700,
   ehPostoEssencial,
   ehPostoPreferencialColaborador,
   filtrarDisponibilidadeDia,
@@ -794,4 +796,62 @@ test("v2.6: proficiência em postos e sugestões inteligentes cobrem faltas sem 
   assert.equal(sugPref.get("p6")?.[0]?.item.colaborador.id, "retaguarda");
   assert.equal(sugPref.get("p6")?.[0]?.preferencial, true);
   assert.equal(sugPref.get("p1")?.[0]?.item.colaborador.id, "generica");
+});
+
+test("v2.9: Abertura 07:00 exige mínimo Nível 2 ou Gestão, aplica 07:00 às 16:54 com QRF 11:30 às 13:00 todos os dias", async () => {
+  const { gruposConfig, feriados } = await carregarBase();
+
+  assert.equal(ehElegivelAbertura0700({ cargo: "auxiliar_1" }), false);
+  assert.equal(ehElegivelAbertura0700({ cargo: "" }), false);
+  assert.equal(ehElegivelAbertura0700({ cargo: "auxiliar_2" }), true);
+  assert.equal(ehElegivelAbertura0700({ cargo: "encarregado" }), true);
+  assert.equal(ehElegivelAbertura0700({ cargo: "supervisor" }), true);
+  assert.equal(ehElegivelAbertura0700({ cargo: "gerente" }), true);
+
+  const colaboradores = [
+    { id: "n2", nome: "Pessoa Nivel Dois", cargo: "auxiliar_2", grupoId: "d1", turnoPadrao: "abertura", ativo: true },
+    { id: "sup", nome: "Pessoa Supervisora", cargo: "supervisor", grupoId: "y", turnoPadrao: "abertura", ativo: true },
+  ];
+
+  // Dia útil (segunda 2026-12-28): Nível 2 às 07:00
+  const diaUtil = calcularDisponibilidadeDia("2026-12-28", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+    escalaDiaria: {
+      "2026-12-28": {
+        alocacoes: {
+          n2: { turno: "abertura", posto: "CFTV", horario: HORARIO_ABERTURA_0700_ID, obs: "" },
+        },
+        observacaoGeral: "",
+      },
+    },
+  });
+  const itemUtil = diaUtil.disponiveis.find((d) => d.colaborador.id === "n2");
+  const qrfUtil = resolverQrfColaboradorNoDia(itemUtil, diaUtil.ehDiaEspecial);
+  assert.equal(qrfUtil.horario, "11:30 às 13:00");
+  const textoUtil = gerarTextoWhatsApp(diaUtil);
+  assert.match(textoUtil, /Pessoa Nivel \(CFTV\) \[07:00 às 16:54 \| QRF 11:30 às 13:00\]/);
+
+  // Domingo (2026-12-27): Supervisor às 07:00 mantém 07:00 às 16:54 e QRF 11:30 às 13:00
+  const diaDomingo = calcularDisponibilidadeDia("2026-12-27", {
+    colaboradores,
+    gruposConfig,
+    feriados,
+    escalaDiaria: {
+      "2026-12-27": {
+        alocacoes: {
+          sup: { turno: "abertura", posto: "Gestão", horario: HORARIO_ABERTURA_0700_ID, obs: "" },
+        },
+        observacaoGeral: "",
+      },
+    },
+  });
+  const itemDom = diaDomingo.disponiveis.find((d) => d.colaborador.id === "sup");
+  const qrfDom = resolverQrfColaboradorNoDia(itemDom, diaDomingo.ehDiaEspecial);
+  assert.equal(qrfDom.horario, "11:30 às 13:00");
+  const gruposQrfDom = agruparQrfDoDia(diaDomingo.disponiveis, diaDomingo.ehDiaEspecial);
+  assert.equal(gruposQrfDom[0].horario, "11:30 às 13:00");
+  const textoDom = gerarTextoWhatsApp(diaDomingo);
+  assert.match(textoDom, /Pessoa Supervisora \(Gestão\) \[07:00 às 16:54 \| QRF 11:30 às 13:00\]/);
 });

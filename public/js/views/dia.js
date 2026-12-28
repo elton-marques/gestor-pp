@@ -9,10 +9,12 @@
 
 import { somarDias } from "../motor.js";
 import {
+  HORARIO_ABERTURA_0700_ID,
   ROTULOS_PROFICIENCIA,
   TURNOS_VALIDOS,
   agruparQrfDoDia,
   calcularDisponibilidadeDia,
+  ehElegivelAbertura0700,
   ehPostoEssencial,
   ehPostoPreferencialColaborador,
   filtrarDisponibilidadeDia,
@@ -323,6 +325,7 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
     dadosBloqueados,
     onAtualizarEstadoDia,
     onSalvarAlocacao,
+    onDefinirAbertura0700,
     onLimparAlocacao,
   } = contexto;
 
@@ -436,17 +439,38 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
               });
               acaoRemoverEl = btnRemover;
             }
-            const hAtualObj = ehDiaEspecial ? obterHorarioEspecial(item.horarioDia) : null;
+            const hAtualObj =
+              ehDiaEspecial || item.horarioDia === HORARIO_ABERTURA_0700_ID
+                ? obterHorarioEspecial(item.horarioDia)
+                : null;
+            const pode0700 = turnoId === "abertura" && ehElegivelAbertura0700(colab);
+            const horario0700Obj = obterHorarioEspecial(HORARIO_ABERTURA_0700_ID);
+            let opcoesHorarioOcupante = [];
+            if (pode0700 && horario0700Obj) {
+              opcoesHorarioOcupante = ehDiaEspecial
+                ? [horario0700Obj, ...opcoesHorarioDomFer]
+                : [
+                    {
+                      id: "",
+                      rotuloBotao: "07:45",
+                      rotuloCompleto: "07:45 às 17:40 · QRF 11:30 às 13:00",
+                    },
+                    horario0700Obj,
+                  ];
+            } else if (ehDiaEspecial && opcoesHorarioDomFer.length > 1) {
+              opcoesHorarioOcupante = opcoesHorarioDomFer;
+            }
             const seletorHorarioOcupante =
-              ehDiaEspecial && opcoesHorarioDomFer.length > 1
+              opcoesHorarioOcupante.length > 1
                 ? criarEl(
                     "div",
                     {
                       className: "horario-domfer-pills",
                       attrs: { role: "group", "aria-label": "Horário do colaborador" },
                     },
-                    opcoesHorarioDomFer.map((op) => {
-                      const ativo = item.horarioDia === op.id;
+                    opcoesHorarioOcupante.map((op) => {
+                      const atualId = item.horarioDia || "";
+                      const ativo = atualId === op.id;
                       const bHor = criarEl("button", {
                         className: ativo ? "btn-horario-mini ativo" : "btn-horario-mini",
                         text: op.rotuloBotao,
@@ -458,6 +482,14 @@ function renderModalAlocacaoPosto(modalEl, contexto, resultado, fecharModal) {
                         },
                       });
                       bHor.addEventListener("click", () => {
+                        if (op.id === HORARIO_ABERTURA_0700_ID && typeof onDefinirAbertura0700 === "function") {
+                          onDefinirAbertura0700({
+                            dataISO,
+                            colaboradorId: colab.id,
+                            ehDiaEspecial,
+                          });
+                          return;
+                        }
                         onSalvarAlocacao({
                           dataISO,
                           colaboradorId: colab.id,
@@ -1081,8 +1113,9 @@ function renderModalQrfColaborador(modalEl, contexto, resultado, fecharModal) {
 
   const colab = item.colaborador;
   const ehDiaEspecial = Boolean(resultado.ehDiaEspecial);
-  const duracaoMin = ehDiaEspecial ? 70 : 90;
-  const rotuloDuracao = ehDiaEspecial ? "1h10" : "1h30";
+  const duracaoMin =
+    item.horarioDia === HORARIO_ABERTURA_0700_ID ? 90 : ehDiaEspecial ? 70 : 90;
+  const rotuloDuracao = duracaoMin === 70 ? "1h10" : "1h30";
   const valorInicial =
     typeof mq.saida === "string" ? mq.saida : separarIntervaloTexto(item.intervaloDia).inicio;
 
@@ -1313,6 +1346,7 @@ export function renderDia(container, contexto) {
     onEditarTroca,
     onRemoverExcecao,
     onRemoverPeriodoExcecoes,
+    onDefinirAbertura0700,
     onIrParaEquipe,
   } = contexto;
 
@@ -1825,7 +1859,11 @@ export function renderDia(container, contexto) {
                 });
               });
 
-              const hDiaObj = resultado.ehDiaEspecial ? obterHorarioEspecial(item.horarioDia) : null;
+              const eh0700Linha = item.horarioDia === HORARIO_ABERTURA_0700_ID;
+              const hDiaObj =
+                resultado.ehDiaEspecial || eh0700Linha
+                  ? obterHorarioEspecial(item.horarioDia)
+                  : null;
               const abrirQrf = () => {
                 onAtualizarEstadoDia({
                   modalPosto: null,
@@ -1879,8 +1917,11 @@ export function renderDia(container, contexto) {
                     criarMetaPessoaLimpa(colab, item),
                     hDiaObj
                       ? criarEl("span", {
-                          className: "tag-horario-dia",
-                          text: item.intervaloDia ? hDiaObj.rotuloCurto : hDiaObj.rotuloCompleto,
+                          className: eh0700Linha ? "tag-horario-dia tag-horario-0700" : "tag-horario-dia",
+                          text:
+                            item.intervaloDia || (eh0700Linha && !resultado.ehDiaEspecial)
+                              ? hDiaObj.rotuloCurto
+                              : hDiaObj.rotuloCompleto,
                         })
                       : null,
                     item.intervaloDia ? btnQrfLinha : null,
@@ -2017,6 +2058,84 @@ export function renderDia(container, contexto) {
         continue;
       }
 
+      let barraAbertura0700 = null;
+      let faltaAbertura0700 = false;
+      if (turnoId === "abertura" && !resultado.ehLojaFechadaConfirmada) {
+        const elegiveis0700 = alocadosReaisTurno
+          .filter((item) => ehElegivelAbertura0700(item.colaborador))
+          .sort((a, b) => {
+            const rA = obterOrdemPosto(a.postoAlocadoDia);
+            const rB = obterOrdemPosto(b.postoAlocadoDia);
+            if (rA !== rB) return rA - rB;
+            return encurtarNomeColaborador(a.colaborador.nome).localeCompare(
+              encurtarNomeColaborador(b.colaborador.nome),
+              "pt-BR",
+              { sensitivity: "base" },
+            );
+          });
+        const responsavel0700 =
+          elegiveis0700.find((item) => item.horarioDia === HORARIO_ABERTURA_0700_ID) || null;
+        faltaAbertura0700 = !responsavel0700;
+
+        let controle0700 = null;
+        if (elegiveis0700.length > 0 && typeof onDefinirAbertura0700 === "function") {
+          const opcoes0700 = [
+            { valor: "", rotulo: "Definir responsável 07:00..." },
+            ...elegiveis0700.map((item) => {
+              const cargoCurto = obterRotuloCargo(item.colaborador.cargo, { curto: true });
+              const postoTxt = item.postoAlocadoDia ? ` · ${item.postoAlocadoDia}` : "";
+              const cargoTxt = cargoCurto ? ` (${cargoCurto})` : "";
+              return {
+                valor: item.colaborador.id,
+                rotulo: `${encurtarNomeColaborador(item.colaborador.nome)}${postoTxt}${cargoTxt}`,
+              };
+            }),
+          ];
+          controle0700 = criarDropdownCorporativo({
+            id: `dia-abertura-0700-${dataISO}`,
+            valor: responsavel0700 ? responsavel0700.colaborador.id : "",
+            opcoes: opcoes0700,
+            ariaLabel: "Escolher colaborador da Abertura às 07:00",
+            className: "dropdown-abertura-0700",
+            disabled: dadosBloqueados,
+            onChange: (novoId) => {
+              onDefinirAbertura0700({
+                dataISO,
+                colaboradorId: novoId || "",
+                ehDiaEspecial: resultado.ehDiaEspecial,
+              });
+            },
+          });
+        } else {
+          controle0700 = criarEl("span", {
+            className: "abertura-0700-dica",
+            text: "Aloque um Nível 2 ou Gestor na Abertura",
+          });
+        }
+
+        barraAbertura0700 = criarEl(
+          "div",
+          {
+            className: faltaAbertura0700
+              ? "barra-abertura-0700 pendente"
+              : "barra-abertura-0700 coberta",
+          },
+          [
+            criarEl("div", { className: "abertura-0700-info" }, [
+              criarEl("span", { className: "abertura-0700-titulo", text: "Abertura 07:00" }),
+              faltaAbertura0700
+                ? criarEl("span", { className: "tag-essencial-falta", text: "Pendente" })
+                : criarEl("span", { className: "tag-abertura-0700-ok", text: "07:00 às 16:54" }),
+              criarEl("span", {
+                className: "abertura-0700-sub",
+                text: "Troca de vigilantes · QRF 11:30 às 13:00 · mín. Nível 2",
+              }),
+            ]),
+            criarEl("div", { className: "abertura-0700-controle" }, [controle0700]),
+          ],
+        );
+      }
+
       let barraStatusTurno = null;
       if (essenciaisSemCobertura.length > 0) {
         barraStatusTurno = criarEl(
@@ -2030,6 +2149,17 @@ export function renderDia(container, contexto) {
                   : `${essenciaisSemCobertura.length} postos essenciais sem cobertura:`,
             }),
             criarEl("span", { text: ` ${essenciaisSemCobertura.join(", ")}` }),
+          ],
+        );
+      } else if (faltaAbertura0700) {
+        barraStatusTurno = criarEl(
+          "div",
+          { className: "alerta-essenciais-barra", attrs: { role: "alert" } },
+          [
+            criarEl("strong", { text: "Falta definir a Abertura 07:00:" }),
+            criarEl("span", {
+              text: " escolha um Prevenção Nível 2 ou Gestor para a troca dos vigilantes.",
+            }),
           ],
         );
       } else if (alocadosReaisTurno.length > 0 && !resultado.ehLojaFechadaConfirmada) {
@@ -2082,6 +2212,7 @@ export function renderDia(container, contexto) {
             ]),
           ]),
           barraStatusTurno,
+          barraAbertura0700,
           listaPostosEl,
           acordeaoLivres,
         ]),

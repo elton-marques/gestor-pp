@@ -21,6 +21,15 @@ import {
 
 export const HISTORICO_VERSOES = Object.freeze([
   {
+    versao: "2.9.0",
+    data: "28/12/2026",
+    itens: [
+      "Abertura 07:00 obrigatória todos os dias (inclusive domingos e feriados) para troca de turno dos vigilantes: seletor rápido na Abertura restrito a Prevenção Nível 2 ou Gestão, com horário 07:00 às 16:54, QRF 11:30 às 13:00, alerta de pendência e destaque automático no QRF e no texto para WhatsApp.",
+      "Nomes dos colaboradores formatados com capitalização natural em português e sugestões da Escala do Dia ajustadas para caber em linha única sem ícone de estrela.",
+      "Novo endereço oficial em gestorpp.eltonmarques.com.",
+    ],
+  },
+  {
     versao: "2.8.0",
     data: "27/12/2026",
     itens: [

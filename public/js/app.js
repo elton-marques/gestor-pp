@@ -57,9 +57,10 @@ import { renderSemana } from "./views/semana.js";
 import { renderEquipe } from "./views/equipe.js";
 import { renderConfig } from "./views/config.js";
 import { renderTelaAuth } from "./views/auth.js";
+import { HORARIO_ABERTURA_0700_ID } from "./disponibilidade.js";
 import { criarEl, encurtarNomeColaborador, fecharPopoversAbertos } from "./ui.js";
 
-const VERSAO_APP = "2.8.0";
+const VERSAO_APP = "2.9.0";
 const CHAVE_TEMA = "escala-gestor-pp:tema";
 const CHAVE_AVISO_VISTO = "escala-gestor-pp:aviso-visto";
 const CHAVE_APP_INSTALADO = "escala-gestor-pp:app-instalado";
@@ -829,6 +830,63 @@ function renderizarAbaAtiva() {
           estado.telaDia = {
             ...estado.telaDia,
             mensagem: erro instanceof Error ? erro.message : "Erro ao salvar alocação.",
+            tipoMensagem: "erro",
+          };
+        }
+        renderizarAbaAtiva();
+      },
+      onDefinirAbertura0700: ({ dataISO, colaboradorId, ehDiaEspecial = false }) => {
+        try {
+          let atual = estado.dadosLocais;
+          const alocDia = atual.escalaDiaria?.[dataISO]?.alocacoes || {};
+          const horarioNormalAbertura = ehDiaEspecial ? "dom_0845" : "";
+
+          // Restaura eventual outro colaborador que estava às 07:00 de volta ao horário padrão da Abertura
+          for (const [idExistente, reg] of Object.entries(alocDia)) {
+            if (
+              idExistente !== colaboradorId &&
+              reg &&
+              reg.turno === "abertura" &&
+              reg.horario === HORARIO_ABERTURA_0700_ID
+            ) {
+              atual = salvarAlocacaoDia(obterStorageSeguro(), atual, {
+                dataISO,
+                colaboradorId: idExistente,
+                turno: reg.turno,
+                posto: reg.posto || "",
+                obs: reg.obs || "",
+                horario: horarioNormalAbertura,
+                intervalo: reg.intervalo || "",
+                bloqueado: estado.dadosBloqueados,
+              });
+            }
+          }
+
+          if (colaboradorId) {
+            const regAlvo = atual.escalaDiaria?.[dataISO]?.alocacoes?.[colaboradorId];
+            if (!regAlvo || regAlvo.turno !== "abertura") {
+              throw new Error("Aloque o colaborador na Abertura antes de defini-lo para 07:00.");
+            }
+            atual = salvarAlocacaoDia(obterStorageSeguro(), atual, {
+              dataISO,
+              colaboradorId,
+              turno: "abertura",
+              posto: regAlvo.posto || "",
+              obs: regAlvo.obs || "",
+              horario: HORARIO_ABERTURA_0700_ID,
+              intervalo: regAlvo.intervalo || "",
+              bloqueado: estado.dadosBloqueados,
+            });
+          }
+
+          estado.dadosLocais = atual;
+          estado.telaDia = { ...estado.telaDia, mensagem: null };
+          agendarSyncNuvem();
+        } catch (erro) {
+          estado.telaDia = {
+            ...estado.telaDia,
+            mensagem:
+              erro instanceof Error ? erro.message : "Erro ao definir responsável pela abertura 07:00.",
             tipoMensagem: "erro",
           };
         }

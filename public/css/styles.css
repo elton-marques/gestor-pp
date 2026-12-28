@@ -4481,6 +4481,107 @@ textarea {
   transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
 }
 
+/* =========================================================
+   ABERTURA 07:00 (TROCA DE VIGILANTES, MÍN. NÍVEL 2)
+   ========================================================= */
+.barra-abertura-0700 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: var(--raio-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+}
+
+.barra-abertura-0700.pendente {
+  border-color: var(--erro-borda);
+  background: var(--erro-fundo);
+}
+
+.barra-abertura-0700.coberta {
+  border-color: var(--acento-borda);
+  background: var(--acento-fundo);
+}
+
+.abertura-0700-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.abertura-0700-titulo {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--texto);
+  white-space: nowrap;
+}
+
+.barra-abertura-0700.pendente .abertura-0700-titulo {
+  color: var(--erro-texto);
+}
+
+.barra-abertura-0700.coberta .abertura-0700-titulo {
+  color: var(--acento-texto);
+}
+
+.abertura-0700-sub {
+  font-size: 0.74rem;
+  color: var(--texto-secundario);
+}
+
+.tag-abertura-0700-ok {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: var(--surface);
+  border: 1px solid var(--acento-borda);
+  color: var(--acento-texto);
+  white-space: nowrap;
+}
+
+.abertura-0700-controle {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dropdown-abertura-0700 {
+  min-width: 220px;
+  max-width: 100%;
+}
+
+.abertura-0700-dica {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--erro-texto);
+}
+
+.tag-horario-0700 {
+  background: var(--acento-fundo);
+  border-color: var(--acento-borda);
+  color: var(--acento-texto);
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .barra-abertura-0700 {
+    align-items: stretch;
+  }
+
+  .abertura-0700-controle,
+  .dropdown-abertura-0700 {
+    width: 100%;
+  }
+}
+
 .btn-qrf-icone:hover:not(:disabled) {
   color: var(--acento-texto);
   background: var(--acento-fundo);

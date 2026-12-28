@@ -28,7 +28,37 @@ export const ROTULOS_PROFICIENCIA = Object.freeze({
   nao_apto: "Não sabe",
 });
 
+export const HORARIO_ABERTURA_0700_ID = "abertura_0700";
+
+export const CARGOS_ELEGIVEIS_ABERTURA_0700 = Object.freeze([
+  "auxiliar_2",
+  "encarregado",
+  "supervisor",
+  "gerente",
+]);
+
+/**
+ * A entrada às 07:00 (troca de turno dos vigilantes e procedimentos iniciais)
+ * exige no mínimo Prevenção Nível 2 ou cargo de Gestão (Encarregado, Supervisor ou Gerente).
+ */
+export function ehElegivelAbertura0700(colaborador) {
+  if (!colaborador || typeof colaborador !== "object") return false;
+  return CARGOS_ELEGIVEIS_ABERTURA_0700.includes(colaborador.cargo);
+}
+
 export const HORARIOS_ESPECIAIS_DOMFER = Object.freeze({
+  abertura_0700: Object.freeze({
+    id: HORARIO_ABERTURA_0700_ID,
+    rotuloCurto: "07:00 às 16:54",
+    rotuloBotao: "07:00",
+    rotuloCompleto: "07:00 às 16:54 · QRF 11:30 às 13:00",
+    entrada: "07:00",
+    saida: "16:54",
+    intervalo: Object.freeze(["11:30", "13:00"]),
+    turnos: Object.freeze(["abertura"]),
+    todosOsDias: true,
+    exigeNivel2OuGestao: true,
+  }),
   dom_0845: Object.freeze({
     id: "dom_0845",
     rotuloCurto: "08:45 às 18:00",
@@ -196,7 +226,7 @@ export function resolverQrfColaboradorNoDia(item, ehDiaEspecial = false) {
       atipico: true,
     };
   }
-  if (ehDiaEspecial && item.horarioDia) {
+  if ((ehDiaEspecial || item.horarioDia === HORARIO_ABERTURA_0700_ID) && item.horarioDia) {
     const hEsp = obterHorarioEspecial(item.horarioDia);
     if (hEsp && Array.isArray(hEsp.intervalo) && hEsp.intervalo.length >= 2) {
       const txt = `${hEsp.intervalo[0]} às ${hEsp.intervalo[1]}`;
@@ -1269,7 +1299,7 @@ export function gerarTextoWhatsApp(resultadoDia) {
         const postoTxt = postoUsado && postoUsado.trim() ? ` (${postoUsado.trim()})` : "";
         const extras = [];
         const intAtipico = item.intervaloDia && item.intervaloDia.trim() ? item.intervaloDia.trim() : "";
-        if (resultadoDia.ehDiaEspecial && item.horarioDia) {
+        if ((resultadoDia.ehDiaEspecial || item.horarioDia === HORARIO_ABERTURA_0700_ID) && item.horarioDia) {
           const hEsp = obterHorarioEspecial(item.horarioDia);
           if (hEsp) {
             const intTexto = intAtipico || `${hEsp.intervalo[0]} às ${hEsp.intervalo[1]}`;

@@ -3,7 +3,7 @@
  * Precache atômico versionado, funcionamento offline e atualização controlada pelo usuário.
  */
 
-const CACHE_NAME = "gestor-pp-v2.8.0-r3";
+const CACHE_NAME = "gestor-pp-v2.9.0-r1";
 
 const PRECACHE_ASSETS = [
   "./",

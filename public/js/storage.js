@@ -11,8 +11,10 @@ import {
 } from "./motor.js";
 import {
   HORARIOS_ESPECIAIS_IDS,
+  HORARIO_ABERTURA_0700_ID,
   NIVEIS_PROFICIENCIA_VALIDOS,
   TURNOS_VALIDOS,
+  ehElegivelAbertura0700,
 } from "./disponibilidade.js";
 import { CARGOS_VALIDOS, ehCargoGestao } from "./ui.js";
 
@@ -1501,7 +1503,7 @@ export function salvarAlocacaoDia(
   }
   const horarioLimpo = String(horario || "").trim();
   if (horarioLimpo !== "" && !HORARIOS_ESPECIAIS_IDS.includes(horarioLimpo)) {
-    throw new Error("Horário de domingo/feriado inválido para alocação.");
+    throw new Error("Horário inválido para alocação.");
   }
   const intervaloLimpo = String(intervalo || "").trim();
   if (intervaloLimpo.length > MAX_INTERVALO_LENGTH) {
@@ -1511,6 +1513,17 @@ export function salvarAlocacaoDia(
   const colab = dadosAtuais.colaboradores.find((c) => c.id === colaboradorId);
   if (!colab) {
     throw new Error("Colaborador não encontrado.");
+  }
+
+  if (horarioLimpo === HORARIO_ABERTURA_0700_ID) {
+    if (turnoLimpo !== "abertura") {
+      throw new Error("A entrada às 07:00 só pode ser atribuída no turno da Abertura.");
+    }
+    if (!ehElegivelAbertura0700(colab)) {
+      throw new Error(
+        "A entrada às 07:00 exige no mínimo Prevenção Nível 2 ou cargo de Gestão.",
+      );
+    }
   }
 
   const proximo = clonar(dadosAtuais);

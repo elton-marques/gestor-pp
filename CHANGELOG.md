@@ -3,6 +3,9 @@
 Todas as mudanças relevantes do **Gestor PP** serão documentadas neste arquivo.
 
 ## [Em preparação]
+
+## [2.9.0] - 2026-12-28
+- Adicionada a regra operacional diária **Abertura 07:00** (todos os dias, inclusive domingos e feriados) para procedimentos iniciais e troca de turno dos vigilantes 24h: exige no mínimo **Prevenção Nível 2** ou cargo de **Gestão** (`Encarregado`, `Supervisor`, `Gerente`), cumpre horário `07:00 às 16:54` com QRF `11:30 às 13:00` (1h30), exibe barra dedicada e alerta de pendência na Abertura, permite alternância rápida no modal do posto e reflete automaticamente no quadro de QRF e no texto copiado para WhatsApp.
 - Ajustado o layout das linhas de postos na Escala do Dia (coluna de posto mais compacta, área central em linha única com reticências seguras e remoção do ícone de estrela nas sugestões), evitando que nomes maiores quebrem para uma segunda linha.
 - Nomes de colaboradores agora são exibidos e importados com capitalização natural em português (ex.: `JOÃO DA SILVA` passa a aparecer como `João da Silva`), reduzindo a poluição visual nas telas e no texto copiado para WhatsApp.
 - Adicionado o subdomínio oficial `gestorpp.eltonmarques.com` (mantendo `builder.eltonmarques.com` ativo para compatibilidade).

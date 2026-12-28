@@ -505,4 +505,38 @@ test("exclusão permanente limpa colaborador, exceções e ajustes; turno/posto 
   });
   cPref = dadosPref.colaboradores.find((c) => c.id === novoContratado.colaborador.id);
   assert.deepEqual(cPref.postosPreferenciais, []);
+
+  // Abertura 07:00: rejeita Prevenção Nível 1 e rejeita turno diferente de Abertura; aceita Nível 2 / Gestão
+  assert.throws(
+    () =>
+      salvarAlocacaoDia(storage, dadosPref, {
+        dataISO: "2026-12-28",
+        colaboradorId: novoContratado.colaborador.id,
+        turno: "abertura",
+        posto: "P1",
+        horario: "abertura_0700",
+      }),
+    /Nível 2/,
+  );
+
+  assert.throws(
+    () =>
+      salvarAlocacaoDia(storage, dadosPref, {
+        dataISO: "2026-12-28",
+        colaboradorId: idGest,
+        turno: "fechamento",
+        posto: "Gestão",
+        horario: "abertura_0700",
+      }),
+    /Abertura/,
+  );
+
+  const dados0700 = salvarAlocacaoDia(storage, dadosPref, {
+    dataISO: "2026-12-28",
+    colaboradorId: idGest,
+    turno: "abertura",
+    posto: "Gestão",
+    horario: "abertura_0700",
+  });
+  assert.equal(dados0700.escalaDiaria["2026-12-28"].alocacoes[idGest].horario, "abertura_0700");
 });
